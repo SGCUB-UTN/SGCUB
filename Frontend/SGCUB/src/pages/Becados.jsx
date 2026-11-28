@@ -69,7 +69,6 @@ function Becados() {
 
   const { reporte, error } = result
   const canClear = hasCustomFilters(filters)
-  const monthLabel = reporte?.mes_label.toLowerCase() ?? ''
 
   return (
     <div className="w-full flex flex-col gap-5 pb-8">
@@ -125,7 +124,6 @@ function Becados() {
             <BecadosTable
               key={requestKey}
               filas={reporte.filas}
-              monthLabel={monthLabel}
               onClearFilters={clearFilters}
               canClear={canClear}
             />

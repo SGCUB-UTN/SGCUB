@@ -22,11 +22,8 @@ const SORT_VALUES = {
   name: (fila) => `${fila.apellido}, ${fila.nombre}`,
   category: (fila) => (fila.tipo === 'Jugador' ? fila.categoria_deportiva : ''),
   discount: (fila) => Number(fila.porcentaje ?? fila.monto ?? 0),
-  month: (fila) => Number(fila.bonificado_mes),
-  start: (fila) => fila.fecha_aplicacion,
+  start: (fila) => fila.periodo_desde,
 }
-
-const sumMonth = (rows) => rows.reduce((total, row) => total + Number(row.bonificado_mes ?? 0), 0)
 
 const discountText = (fila) => fila.descuento ?? formatAmount(fila.monto)
 
@@ -44,21 +41,19 @@ function PersonCell({ fila }) {
         {!fila.socio_activo && <InactiveTag>De baja</InactiveTag>}
       </span>
       <span className="block text-sm text-on-surface-variant">
-        {fila.tipo}
-        {fila.numero_socio ? ` · N° ${fila.numero_socio}` : ''}
-        {` · DNI ${formatDni(fila.dni)}`}
+        {fila.tipo} · DNI {formatDni(fila.dni)}
       </span>
     </td>
   )
 }
 
-export default function BecadosTable({ filas, monthLabel, onClearFilters, canClear }) {
+export default function BecadosTable({ filas, onClearFilters, canClear }) {
   const [search, setSearch] = useState('')
 
   const matching = useMemo(() => {
     const text = search.trim()
     if (!text) return filas
-    return filas.filter((row) => matchesSearch(text, [row.apellido, row.nombre, row.dni, row.numero_socio, row.motivo]))
+    return filas.filter((row) => matchesSearch(text, [row.apellido, row.nombre, row.dni, row.motivo]))
   }, [filas, search])
 
   const { ordenadas: sorted, orden: sort, ordenarPor: sortBy } = useOrdenTabla(matching, SORT_VALUES)
@@ -76,7 +71,7 @@ export default function BecadosTable({ filas, monthLabel, onClearFilters, canCle
         <TableSearchInput
           value={search}
           onChange={withPageReset(setSearch)}
-          placeholder="Nombre, DNI, N° de socio o motivo"
+          placeholder="Nombre, DNI o motivo"
           label="Buscar becados"
         />
         <p className="text-base text-on-surface-variant tabular-nums" aria-live="polite">
@@ -91,28 +86,14 @@ export default function BecadosTable({ filas, monthLabel, onClearFilters, canCle
             <SortableHeader className={HEADER_CLASS} etiqueta="Socio / Jugador" columna="name" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className={`${HEADER_CLASS} max-md:hidden`} etiqueta="Categoría" columna="category" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta="Descuento" columna="discount" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={`${HEADER_CLASS} text-right max-sm:hidden`} etiqueta={`Bonificado ${monthLabel}`} columna="month" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={`${HEADER_CLASS} max-lg:hidden`} etiqueta="Vigencia" columna="start" orden={sort} onOrdenar={sortAndReset} />
-            <th className={`${HEADER_CLASS} max-xl:hidden`} scope="col">Motivo</th>
+            <SortableHeader className={`${HEADER_CLASS} max-sm:hidden`} etiqueta="Vigencia" columna="start" orden={sort} onOrdenar={sortAndReset} />
+            <th className={`${HEADER_CLASS} max-lg:hidden`} scope="col">Motivo</th>
             <th className={HEADER_CLASS} scope="col">Estado</th>
-          </>
-        )}
-        footer={sorted.length > 0 && (
-          <>
-            <td className="px-4 py-3 font-semibold">Total bonificado en {monthLabel}</td>
-            <td className="max-md:hidden" />
-            <td className="px-4 py-3 text-right font-semibold whitespace-nowrap">
-              <span className="sm:hidden">{formatAmount(sumMonth(sorted))}</span>
-            </td>
-            <td className="px-4 py-3 text-right font-semibold whitespace-nowrap max-sm:hidden">{formatAmount(sumMonth(sorted))}</td>
-            <td className="max-lg:hidden" />
-            <td className="max-xl:hidden" />
-            <td />
           </>
         )}
       >
         <TableMessageRow
-          colSpan={7}
+          colSpan={6}
           isEmpty={visibleRows.length === 0}
           emptyText={emptyText}
           onClearFilters={filas.length === 0 ? (canClear ? onClearFilters : undefined) : () => withPageReset(setSearch)('')}
@@ -124,11 +105,10 @@ export default function BecadosTable({ filas, monthLabel, onClearFilters, canCle
             <td className={`${CELL_CLASS} text-on-surface-variant max-md:hidden`}>{fila.tipo === 'Jugador' ? fila.categoria_deportiva : '—'}</td>
             <td className={`${CELL_CLASS} text-right whitespace-nowrap font-semibold text-on-surface`}>
               {discountText(fila)}
-              <span className="sm:hidden block font-normal text-sm text-on-surface-variant">{formatAmount(fila.bonificado_mes)} en el mes</span>
+              <span className="sm:hidden block font-normal text-sm text-on-surface-variant">{validityText(fila)}</span>
             </td>
-            <td className={`${CELL_CLASS} text-right whitespace-nowrap text-on-surface max-sm:hidden`}>{formatAmount(fila.bonificado_mes)}</td>
-            <td className={`${CELL_CLASS} whitespace-nowrap text-on-surface-variant max-lg:hidden`}>{validityText(fila)}</td>
-            <td className={`${CELL_CLASS} max-xl:hidden`}>
+            <td className={`${CELL_CLASS} whitespace-nowrap text-on-surface-variant max-sm:hidden`}>{validityText(fila)}</td>
+            <td className={`${CELL_CLASS} max-lg:hidden`}>
               <span className="block text-on-surface">{fila.motivo}</span>
               {fila.autorizado_por && <span className="block text-sm text-on-surface-variant">Autorizó: {fila.autorizado_por}</span>}
             </td>

@@ -1,3 +1,5 @@
+import { formatShortPeriod } from '../shared/periodFormat'
+
 export const STATES = [
   { value: 'vigentes', label: 'Vigentes' },
   { value: 'finalizadas', label: 'Finalizadas' },
@@ -64,15 +66,12 @@ export const profilePath = (row) => (
     : `/padron/socios/${row.socio_id}?tab=financiero`
 )
 
-const shortDate = (value) => {
-  if (!value) return ''
-  const [year, month, day] = value.split('-')
-  return `${day}/${month}/${year}`
+export const validityText = (row) => {
+  const start = formatShortPeriod(row.periodo_desde)
+  if (!row.periodo_hasta) return `Desde ${start}`
+  if (row.periodo_hasta === row.periodo_desde) return start
+  return `${start} a ${formatShortPeriod(row.periodo_hasta)}`
 }
-
-export const validityText = (row) => (
-  row.fecha_fin ? `${shortDate(row.fecha_aplicacion)} al ${shortDate(row.fecha_fin)}` : `Desde ${shortDate(row.fecha_aplicacion)}`
-)
 
 export const STATE_BADGES = {
   Vigente: { label: 'Vigente', tono: 'ok', icon: 'check_circle' },
