@@ -5750,7 +5750,7 @@ class ReporteBecadosTests(APITestCase):
 		data = self.reporte()
 
 		self.assertEqual(self.ids(data), {self.beca_jugador.pk, self.beca_socio.pk})
-		self.assertEqual(data["estado"], "Vigentes")
+		self.assertEqual(data["estado"], "Activas")
 		self.assertEqual(data["becados"], 2)
 		fila = self.fila(data, self.beca_jugador)
 		self.assertEqual(fila["estado"], "Vigente")
@@ -5816,10 +5816,12 @@ class ReporteBecadosTests(APITestCase):
 		self.assertEqual(data["porcentaje_padron"], Decimal("66.7"))
 		self.assertEqual(self.reporte(tipo="jugadores")["porcentaje_padron"], Decimal("100.0"))
 
-	def test_agrupa_becados_por_categoria(self):
+	def test_agrupa_por_categoria_solo_las_becas_activas(self):
 		descontar(self.cuota_mes, self.beca_jugador, "5000.00")
+		otro = Socio.objects.create(persona=Persona.objects.create(nombre="Eva", apellido="Baja", dni="80100203"))
+		crear_beca(otro, self.hoy - timedelta(days=200), porcentaje="10", estado=EstadoBecaChoices.CANCELADA)
 
-		categorias = {grupo["nombre"]: grupo for grupo in self.reporte()["categorias"]}
+		categorias = {grupo["nombre"]: grupo for grupo in self.reporte(estado="todas")["categorias"]}
 
 		self.assertEqual(categorias["Socios sin categoría deportiva"]["becados"], 1)
 		sub14 = next(grupo for nombre, grupo in categorias.items() if "Sub 14" in nombre)
@@ -5835,6 +5837,18 @@ class ReporteBecadosTests(APITestCase):
 
 		self.assertFalse(self.fila(data, self.beca_socio)["socio_activo"])
 		self.assertEqual(data["becados_vigentes"], 1)
+
+	def test_los_totales_no_dependen_del_estado_listado(self):
+		cancelada = crear_beca(self.socio, self.hoy - timedelta(days=200), porcentaje="10", estado=EstadoBecaChoices.CANCELADA)
+		descontar(self.cuota_mes, self.beca_jugador, "5000.00")
+		descontar(crear_cuota_con_cargo(account_for(self.socio), self.mes, "10000.00"), cancelada, "1000.00")
+
+		for estado in ("vigentes", "canceladas", "todas"):
+			with self.subTest(estado=estado):
+				data = self.reporte(estado=estado)
+
+				self.assertEqual(data["bonificado_mes"], Decimal("6000.00"))
+				self.assertEqual(data["becados_vigentes"], 2)
 
 	def test_muestra_categorias_abreviadas_con_la_secundaria(self):
 		secundaria = Categoria.objects.create(nombre="Sub 16", anio_vigente=self.hoy.year, edad_maxima=16, genero="M")
@@ -5885,7 +5899,7 @@ class ReporteBecadosExportTests(APITestCase):
 		self.assertIn(b"Ayuda, Ana", response.content)
 		self.assertIn(b"$ 5.000,00", response.content)
 		self.assertIn(b"$ 2.000,00", response.content)
-		self.assertIn(b"Estado: Vigentes", response.content)
+		self.assertIn(b"Becas: Activas", response.content)
 		self.assertIn(b"Total: 2 becas", response.content)
 		self.assertNotIn(b"Anterior", response.content)
 

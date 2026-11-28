@@ -13,13 +13,13 @@ from configuracion.services import club_name
 from .delinquency import PLAYER_TYPE
 from .pdf_utils import format_amount, table
 from .receipts import get_club_logo_flowable
-from .scholarship_report import MODE_LABELS
+from .scholarship_report import MODE_LABELS, SCHEDULED
 
 PAGE_SIZE = landscape(A4)
 MARGIN = 15 * mm
 LOGO_COLUMN = 30 * mm
 MUTED = colors.HexColor("#5f6368")
-COLUMN_SHARES = (0.22, 0.08, 0.17, 0.09, 0.15, 0.18, 0.11)
+COLUMN_SHARES = (0.24, 0.09, 0.20, 0.10, 0.17, 0.20)
 SHORT_MONTHS = ["Ene.", "Feb.", "Mar.", "Abr.", "May.", "Jun.", "Jul.", "Ago.", "Sep.", "Oct.", "Nov.", "Dic."]
 INACTIVE_NOTE = " (de baja)"
 BOM = "﻿".encode("utf-8")
@@ -43,13 +43,18 @@ def period_text(period):
     return f"{SHORT_MONTHS[int(month) - 1]} {year}"
 
 
-def validity_text(row):
+def period_range(row):
     start = period_text(row["periodo_desde"])
     if not row["periodo_hasta"]:
         return f"Desde {start}"
     if row["periodo_hasta"] == row["periodo_desde"]:
         return start
     return f"{start} a {period_text(row['periodo_hasta'])}"
+
+
+def validity_text(row):
+    text = period_range(row)
+    return f"{text} (programada)" if row["estado"] == SCHEDULED else text
 
 
 def csv_period(period):
@@ -64,7 +69,7 @@ def person_text(row):
 
 
 def filter_parts(report):
-    parts = [f"Estado: {report['estado']}", report["alcance"]]
+    parts = [f"Becas: {report['estado']}", report["alcance"]]
     if report["modalidad"] != MODE_LABELS["todas"]:
         parts.append(f"Modalidad: {report['modalidad']}")
     parts.append(f"Mes: {report['mes_label']}")
@@ -75,7 +80,7 @@ def summary_text(report):
     year = report["mes"][:4]
     share = f"{report['porcentaje_padron']}%".replace(".", ",")
     return " · ".join([
-        f"Becados vigentes: {report['becados_vigentes']} de {report['padron']} socios activos ({share})",
+        f"Becados activos: {report['becados_vigentes']} de {report['padron']} socios activos ({share})",
         f"Bonificado en {report['mes_label'].lower()}: {format_amount(report['bonificado_mes'])}",
         f"Bonificado en {year}: {format_amount(report['bonificado_anio'])}",
     ])
@@ -117,7 +122,6 @@ def report_rows(rows, styles):
             discount_text(row),
             cell(validity_text(row)),
             cell(row["motivo"]),
-            row["estado"],
         ]
         for row in rows
     ]
@@ -131,7 +135,7 @@ def render_scholarship_pdf(report):
     styles = getSampleStyleSheet()
     width = PAGE_SIZE[0] - 2 * MARGIN
     rows = report["filas"]
-    headers = ["Socio / Jugador", "Tipo", "Categoría", "Descuento", "Vigencia", "Motivo", "Estado"]
+    headers = ["Socio / Jugador", "Tipo", "Categoría", "Descuento", "Vigencia", "Motivo"]
 
     story = [
         *header_block(report, styles, width),

@@ -9,7 +9,7 @@ from .delinquency import AFFILIATION_LABELS, NO_CATEGORY, PLAYER_TYPE, SOCIO_TYP
 from .models import Beca, EstadoBecaChoices, ItemCuota
 
 STATE_LABELS = {
-    "vigentes": "Vigentes",
+    "vigentes": "Activas",
     "finalizadas": "Finalizadas",
     "canceladas": "Canceladas",
     "todas": "Todas",
@@ -241,15 +241,14 @@ def scholarship_report(state, affiliation, mode, month, category_id=None, today=
     year = month[:4]
     year_totals = discounted_by_scholarship(tracked, {"cuota__periodo__gte": f"{year}-01", "cuota__periodo__lte": f"{year}-12"})
 
-    rows = []
-    current_socios = set()
+    all_rows = []
     for scholarship in scholarships:
+        lineage = lineages[scholarship.pk]
         label = effective_state(scholarship, today)
-        if label in (CURRENT, SCHEDULED) and scholarship.socio.estado_administrativo.nombre == ESTADO_ADMINISTRATIVO_ACTIVO:
-            current_socios.add(scholarship.socio_id)
-        if matches_state(state, label):
-            lineage = lineages[scholarship.pk]
-            rows.append(report_row(scholarship, label, amount_for(lineage, month_totals), amount_for(lineage, year_totals)))
+        all_rows.append(report_row(scholarship, label, amount_for(lineage, month_totals), amount_for(lineage, year_totals)))
+    rows = [row for row in all_rows if matches_state(state, row["estado"])]
+    active_rows = [row for row in all_rows if matches_state("vigentes", row["estado"])]
+    current_socios = {row["socio_id"] for row in active_rows if row["socio_activo"]}
 
     roster = roster_size(affiliation, category_id)
     return {
@@ -265,7 +264,7 @@ def scholarship_report(state, affiliation, mode, month, category_id=None, today=
         "becados_vigentes": len(current_socios),
         "padron": roster,
         "porcentaje_padron": share_of(len(current_socios), roster),
-        "bonificado_mes": sum((row["bonificado_mes"] for row in rows), Decimal("0.00")),
-        "bonificado_anio": sum((row["bonificado_anio"] for row in rows), Decimal("0.00")),
-        "categorias": by_category(rows),
+        "bonificado_mes": sum((row["bonificado_mes"] for row in all_rows), Decimal("0.00")),
+        "bonificado_anio": sum((row["bonificado_anio"] for row in all_rows), Decimal("0.00")),
+        "categorias": by_category(active_rows),
     }
