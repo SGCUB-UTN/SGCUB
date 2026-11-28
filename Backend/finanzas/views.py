@@ -37,6 +37,7 @@ from .models import (
 )
 from .delinquency import ReporteMorosidadInvalidoError, delinquency_report, parse_delinquency_params
 from .delinquency_pdf import delinquency_filename, render_delinquency_pdf
+from .scholarship_report import ReporteBecasInvalidoError, parse_scholarship_params, scholarship_report
 from .financial_summary import financial_summary
 from .financial_summary_pdf import financial_summary_filename, render_financial_summary_pdf
 from .receipts import (
@@ -609,6 +610,19 @@ def delinquency_report_pdf(request):
 	response = HttpResponse(render_delinquency_pdf(report), content_type="application/pdf")
 	response["Content-Disposition"] = f'attachment; filename="{delinquency_filename(report)}"'
 	return response
+
+
+@extend_schema(tags=["Finanzas/Beca"])
+@api_view(["GET"])
+def reporte_becados(request):
+	try:
+		params = parse_scholarship_params(request.query_params)
+	except ReporteBecasInvalidoError as error:
+		return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+
+	report = scholarship_report(**params)
+	report["fecha"] = report["fecha"].strftime("%d/%m/%Y %H:%M")
+	return Response(report)
 
 
 @extend_schema(tags=["Finanzas/MovimientoCuenta"], responses=MovimientoCuentaSerializer)
