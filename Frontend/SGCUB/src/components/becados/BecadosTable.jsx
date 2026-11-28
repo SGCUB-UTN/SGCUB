@@ -14,7 +14,7 @@ import TableTabs from '../shared/TableTabs'
 import { tabId, tabPanelId } from '../shared/tabIds'
 import { ROW_LINK_CLASS } from '../shared/rowLink'
 import { matchesSearch } from '../shared/search'
-import { SCHEDULED, TABS, profilePath, validityText } from './becadosReport'
+import { SCHEDULED, TABS, appliedText, profilePath, validityText } from './becadosReport'
 
 const HEADER_CLASS = 'px-4 py-3 normal-case tracking-normal font-semibold'
 const CELL_CLASS = 'px-4 py-3 align-top'
@@ -34,23 +34,17 @@ const tabOf = (value) => TABS.find((tab) => tab.value === value) ?? TABS[0]
 
 const CANCELLED_TAB = 'canceladas'
 
-const formatDate = (value) => {
-  if (!value) return ''
-  const [year, month, day] = value.split('-')
-  return `${day}/${month}/${year}`
-}
-
 function CancellationCell({ fila }) {
   return (
     <td className={CELL_CLASS}>
-      {fila.fecha_cancelacion && <span className="block text-on-surface tabular-nums">{formatDate(fila.fecha_cancelacion)}</span>}
-      {fila.cancelado_por && <span className="block text-on-surface">Por {fila.cancelado_por}</span>}
-      <span className="block text-sm text-on-surface-variant">{fila.motivo_cancelacion || 'Sin motivo registrado'}</span>
+      <span className="block text-on-surface">{fila.motivo_cancelacion || 'Sin motivo registrado'}</span>
+      {fila.cancelado_por && <span className="block text-sm text-on-surface-variant">Por {fila.cancelado_por}</span>}
     </td>
   )
 }
 
 function Validity({ fila }) {
+  if (fila.estado === 'Cancelada') return appliedText(fila)
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       {validityText(fila)}
@@ -138,7 +132,7 @@ export default function BecadosTable({ filas, tab, onTabChange, onClearFilters, 
               <SortableHeader className={HEADER_CLASS} etiqueta="Socio / Jugador" columna="name" orden={sort} onOrdenar={sortAndReset} />
               <SortableHeader className={`${HEADER_CLASS} max-md:hidden`} etiqueta="Categoría" columna="category" orden={sort} onOrdenar={sortAndReset} />
               <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta="Descuento" columna="discount" orden={sort} onOrdenar={sortAndReset} />
-              <SortableHeader className={`${HEADER_CLASS} max-sm:hidden`} etiqueta="Vigencia" columna="start" orden={sort} onOrdenar={sortAndReset} />
+              <SortableHeader className={`${HEADER_CLASS} max-sm:hidden`} etiqueta={showCancellation ? 'Aplicación' : 'Vigencia'} columna="start" orden={sort} onOrdenar={sortAndReset} />
               <th className={`${HEADER_CLASS} max-lg:hidden`} scope="col">Motivo</th>
               {showCancellation && <th className={HEADER_CLASS} scope="col">Cancelación</th>}
             </>

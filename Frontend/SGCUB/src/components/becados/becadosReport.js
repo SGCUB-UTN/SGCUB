@@ -67,6 +67,13 @@ export const profilePath = (row) => (
     : `/padron/socios/${row.socio_id}?tab=financiero`
 )
 
+export const appliedText = (row) => {
+  const last = row.ultimo_periodo_aplicado
+  if (!last) return 'Sin aplicar'
+  const start = formatShortPeriod(row.periodo_desde)
+  return last === row.periodo_desde ? start : `${start} a ${formatShortPeriod(last)}`
+}
+
 export const validityText = (row) => {
   const start = formatShortPeriod(row.periodo_desde)
   if (!row.periodo_hasta) return `Desde ${start}`
