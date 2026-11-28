@@ -38,7 +38,7 @@ function Becados() {
   const { categorias } = useCategorias()
   const [searchParams, setSearchParams] = useSearchParams()
   const filters = useMemo(() => filtersFromParams(searchParams), [searchParams])
-  const requestKey = JSON.stringify(filters)
+  const requestKey = JSON.stringify({ ...filters, estado: 'todas' })
   const [result, setResult] = useState({ key: null, reporte: null, error: '' })
   const [attempt, setAttempt] = useState(0)
   const isLoading = result.key !== requestKey
@@ -78,7 +78,7 @@ function Becados() {
         actions={(
           <ReportExportMenu
             onExport={(format) => downloadReporteBecados(filters, format)}
-            disabled={isLoading || !reporte || reporte.filas.length === 0}
+            disabled={isLoading || !reporte}
           />
         )}
       />
@@ -110,7 +110,7 @@ function Becados() {
               className={PANEL_HEADING_CLASS}
               actions={(
                 <p className="text-sm text-on-surface-variant">
-                  {reporte.estado} · {reporte.alcance} · {reporte.mes_label} · Generado el {reporte.fecha}
+                  {reporte.alcance} · {reporte.mes_label} · Generado el {reporte.fecha}
                 </p>
               )}
             />
@@ -124,6 +124,8 @@ function Becados() {
             <BecadosTable
               key={requestKey}
               filas={reporte.filas}
+              tab={filters.estado}
+              onTabChange={(estado) => changeFilters({ estado })}
               onClearFilters={clearFilters}
               canClear={canClear}
             />

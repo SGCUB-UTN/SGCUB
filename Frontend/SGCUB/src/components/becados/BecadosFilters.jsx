@@ -4,7 +4,7 @@ import ClearFiltersButton from '../shared/ClearFiltersButton'
 import FilterSelect from '../shared/FilterSelect'
 import { ALL_CATEGORIES } from '../shared/categoryFilters'
 import { FILTER_CLASS } from '../shared/listFilters'
-import { AFFILIATIONS, MODES, PLAYERS, SOCIOS, STATES } from './becadosReport'
+import { AFFILIATIONS, MODES, PLAYERS, SOCIOS } from './becadosReport'
 
 const GROUP_CLASS = 'flex flex-wrap items-center gap-2 sm:pl-4 sm:border-l sm:border-outline-variant/40 sm:first:pl-0 sm:first:border-l-0'
 
@@ -41,9 +41,6 @@ export default function BecadosFilters({ filters, onChange, onClear, canClear, c
   return (
     <div className="flex flex-wrap items-center gap-4" role="group" aria-label="Filtros del reporte">
       <div className={GROUP_CLASS}>
-        <FilterSelect etiqueta="Becas:" className={FILTER_CLASS} value={filters.estado} onChange={set('estado')}>
-          {STATES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </FilterSelect>
         <MonthField value={filters.mes} onChange={(mes) => onChange({ mes })} />
       </div>
 

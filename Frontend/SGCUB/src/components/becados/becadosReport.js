@@ -1,11 +1,12 @@
 import { formatShortPeriod } from '../shared/periodFormat'
 
-export const STATES = [
-  { value: 'vigentes', label: 'Vigentes' },
-  { value: 'finalizadas', label: 'Finalizadas' },
-  { value: 'canceladas', label: 'Canceladas' },
-  { value: 'todas', label: 'Todas' },
+export const TABS = [
+  { value: 'vigentes', label: 'Activas', states: ['Vigente', 'Programada'], empty: 'No hay becas activas para los filtros elegidos.' },
+  { value: 'canceladas', label: 'Canceladas', states: ['Cancelada'], empty: 'No hay becas canceladas para los filtros elegidos.' },
+  { value: 'finalizadas', label: 'Finalizadas', states: ['Finalizada'], empty: 'No hay becas finalizadas para los filtros elegidos.' },
 ]
+
+export const SCHEDULED = 'Programada'
 
 export const AFFILIATIONS = [
   { value: 'todos', label: 'Socios y jugadores' },
@@ -40,7 +41,7 @@ export const filtersFromParams = (params) => {
   const mes = params.get(URL_KEYS.mes) ?? ''
   const tipo = allowed(AFFILIATIONS, params.get(URL_KEYS.tipo), DEFAULTS.tipo)
   return {
-    estado: allowed(STATES, params.get(URL_KEYS.estado), DEFAULTS.estado),
+    estado: allowed(TABS, params.get(URL_KEYS.estado), DEFAULTS.estado),
     tipo,
     categoriaId: tipo !== SOCIOS && /^\d+$/.test(categoriaId) ? categoriaId : '',
     modalidad: allowed(MODES, params.get(URL_KEYS.modalidad), DEFAULTS.modalidad),
@@ -58,7 +59,7 @@ export const paramsFromFilters = (filters) => {
   return params
 }
 
-export const hasCustomFilters = (filters) => Object.keys(paramsFromFilters(filters)).length > 0
+export const hasCustomFilters = (filters) => Object.keys(paramsFromFilters({ ...filters, estado: DEFAULTS.estado })).length > 0
 
 export const profilePath = (row) => (
   row.jugador_id
@@ -71,11 +72,4 @@ export const validityText = (row) => {
   if (!row.periodo_hasta) return `Desde ${start}`
   if (row.periodo_hasta === row.periodo_desde) return start
   return `${start} a ${formatShortPeriod(row.periodo_hasta)}`
-}
-
-export const STATE_BADGES = {
-  Vigente: { label: 'Vigente', tono: 'ok', icon: 'check_circle' },
-  Programada: { label: 'Programada', tono: 'neutro', icon: 'schedule' },
-  Finalizada: { label: 'Finalizada', tono: 'neutro', icon: 'event_busy' },
-  Cancelada: { label: 'Cancelada', tono: 'alerta', icon: 'block' },
 }

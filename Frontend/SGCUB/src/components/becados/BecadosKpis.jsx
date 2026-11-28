@@ -17,7 +17,7 @@ function CategoryBreakdown({ categories }) {
   return (
     <div className="pt-5 border-t border-outline-variant/30">
       <h3 className="text-base font-semibold text-on-surface">Becados por categoría</h3>
-      <p className="text-sm text-on-surface-variant">Cantidad de personas del listado y monto bonificado en el mes.</p>
+      <p className="text-sm text-on-surface-variant">Personas con beca activa y lo que se les bonificó en el mes.</p>
       <ul className="mt-3 flex flex-col gap-1">
         {categories.map((category) => (
           <li
@@ -53,14 +53,14 @@ export default function BecadosKpis({ reporte }) {
     <div className="flex flex-col gap-5">
       <KpiGrid columns={4}>
         <KpiColumn
-          label="Becados vigentes"
+          label="Becados activos"
           value={formatCount(reporte.becados_vigentes)}
           caption={`De ${formatCount(reporte.padron)} socios activos`}
         />
         <KpiColumn
           label="Parte del padrón"
           value={formatPercentage(reporte.porcentaje_padron)}
-          caption="Socios activos con beca vigente"
+          caption="Socios activos con beca activa"
         />
         <KpiColumn
           label={`Bonificado en ${month}`}
