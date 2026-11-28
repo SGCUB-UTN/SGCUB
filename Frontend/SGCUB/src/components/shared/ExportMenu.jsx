@@ -9,7 +9,7 @@ function MenuIcon({ name }) {
   return <span className="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">{name}</span>
 }
 
-export default function ExportMenu({ title, filename, columns, items, filters = [] }) {
+export default function ExportMenu({ title, filename, columns, items, filters = [], includeDate = true }) {
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState('')
   const disabled = items.length === 0 || isGenerating
@@ -21,6 +21,7 @@ export default function ExportMenu({ title, filename, columns, items, filters = 
       await downloadListPdf({
         title,
         filename,
+        includeDate,
         description: describeFilters(filters),
         columns: columns.map((column) => column.header),
         rows: exportRows(items, columns),
@@ -43,7 +44,7 @@ export default function ExportMenu({ title, filename, columns, items, filters = 
           </button>
         </Menu.Target>
         <Menu.Dropdown className="p-1">
-          <Menu.Item icon={<MenuIcon name="table_view" />} onClick={() => exportCsv({ filename, columns, items })}>
+          <Menu.Item icon={<MenuIcon name="table_view" />} onClick={() => exportCsv({ filename, columns, items, includeDate })}>
             <span className="text-base text-on-surface">Excel (CSV)</span>
           </Menu.Item>
           <Menu.Item icon={<MenuIcon name="picture_as_pdf" />} onClick={downloadPdf}>

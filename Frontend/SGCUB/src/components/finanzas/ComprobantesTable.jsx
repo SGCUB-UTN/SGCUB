@@ -410,6 +410,7 @@ function ComprobantesTable({
         <ExportMenu
           title={`Movimientos de caja de ${formatPeriod(period)}`}
           filename={cashExportFilename(scope, period)}
+          includeDate={false}
           columns={CASH_EXPORT_COLUMNS}
           items={isLoading ? [] : sorted}
           filters={exportFilters}
