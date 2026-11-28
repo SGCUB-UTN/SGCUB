@@ -5914,6 +5914,27 @@ class ReporteBecadosExportTests(APITestCase):
 
 		self.assertIn(b"No hay becas para los filtros seleccionados.", response.content)
 
+	def test_las_canceladas_informan_fecha_quien_y_motivo(self):
+		Beca.objects.filter(motivo="Anterior").update(
+			fecha_cancelacion=datetime(2026, 10, 5, 15, 0, tzinfo=dt_timezone.utc),
+			cancelado_por="Tesorería",
+			motivo_cancelacion="Dejó de cumplir requisitos",
+		)
+
+		fila = self.client.get(reverse("reporte-becados"), {"estado": "canceladas"}).data["filas"][0]
+		self.assertEqual(fila["fecha_cancelacion"], date(2026, 10, 5))
+		self.assertEqual(fila["cancelado_por"], "Tesorería")
+
+		response = self.client.get(reverse("reporte-becados-pdf"), {"estado": "canceladas"})
+		self.assertIn(b"Cancelaci", response.content)
+		self.assertIn(b"05/10/2026", response.content)
+		self.assertIn(b"Dej", response.content)
+
+		text = self.client.get(reverse("reporte-becados-csv"), {"estado": "canceladas"}).content.decode("utf-8-sig")
+		self.assertIn("Cancelada;05/10/2026;Tesorería;Dejó de cumplir requisitos", text)
+
+		self.assertNotIn(b"Cancelaci", self.client.get(reverse("reporte-becados-pdf")).content)
+
 	def test_csv_con_las_mismas_filas_que_el_reporte(self):
 		response = self.client.get(reverse("reporte-becados-csv"))
 

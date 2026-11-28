@@ -187,6 +187,8 @@ def report_row(scholarship, state_label, month_amount, year_amount):
         "autorizado_por": scholarship.autorizado_por,
         "estado": state_label,
         "motivo_cancelacion": scholarship.motivo_cancelacion,
+        "fecha_cancelacion": timezone.localtime(scholarship.fecha_cancelacion).date() if scholarship.fecha_cancelacion else None,
+        "cancelado_por": scholarship.cancelado_por,
     }
 
 

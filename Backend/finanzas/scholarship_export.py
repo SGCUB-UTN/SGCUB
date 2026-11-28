@@ -20,13 +20,15 @@ MARGIN = 15 * mm
 LOGO_COLUMN = 30 * mm
 MUTED = colors.HexColor("#5f6368")
 COLUMN_SHARES = (0.24, 0.09, 0.20, 0.10, 0.17, 0.20)
+CANCELLED_COLUMN_SHARES = (0.18, 0.07, 0.15, 0.08, 0.14, 0.16, 0.22)
+CANCELLED = "Cancelada"
 SHORT_MONTHS = ["Ene.", "Feb.", "Mar.", "Abr.", "May.", "Jun.", "Jul.", "Ago.", "Sep.", "Oct.", "Nov.", "Dic."]
 INACTIVE_NOTE = " (de baja)"
 BOM = "﻿".encode("utf-8")
 CSV_HEADERS = [
     "Apellido", "Nombre", "DNI", "Tipo", "Categoría", "Estado del socio", "Descuento",
     "Bonificado en el mes", "Bonificado en el año", "Desde (período)", "Hasta (período)", "Motivo", "Autorizó", "Estado de la beca",
-    "Motivo de cancelación",
+    "Fecha de cancelación", "Canceló", "Motivo de cancelación",
 ]
 
 
@@ -110,9 +112,22 @@ def header_block(report, styles, width):
     return [block]
 
 
-def report_rows(rows, styles):
+def format_date(value):
+    return f"{value:%d/%m/%Y}" if value else ""
+
+
+def cancellation_lines(row):
+    by = f"Por {row['cancelado_por']}" if row["cancelado_por"] else ""
+    return [line for line in (format_date(row["fecha_cancelacion"]), by, row["motivo_cancelacion"]) if line]
+
+
+def report_rows(rows, styles, with_cancellation):
     def cell(text):
         return Paragraph(escape(str(text or "—")), styles["Normal"])
+
+    def cancellation_cell(row):
+        lines = cancellation_lines(row)
+        return Paragraph("<br/>".join(escape(line) for line in lines), styles["Normal"]) if lines else "—"
 
     return [
         [
@@ -122,6 +137,7 @@ def report_rows(rows, styles):
             discount_text(row),
             cell(validity_text(row)),
             cell(row["motivo"]),
+            *([cancellation_cell(row)] if with_cancellation else []),
         ]
         for row in rows
     ]
@@ -135,7 +151,11 @@ def render_scholarship_pdf(report):
     styles = getSampleStyleSheet()
     width = PAGE_SIZE[0] - 2 * MARGIN
     rows = report["filas"]
+    with_cancellation = any(row["estado"] == CANCELLED for row in rows)
     headers = ["Socio / Jugador", "Tipo", "Categoría", "Descuento", "Vigencia", "Motivo"]
+    if with_cancellation:
+        headers.append("Cancelación")
+    shares = CANCELLED_COLUMN_SHARES if with_cancellation else COLUMN_SHARES
 
     story = [
         *header_block(report, styles, width),
@@ -144,7 +164,7 @@ def render_scholarship_pdf(report):
         Spacer(1, 6 * mm),
     ]
     if rows:
-        content = table([headers] + report_rows(rows, styles), [width * share for share in COLUMN_SHARES])
+        content = table([headers] + report_rows(rows, styles, with_cancellation), [width * share for share in shares])
         content.setStyle(TableStyle([
             ("ALIGN", (0, 0), (-1, -1), "LEFT"),
             ("ALIGN", (3, 0), (3, -1), "RIGHT"),
@@ -184,6 +204,7 @@ def render_scholarship_csv(report):
             row["descuento"] or csv_amount(row["monto"]),
             csv_amount(row["bonificado_mes"]), csv_amount(row["bonificado_anio"]),
             csv_period(row["periodo_desde"]), csv_period(row["periodo_hasta"]),
-            row["motivo"], row["autorizado_por"], row["estado"], row["motivo_cancelacion"],
+            row["motivo"], row["autorizado_por"], row["estado"],
+            format_date(row["fecha_cancelacion"]), row["cancelado_por"], row["motivo_cancelacion"],
         ])
     return BOM + buffer.getvalue().encode("utf-8")
