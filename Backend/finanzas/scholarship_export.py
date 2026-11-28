@@ -28,7 +28,7 @@ BOM = "﻿".encode("utf-8")
 CSV_HEADERS = [
     "Apellido", "Nombre", "DNI", "Tipo", "Categoría", "Estado del socio", "Descuento",
     "Bonificado en el mes", "Bonificado en el año", "Desde (período)", "Hasta (período)", "Motivo", "Autorizó", "Estado de la beca",
-    "Fecha de cancelación", "Canceló", "Motivo de cancelación",
+    "Último período aplicado", "Fecha de cancelación", "Canceló", "Motivo de cancelación",
 ]
 
 
@@ -54,7 +54,17 @@ def period_range(row):
     return f"{start} a {period_text(row['periodo_hasta'])}"
 
 
+def applied_range(row):
+    last = row["ultimo_periodo_aplicado"]
+    if not last:
+        return "Sin aplicar"
+    start = period_text(row["periodo_desde"])
+    return start if last == row["periodo_desde"] else f"{start} a {period_text(last)}"
+
+
 def validity_text(row):
+    if row["estado"] == CANCELLED:
+        return applied_range(row)
     text = period_range(row)
     return f"{text} (programada)" if row["estado"] == SCHEDULED else text
 
@@ -118,7 +128,7 @@ def format_date(value):
 
 def cancellation_lines(row):
     by = f"Por {row['cancelado_por']}" if row["cancelado_por"] else ""
-    return [line for line in (format_date(row["fecha_cancelacion"]), by, row["motivo_cancelacion"]) if line]
+    return [line for line in (row["motivo_cancelacion"], by) if line]
 
 
 def report_rows(rows, styles, with_cancellation):
@@ -152,7 +162,7 @@ def render_scholarship_pdf(report):
     width = PAGE_SIZE[0] - 2 * MARGIN
     rows = report["filas"]
     with_cancellation = any(row["estado"] == CANCELLED for row in rows)
-    headers = ["Socio / Jugador", "Tipo", "Categoría", "Descuento", "Vigencia", "Motivo"]
+    headers = ["Socio / Jugador", "Tipo", "Categoría", "Descuento", "Aplicación" if with_cancellation else "Vigencia", "Motivo"]
     if with_cancellation:
         headers.append("Cancelación")
     shares = CANCELLED_COLUMN_SHARES if with_cancellation else COLUMN_SHARES
@@ -205,6 +215,6 @@ def render_scholarship_csv(report):
             csv_amount(row["bonificado_mes"]), csv_amount(row["bonificado_anio"]),
             csv_period(row["periodo_desde"]), csv_period(row["periodo_hasta"]),
             row["motivo"], row["autorizado_por"], row["estado"],
-            format_date(row["fecha_cancelacion"]), row["cancelado_por"], row["motivo_cancelacion"],
+            csv_period(row["ultimo_periodo_aplicado"]), format_date(row["fecha_cancelacion"]), row["cancelado_por"], row["motivo_cancelacion"],
         ])
     return BOM + buffer.getvalue().encode("utf-8")

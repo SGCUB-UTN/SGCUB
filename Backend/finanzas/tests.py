@@ -5850,6 +5850,14 @@ class ReporteBecadosTests(APITestCase):
 				self.assertEqual(data["bonificado_mes"], Decimal("6000.00"))
 				self.assertEqual(data["becados_vigentes"], 2)
 
+	def test_informa_el_ultimo_periodo_aplicado(self):
+		anterior = f"{self.hoy.year - 1}-12"
+		descontar(crear_cuota_con_cargo(account_for(self.jugador), anterior, "10000.00"), self.beca_jugador, "5000.00")
+		descontar(self.cuota_mes, self.beca_jugador, "5000.00", estado=EstadoItemCuotaChoices.ANULADO)
+
+		self.assertEqual(self.fila(self.reporte(), self.beca_jugador)["ultimo_periodo_aplicado"], anterior)
+		self.assertIsNone(self.fila(self.reporte(), self.beca_socio)["ultimo_periodo_aplicado"])
+
 	def test_muestra_categorias_abreviadas_con_la_secundaria(self):
 		secundaria = Categoria.objects.create(nombre="Sub 16", anio_vigente=self.hoy.year, edad_maxima=16, genero="M")
 		Jugador.objects.filter(socio=self.jugador).update(categoria_secundaria=secundaria)
@@ -5927,11 +5935,13 @@ class ReporteBecadosExportTests(APITestCase):
 
 		response = self.client.get(reverse("reporte-becados-pdf"), {"estado": "canceladas"})
 		self.assertIn(b"Cancelaci", response.content)
-		self.assertIn(b"05/10/2026", response.content)
+		self.assertIn(b"Aplicaci", response.content)
+		self.assertIn(b"Sin aplicar", response.content)
+		self.assertIn(b"Por Tesorer", response.content)
 		self.assertIn(b"Dej", response.content)
 
 		text = self.client.get(reverse("reporte-becados-csv"), {"estado": "canceladas"}).content.decode("utf-8-sig")
-		self.assertIn("Cancelada;05/10/2026;Tesorería;Dejó de cumplir requisitos", text)
+		self.assertIn("Cancelada;;05/10/2026;Tesorería;Dejó de cumplir requisitos", text)
 
 		self.assertNotIn(b"Cancelaci", self.client.get(reverse("reporte-becados-pdf")).content)
 

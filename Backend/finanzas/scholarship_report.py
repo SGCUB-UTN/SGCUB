@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from django.db.models import Q, Sum
+from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Categoria, Socio
@@ -150,13 +150,27 @@ def discounted_by_scholarship(scholarship_ids, period_filter):
     return {row["beca_id"]: row["total"] for row in totals}
 
 
+def last_applied_by_scholarship(scholarship_ids):
+    rows = (
+        ItemCuota.objects.filter(beca_id__in=scholarship_ids, es_descuento=True)
+        .values("beca_id")
+        .annotate(last=Max("cuota__periodo"))
+    )
+    return {row["beca_id"]: row["last"] for row in rows}
+
+
+def last_applied_for(lineage, last_periods):
+    periods = [last_periods[scholarship_id] for scholarship_id in lineage if last_periods.get(scholarship_id)]
+    return max(periods) if periods else None
+
+
 def discount_label(scholarship):
     if scholarship.porcentaje is not None:
         return f"{scholarship.porcentaje.normalize():f}%".replace(".", ",")
     return None
 
 
-def report_row(scholarship, state_label, month_amount, year_amount):
+def report_row(scholarship, state_label, month_amount, year_amount, last_applied=None):
     socio = scholarship.socio
     player = getattr(socio, "jugador", None)
     categories = player_categories(player) if player else []
@@ -183,6 +197,7 @@ def report_row(scholarship, state_label, month_amount, year_amount):
         "fecha_fin": scholarship.fecha_fin,
         "periodo_desde": period_of(scholarship.fecha_aplicacion),
         "periodo_hasta": period_of(scholarship.fecha_fin),
+        "ultimo_periodo_aplicado": last_applied,
         "motivo": scholarship.motivo,
         "autorizado_por": scholarship.autorizado_por,
         "estado": state_label,
@@ -242,12 +257,15 @@ def scholarship_report(state, affiliation, mode, month, category_id=None, today=
     month_totals = discounted_by_scholarship(tracked, {"cuota__periodo": month})
     year = month[:4]
     year_totals = discounted_by_scholarship(tracked, {"cuota__periodo__gte": f"{year}-01", "cuota__periodo__lte": f"{year}-12"})
+    last_periods = last_applied_by_scholarship(tracked)
 
     all_rows = []
     for scholarship in scholarships:
         lineage = lineages[scholarship.pk]
         label = effective_state(scholarship, today)
-        all_rows.append(report_row(scholarship, label, amount_for(lineage, month_totals), amount_for(lineage, year_totals)))
+        all_rows.append(report_row(
+            scholarship, label, amount_for(lineage, month_totals), amount_for(lineage, year_totals), last_applied_for(lineage, last_periods),
+        ))
     rows = [row for row in all_rows if matches_state(state, row["estado"])]
     active_rows = [row for row in all_rows if matches_state("vigentes", row["estado"])]
     current_socios = {row["socio_id"] for row in active_rows if row["socio_activo"]}
