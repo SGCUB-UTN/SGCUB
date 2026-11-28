@@ -5843,3 +5843,63 @@ class ReporteBecadosTests(APITestCase):
 
 				self.assertEqual(response.status_code, 400)
 				self.assertIn("detail", response.data)
+
+
+class ReporteBecadosExportTests(APITestCase):
+	def setUp(self):
+		self.client.force_authenticate(user=get_user_model().objects.create_user(username="secretaria"))
+		hoy = timezone.localdate()
+		self.jugador = Socio.objects.create(persona=Persona.objects.create(nombre="Tomás", apellido="Beca", dni="80100300"))
+		Jugador.objects.create(socio=self.jugador, categoria=Categoria.objects.create(nombre="Sub 16", anio_vigente=hoy.year, edad_maxima=16, genero="M"))
+		self.socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Ayuda", dni="80100301"))
+		beca = crear_beca(self.jugador, hoy - timedelta(days=60), porcentaje="50", motivo="Rendimiento deportivo")
+		crear_beca(self.socio, hoy - timedelta(days=30), monto="2000", motivo="Situación familiar")
+		crear_beca(self.socio, hoy - timedelta(days=200), porcentaje="10", estado=EstadoBecaChoices.CANCELADA, motivo="Anterior")
+		descontar(crear_cuota_con_cargo(account_for(self.jugador), hoy.strftime("%Y-%m"), "10000.00"), beca, "5000.00")
+
+	def test_pdf_con_becas_vigentes_filtros_y_total(self):
+		response = self.client.get(reverse("reporte-becados-pdf"))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response["Content-Type"], "application/pdf")
+		self.assertRegex(response["Content-Disposition"], r'^attachment; filename="reporte-becados-\d{8}-\d{4}\.pdf"$')
+		self.assertTrue(response.content.startswith(b"%PDF"))
+		self.assertIn(b"Reporte de becados", response.content)
+		self.assertIn(b"Beca, Tom", response.content)
+		self.assertIn(b"Ayuda, Ana", response.content)
+		self.assertIn(b"$ 5.000,00", response.content)
+		self.assertIn(b"$ 2.000,00", response.content)
+		self.assertIn(b"Estado: Vigentes", response.content)
+		self.assertIn(b"Total: 2 becas", response.content)
+		self.assertNotIn(b"Anterior", response.content)
+
+	def test_pdf_respeta_los_filtros(self):
+		response = self.client.get(reverse("reporte-becados-pdf"), {"tipo": "jugadores", "modalidad": "porcentaje"})
+
+		self.assertIn(b"Beca, Tom", response.content)
+		self.assertNotIn(b"Ayuda, Ana", response.content)
+		self.assertIn(b"Modalidad: Porcentaje", response.content)
+
+		response = self.client.get(reverse("reporte-becados-pdf"), {"estado": "finalizadas"})
+
+		self.assertIn(b"No hay becas para los filtros seleccionados.", response.content)
+
+	def test_csv_con_las_mismas_filas_que_el_reporte(self):
+		response = self.client.get(reverse("reporte-becados-csv"))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertRegex(response["Content-Disposition"], r'^attachment; filename="reporte-becados-\d{8}-\d{4}\.csv"$')
+		text = response.content.decode("utf-8-sig")
+		lines = text.strip().splitlines()
+		self.assertEqual(len(lines), 3)
+		self.assertTrue(lines[0].startswith("Apellido;Nombre;DNI"))
+		self.assertIn("Beca;Tomás;80100300", text)
+		self.assertIn("50%;5000,00;5000,00", text)
+		self.assertIn("2000,00", text)
+
+	def test_rechaza_parametros_invalidos(self):
+		for name in ("reporte-becados-pdf", "reporte-becados-csv"):
+			with self.subTest(name=name):
+				response = self.client.get(reverse(name), {"estado": "x"})
+
+				self.assertEqual(response.status_code, 400)
