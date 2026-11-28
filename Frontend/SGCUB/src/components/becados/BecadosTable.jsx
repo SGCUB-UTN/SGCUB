@@ -32,6 +32,24 @@ const discountText = (fila) => fila.descuento ?? formatAmount(fila.monto)
 
 const tabOf = (value) => TABS.find((tab) => tab.value === value) ?? TABS[0]
 
+const CANCELLED_TAB = 'canceladas'
+
+const formatDate = (value) => {
+  if (!value) return ''
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
+}
+
+function CancellationCell({ fila }) {
+  return (
+    <td className={CELL_CLASS}>
+      {fila.fecha_cancelacion && <span className="block text-on-surface tabular-nums">{formatDate(fila.fecha_cancelacion)}</span>}
+      {fila.cancelado_por && <span className="block text-on-surface">Por {fila.cancelado_por}</span>}
+      <span className="block text-sm text-on-surface-variant">{fila.motivo_cancelacion || 'Sin motivo registrado'}</span>
+    </td>
+  )
+}
+
 function Validity({ fila }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -69,6 +87,7 @@ export default function BecadosTable({ filas, tab, onTabChange, onClearFilters, 
     () => TABS.map((option) => ({ value: option.value, label: option.label, count: filas.filter((row) => option.states.includes(row.estado)).length })),
     [filas],
   )
+  const showCancellation = activeTab.value === CANCELLED_TAB
   const tabRows = useMemo(() => filas.filter((row) => activeTab.states.includes(row.estado)), [filas, activeTab])
 
   const matching = useMemo(() => {
@@ -121,11 +140,12 @@ export default function BecadosTable({ filas, tab, onTabChange, onClearFilters, 
               <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta="Descuento" columna="discount" orden={sort} onOrdenar={sortAndReset} />
               <SortableHeader className={`${HEADER_CLASS} max-sm:hidden`} etiqueta="Vigencia" columna="start" orden={sort} onOrdenar={sortAndReset} />
               <th className={`${HEADER_CLASS} max-lg:hidden`} scope="col">Motivo</th>
+              {showCancellation && <th className={HEADER_CLASS} scope="col">Cancelación</th>}
             </>
           )}
         >
           <TableMessageRow
-            colSpan={5}
+            colSpan={showCancellation ? 6 : 5}
             isEmpty={visibleRows.length === 0}
             emptyText={emptyText}
             onClearFilters={clearAction}
@@ -143,10 +163,8 @@ export default function BecadosTable({ filas, tab, onTabChange, onClearFilters, 
               <td className={`${CELL_CLASS} max-lg:hidden`}>
                 <span className="block text-on-surface">{fila.motivo}</span>
                 {fila.autorizado_por && <span className="block text-sm text-on-surface-variant">Autorizó: {fila.autorizado_por}</span>}
-                {fila.estado === 'Cancelada' && fila.motivo_cancelacion && (
-                  <span className="block text-sm text-on-surface-variant">Cancelación: {fila.motivo_cancelacion}</span>
-                )}
               </td>
+              {showCancellation && <CancellationCell fila={fila} />}
             </tr>
           ))}
         </DataTable>
