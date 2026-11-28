@@ -15,6 +15,7 @@ const TITLES = [
   ['/categorias', 'Categorías'],
   ['/padron/reportes', 'Reporte del padrón'],
   ['/morosidad', 'Morosidad'],
+  ['/becados', 'Becados'],
   ['/documental', 'Documentación'],
   ['/comunicaciones/nuevo', 'Nuevo envío'],
   ['/comunicaciones', 'Comunicaciones'],

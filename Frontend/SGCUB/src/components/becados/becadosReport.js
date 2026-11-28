@@ -1,0 +1,82 @@
+export const STATES = [
+  { value: 'vigentes', label: 'Vigentes' },
+  { value: 'finalizadas', label: 'Finalizadas' },
+  { value: 'canceladas', label: 'Canceladas' },
+  { value: 'todas', label: 'Todas' },
+]
+
+export const AFFILIATIONS = [
+  { value: 'todos', label: 'Socios y jugadores' },
+  { value: 'socios', label: 'Solo socios' },
+  { value: 'jugadores', label: 'Solo jugadores' },
+]
+
+export const MODES = [
+  { value: 'todas', label: 'Porcentaje y monto fijo' },
+  { value: 'porcentaje', label: 'Porcentaje' },
+  { value: 'monto', label: 'Monto fijo' },
+]
+
+export const PLAYERS = 'jugadores'
+export const SOCIOS = 'socios'
+
+const pad = (value) => String(value).padStart(2, '0')
+
+export const currentMonth = () => {
+  const today = new Date()
+  return `${today.getFullYear()}-${pad(today.getMonth() + 1)}`
+}
+
+const DEFAULTS = { estado: 'vigentes', tipo: 'todos', categoriaId: '', modalidad: 'todas' }
+
+const URL_KEYS = { estado: 'estado', tipo: 'tipo', categoriaId: 'categoria', modalidad: 'modalidad', mes: 'mes' }
+
+const allowed = (options, value, fallback) => (options.some((option) => option.value === value) ? value : fallback)
+
+export const filtersFromParams = (params) => {
+  const categoriaId = params.get(URL_KEYS.categoriaId) ?? ''
+  const mes = params.get(URL_KEYS.mes) ?? ''
+  const tipo = allowed(AFFILIATIONS, params.get(URL_KEYS.tipo), DEFAULTS.tipo)
+  return {
+    estado: allowed(STATES, params.get(URL_KEYS.estado), DEFAULTS.estado),
+    tipo,
+    categoriaId: tipo !== SOCIOS && /^\d+$/.test(categoriaId) ? categoriaId : '',
+    modalidad: allowed(MODES, params.get(URL_KEYS.modalidad), DEFAULTS.modalidad),
+    mes: /^\d{4}-\d{2}$/.test(mes) ? mes : currentMonth(),
+  }
+}
+
+export const paramsFromFilters = (filters) => {
+  const params = {}
+  Object.entries(URL_KEYS).forEach(([field, key]) => {
+    const value = filters[field]
+    const isDefault = field === 'mes' ? value === currentMonth() : value === DEFAULTS[field]
+    if (value && !isDefault) params[key] = value
+  })
+  return params
+}
+
+export const hasCustomFilters = (filters) => Object.keys(paramsFromFilters(filters)).length > 0
+
+export const profilePath = (row) => (
+  row.jugador_id
+    ? `/padron/jugadores/${row.jugador_id}?tab=financiero`
+    : `/padron/socios/${row.socio_id}?tab=financiero`
+)
+
+const shortDate = (value) => {
+  if (!value) return ''
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
+}
+
+export const validityText = (row) => (
+  row.fecha_fin ? `${shortDate(row.fecha_aplicacion)} al ${shortDate(row.fecha_fin)}` : `Desde ${shortDate(row.fecha_aplicacion)}`
+)
+
+export const STATE_BADGES = {
+  Vigente: { label: 'Vigente', tono: 'ok', icon: 'check_circle' },
+  Programada: { label: 'Programada', tono: 'neutro', icon: 'schedule' },
+  Finalizada: { label: 'Finalizada', tono: 'neutro', icon: 'event_busy' },
+  Cancelada: { label: 'Cancelada', tono: 'alerta', icon: 'block' },
+}
