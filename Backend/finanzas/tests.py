@@ -5836,6 +5836,22 @@ class ReporteBecadosTests(APITestCase):
 		self.assertFalse(self.fila(data, self.beca_socio)["socio_activo"])
 		self.assertEqual(data["becados_vigentes"], 1)
 
+	def test_muestra_categorias_abreviadas_con_la_secundaria(self):
+		secundaria = Categoria.objects.create(nombre="Sub 16", anio_vigente=self.hoy.year, edad_maxima=16, genero="M")
+		Jugador.objects.filter(socio=self.jugador).update(categoria_secundaria=secundaria)
+
+		fila = self.fila(self.reporte(), self.beca_jugador)
+
+		self.assertEqual(fila["categoria_deportiva"], "Sub 14 (M), Sub 16 (M)")
+		self.assertEqual(fila["categoria_principal"], "Sub 14 (M)")
+		self.assertEqual(self.ids(self.reporte(categoria_id=secundaria.pk)), {self.beca_jugador.pk})
+
+	def test_informa_la_vigencia_en_periodos(self):
+		fila = self.fila(self.reporte(), self.beca_jugador)
+
+		self.assertEqual(fila["periodo_desde"], self.beca_jugador.fecha_aplicacion.strftime("%Y-%m"))
+		self.assertIsNone(fila["periodo_hasta"])
+
 	def test_rechaza_parametros_invalidos(self):
 		for params in ({"estado": "x"}, {"tipo": "otros"}, {"modalidad": "x"}, {"mes": "2026-13"}, {"mes": "abc"}, {"categoria_id": "x"}):
 			with self.subTest(params=params):

@@ -1,5 +1,4 @@
 import csv
-from decimal import Decimal
 from io import BytesIO, StringIO
 from xml.sax.saxutils import escape
 
@@ -20,12 +19,13 @@ PAGE_SIZE = landscape(A4)
 MARGIN = 15 * mm
 LOGO_COLUMN = 30 * mm
 MUTED = colors.HexColor("#5f6368")
-COLUMN_SHARES = (0.18, 0.05, 0.07, 0.12, 0.09, 0.13, 0.13, 0.13, 0.10)
+COLUMN_SHARES = (0.22, 0.08, 0.17, 0.09, 0.15, 0.18, 0.11)
+SHORT_MONTHS = ["Ene.", "Feb.", "Mar.", "Abr.", "May.", "Jun.", "Jul.", "Ago.", "Sep.", "Oct.", "Nov.", "Dic."]
 INACTIVE_NOTE = " (de baja)"
 BOM = "﻿".encode("utf-8")
 CSV_HEADERS = [
-    "Apellido", "Nombre", "DNI", "N° de socio", "Tipo", "Categoría", "Estado del socio", "Descuento",
-    "Bonificado en el mes", "Bonificado en el año", "Desde", "Hasta", "Motivo", "Autorizó", "Estado de la beca",
+    "Apellido", "Nombre", "DNI", "Tipo", "Categoría", "Estado del socio", "Descuento",
+    "Bonificado en el mes", "Bonificado en el año", "Desde (período)", "Hasta (período)", "Motivo", "Autorizó", "Estado de la beca",
     "Motivo de cancelación",
 ]
 
@@ -34,17 +34,29 @@ def scholarship_filename(report, extension):
     return f"reporte-becados-{report['fecha']:%Y%m%d-%H%M}.{extension}"
 
 
-def format_date(value):
-    return f"{value:%d/%m/%Y}" if value else ""
-
-
 def discount_text(row):
     return row["descuento"] or format_amount(row["monto"])
 
 
+def period_text(period):
+    year, month = period.split("-")
+    return f"{SHORT_MONTHS[int(month) - 1]} {year}"
+
+
 def validity_text(row):
-    start = format_date(row["fecha_aplicacion"])
-    return f"{start} – {format_date(row['fecha_fin'])}" if row["fecha_fin"] else f"Desde {start}"
+    start = period_text(row["periodo_desde"])
+    if not row["periodo_hasta"]:
+        return f"Desde {start}"
+    if row["periodo_hasta"] == row["periodo_desde"]:
+        return start
+    return f"{start} a {period_text(row['periodo_hasta'])}"
+
+
+def csv_period(period):
+    if not period:
+        return ""
+    year, month = period.split("-")
+    return f"{month}/{year}"
 
 
 def person_text(row):
@@ -100,11 +112,9 @@ def report_rows(rows, styles):
     return [
         [
             cell(person_text(row)),
-            str(row["numero_socio"] or "—"),
             row["tipo"],
             cell(row["categoria_deportiva"]) if row["tipo"] == PLAYER_TYPE else "—",
             discount_text(row),
-            format_amount(row["bonificado_mes"]),
             cell(validity_text(row)),
             cell(row["motivo"]),
             row["estado"],
@@ -113,17 +123,15 @@ def report_rows(rows, styles):
     ]
 
 
-def total_row(rows):
-    total = sum((row["bonificado_mes"] for row in rows), Decimal("0.00"))
-    label = "1 beca" if len(rows) == 1 else f"{len(rows)} becas"
-    return [f"Total: {label}", "", "", "", "", format_amount(total), "", "", ""]
+def total_text(rows):
+    return "Total: 1 beca" if len(rows) == 1 else f"Total: {len(rows)} becas"
 
 
 def render_scholarship_pdf(report):
     styles = getSampleStyleSheet()
     width = PAGE_SIZE[0] - 2 * MARGIN
     rows = report["filas"]
-    headers = ["Socio / Jugador", "N°", "Tipo", "Categoría", "Descuento", "Bonificado del mes", "Vigencia", "Motivo", "Estado"]
+    headers = ["Socio / Jugador", "Tipo", "Categoría", "Descuento", "Vigencia", "Motivo", "Estado"]
 
     story = [
         *header_block(report, styles, width),
@@ -132,17 +140,12 @@ def render_scholarship_pdf(report):
         Spacer(1, 6 * mm),
     ]
     if rows:
-        content = table(
-            [headers] + report_rows(rows, styles) + [total_row(rows)],
-            [width * share for share in COLUMN_SHARES],
-            total_row=True,
-        )
+        content = table([headers] + report_rows(rows, styles), [width * share for share in COLUMN_SHARES])
         content.setStyle(TableStyle([
             ("ALIGN", (0, 0), (-1, -1), "LEFT"),
-            ("ALIGN", (4, 0), (5, -1), "RIGHT"),
-            ("SPAN", (0, -1), (4, -1)),
+            ("ALIGN", (3, 0), (3, -1), "RIGHT"),
         ]))
-        story.append(content)
+        story += [content, Spacer(1, 3 * mm), Paragraph(total_text(rows), styles["Normal"])]
     else:
         story.append(Paragraph("No hay becas para los filtros seleccionados.", styles["Normal"]))
 
@@ -171,12 +174,12 @@ def render_scholarship_csv(report):
     writer.writerow(CSV_HEADERS)
     for row in report["filas"]:
         writer.writerow([
-            row["apellido"], row["nombre"], row["dni"], row["numero_socio"] or "", row["tipo"],
+            row["apellido"], row["nombre"], row["dni"], row["tipo"],
             row["categoria_deportiva"] if row["tipo"] == PLAYER_TYPE else "",
             "Activo" if row["socio_activo"] else "De baja",
             row["descuento"] or csv_amount(row["monto"]),
             csv_amount(row["bonificado_mes"]), csv_amount(row["bonificado_anio"]),
-            format_date(row["fecha_aplicacion"]), format_date(row["fecha_fin"]),
+            csv_period(row["periodo_desde"]), csv_period(row["periodo_hasta"]),
             row["motivo"], row["autorizado_por"], row["estado"], row["motivo_cancelacion"],
         ])
     return BOM + buffer.getvalue().encode("utf-8")

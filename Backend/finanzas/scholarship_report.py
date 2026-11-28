@@ -1,11 +1,11 @@
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Categoria, Socio
 
-from .delinquency import AFFILIATION_LABELS, NO_CATEGORY, PLAYER_TYPE, SOCIO_TYPE, format_category_label
+from .delinquency import AFFILIATION_LABELS, NO_CATEGORY, PLAYER_TYPE, SOCIO_TYPE
 from .models import Beca, EstadoBecaChoices, ItemCuota
 
 STATE_LABELS = {
@@ -89,21 +89,41 @@ def matches_state(state, label):
     return True
 
 
-def scope_filters(prefix, affiliation, category_id):
-    filters = {}
+def scope_filter(prefix, affiliation, category_id):
+    condition = Q()
     if affiliation == "socios":
-        filters[f"{prefix}jugador__isnull"] = True
+        condition &= Q(**{f"{prefix}jugador__isnull": True})
     elif affiliation == "jugadores":
-        filters[f"{prefix}jugador__isnull"] = False
+        condition &= Q(**{f"{prefix}jugador__isnull": False})
     if category_id:
-        filters[f"{prefix}jugador__categoria_id"] = category_id
-    return filters
+        condition &= Q(**{f"{prefix}jugador__categoria_id": category_id}) | Q(**{f"{prefix}jugador__categoria_secundaria_id": category_id})
+    return condition
+
+
+def short_category_label(category):
+    if not category:
+        return None
+    return f"{category.nombre} ({category.genero})" if category.genero else category.nombre
+
+
+def player_categories(player):
+    labels = [short_category_label(category) for category in (player.categoria, player.categoria_secundaria)]
+    return [label for label in labels if label]
+
+
+def period_of(value):
+    return value.strftime("%Y-%m") if value else None
 
 
 def filter_scholarships(affiliation, mode, category_id=None):
     scholarships = (
-        Beca.objects.filter(reemplazo__isnull=True, **scope_filters("socio__", affiliation, category_id))
-        .select_related("socio__persona", "socio__estado_administrativo", "socio__jugador__categoria")
+        Beca.objects.filter(scope_filter("socio__", affiliation, category_id), reemplazo__isnull=True)
+        .select_related(
+            "socio__persona",
+            "socio__estado_administrativo",
+            "socio__jugador__categoria",
+            "socio__jugador__categoria_secundaria",
+        )
     )
     if mode == "porcentaje":
         scholarships = scholarships.filter(porcentaje__isnull=False)
@@ -139,6 +159,7 @@ def discount_label(scholarship):
 def report_row(scholarship, state_label, month_amount, year_amount):
     socio = scholarship.socio
     player = getattr(socio, "jugador", None)
+    categories = player_categories(player) if player else []
     return {
         "beca_id": scholarship.beca_id,
         "socio_id": socio.socio_id,
@@ -149,7 +170,8 @@ def report_row(scholarship, state_label, month_amount, year_amount):
         "dni": socio.persona.dni,
         "tipo": PLAYER_TYPE if player else SOCIO_TYPE,
         "categoria_id": player.categoria_id if player and player.categoria_id else None,
-        "categoria_deportiva": format_category_label(player.categoria) if player else NO_CATEGORY,
+        "categoria_principal": categories[0] if categories else NO_CATEGORY,
+        "categoria_deportiva": ", ".join(categories) or NO_CATEGORY,
         "socio_activo": socio.estado_administrativo.nombre == ESTADO_ADMINISTRATIVO_ACTIVO,
         "modalidad": "Porcentaje" if scholarship.porcentaje is not None else "MontoFijo",
         "porcentaje": scholarship.porcentaje,
@@ -159,6 +181,8 @@ def report_row(scholarship, state_label, month_amount, year_amount):
         "bonificado_anio": year_amount,
         "fecha_aplicacion": scholarship.fecha_aplicacion,
         "fecha_fin": scholarship.fecha_fin,
+        "periodo_desde": period_of(scholarship.fecha_aplicacion),
+        "periodo_hasta": period_of(scholarship.fecha_fin),
         "motivo": scholarship.motivo,
         "autorizado_por": scholarship.autorizado_por,
         "estado": state_label,
@@ -173,7 +197,7 @@ def amount_for(lineage, totals):
 def by_category(rows):
     groups = {}
     for row in rows:
-        name = row["categoria_deportiva"] if row["tipo"] == PLAYER_TYPE else SOCIOS_GROUP
+        name = row["categoria_principal"] if row["tipo"] == PLAYER_TYPE else SOCIOS_GROUP
         group = groups.setdefault(name, {"nombre": name, "becados": set(), "monto": Decimal("0.00")})
         group["becados"].add(row["socio_id"])
         group["monto"] += row["bonificado_mes"]
@@ -184,8 +208,7 @@ def by_category(rows):
 def roster_size(affiliation, category_id):
     return Socio.objects.filter(
         estado_administrativo__nombre__iexact=ESTADO_ADMINISTRATIVO_ACTIVO,
-        **scope_filters("", affiliation, category_id),
-    ).count()
+    ).filter(scope_filter("", affiliation, category_id)).count()
 
 
 def share_of(part, total):
@@ -203,7 +226,7 @@ def scope_label(affiliation, category_id=None):
     if category_id:
         category = Categoria.objects.filter(pk=category_id).first()
         if category:
-            return f"Categoría {format_category_label(category)}"
+            return f"Categoría {short_category_label(category)}"
     return AFFILIATION_LABELS[affiliation]
 
 
