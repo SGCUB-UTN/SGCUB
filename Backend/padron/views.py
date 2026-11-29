@@ -1060,7 +1060,9 @@ def padron_list_pdf(request):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     generated_at = timezone.localtime()
     response = HttpResponse(render_list_pdf(serializer.validated_data, generated_at), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="{list_filename(serializer.validated_data["archivo"], generated_at)}"'
+    response["Content-Disposition"] = (
+        f'attachment; filename="{list_filename(serializer.validated_data["archivo"], generated_at, serializer.validated_data["incluir_fecha"])}"'
+    )
     return response
 
 

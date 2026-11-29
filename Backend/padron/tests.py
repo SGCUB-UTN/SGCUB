@@ -2704,3 +2704,13 @@ class PadronListPdfTests(APITestCase):
         response = self.client.post(self.URL, self.payload(archivo="../socios"), format="json")
 
         self.assertEqual(status.HTTP_400_BAD_REQUEST, response.status_code)
+
+    def test_omite_la_fecha_si_incluir_fecha_es_falso(self):
+        response = self.client.post(
+            self.URL,
+            self.payload(archivo="movimientos-caja-2026-11", incluir_fecha=False),
+            format="json",
+        )
+
+        self.assertEqual(status.HTTP_200_OK, response.status_code)
+        self.assertEqual('attachment; filename="movimientos-caja-2026-11.pdf"', response["Content-Disposition"])

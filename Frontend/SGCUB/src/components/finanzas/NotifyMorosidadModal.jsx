@@ -22,9 +22,6 @@ const defaultMessage = (rows) => {
       '',
       `Te recordamos que registrás ${row.cuotas_vencidas} ${row.cuotas_vencidas === 1 ? 'cuota vencida' : 'cuotas vencidas'} con el club por un total de ${formatAmount(row.monto_adeudado)}.`,
       'Podés regularizar tu situación o consultar planes de pago en la secretaría del club.',
-      '',
-      'Saludos,',
-      'Tesorería del club',
     ].join('\n')
   }
   return [
@@ -32,9 +29,6 @@ const defaultMessage = (rows) => {
     '',
     'Te escribimos desde el club para recordarte que registrás cuotas vencidas pendientes de regularización.',
     'Por favor, acercate a la secretaría del club o respondé este mensaje para consultar tu saldo y medios de pago.',
-    '',
-    'Saludos,',
-    'Tesorería del club',
   ].join('\n')
 }
 
