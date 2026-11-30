@@ -115,7 +115,7 @@ function ReportesPadron() {
             <EmptyState icon="person_search" title="Sin resultados" description="No hay personas que cumplan con los filtros aplicados." />
           ) : (
             <div className="flex flex-col gap-4">
-              <ReportKpis kpis={report.kpis} ageRanges={report.charts.age_ranges} filters={applied} />
+              <ReportKpis kpis={report.kpis} filters={applied} />
               <DistributionPanel charts={report.charts} total={report.kpis.total} players={report.kpis.players} value={view} onChange={changeView} />
               <PadronReportTable key={appliedKey} people={report.people} />
               <MembershipEvolutionChart evolution={report.evolution} />
