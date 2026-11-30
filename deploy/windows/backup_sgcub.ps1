@@ -9,7 +9,7 @@ $dbUser   = "sgcub_user"
 $dbName   = "sgcub_db"
 $env:PGPASSWORD = "CAMBIAR_CLAVE_SEGURA"
 
-$mediaSrc = "C:\sgcub\media"
+$mediaSrc = "C:\documentacion-padron"
 # Cambiar por la carpeta sincronizada de OneDrive o Google Drive del club:
 $backupDir = "C:\Users\Club\OneDrive\Backups_SGCUB"
 $dbDir     = Join-Path $backupDir "db"

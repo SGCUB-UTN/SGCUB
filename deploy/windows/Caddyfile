@@ -10,7 +10,7 @@
 		file_server
 	}
 	handle_path /media/* {
-		root * C:\sgcub\media
+		root * C:\documentacion-padron
 		file_server
 	}
 	handle {

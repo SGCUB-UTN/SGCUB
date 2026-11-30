@@ -69,7 +69,7 @@ Para exponer el sistema sin abrir puertos en el router del club ni depender de u
 
 1. **Crear carpetas base y copiar scripts de `deploy/windows/`:**
    ```powershell
-   New-Item -ItemType Directory -Force -Path C:\tools, C:\sgcub\media | Out-Null
+   New-Item -ItemType Directory -Force -Path C:\tools, C:\documentacion-padron | Out-Null
    Copy-Item C:\sgcub\deploy\windows\Caddyfile C:\tools\Caddyfile
    Copy-Item C:\sgcub\deploy\windows\backup_sgcub.ps1 C:\tools\backup_sgcub.ps1
    Copy-Item C:\sgcub\deploy\windows\actualizar_sgcub.ps1 C:\tools\actualizar_sgcub.ps1
@@ -92,7 +92,7 @@ Para exponer el sistema sin abrir puertos en el router del club ni depender de u
 
    ADMIN_DNI=12345678
    ADMIN_PASSWORD=CAMBIAR_AL_INGRESAR
-   MEDIA_ROOT=C:/sgcub/media
+   MEDIA_ROOT=C:/documentacion-padron
 
    EMAIL_HOST=smtp-relay.brevo.com
    EMAIL_PORT=587
@@ -183,7 +183,7 @@ Con esto, todos los servicios arrancan automáticamente al prender Windows (sin 
 El script listo está en `C:\tools\backup_sgcub.ps1` (copiado de `deploy/windows/backup_sgcub.ps1`). Hace:
 1. Dump comprimido de PostgreSQL (`pg_dump -F c`).
 2. Limpieza de dumps con más de 30 días.
-3. Copia incremental (`robocopy /MIR`) de `C:\sgcub\media` verificando errores (`$LASTEXITCODE -ge 8`).
+3. Copia incremental (`robocopy /MIR`) de `C:\documentacion-padron` verificando errores (`$LASTEXITCODE -ge 8`).
 
 Antes de programarlo, **editar `C:\tools\backup_sgcub.ps1`** para ajustar:
 - `$pgDump`: ruta de la versión instalada (`\15\` o `\18\`).
