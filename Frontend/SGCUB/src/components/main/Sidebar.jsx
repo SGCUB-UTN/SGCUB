@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import PermissionGate from '../../auth/PermissionGate';
-import { PERMISSIONS } from '../../auth/permissions';
 import StatusBadge from '../shared/StatusBadge';
 import './sidebar.css';
 
@@ -336,28 +334,24 @@ export default function Sidebar({ collapsed, onToggle, mobile = false, mobileOpe
                 <span className="app-sidebar-section-chevron material-symbols-outlined" aria-hidden="true">chevron_right</span>
               </summary>
               <div className="flex flex-col gap-0.5 pl-3 border-l-2 border-outline-variant/30 ml-4 my-0.5">
-                <PermissionGate permission={PERMISSIONS.manageUsers}>
-                  <NavLink to="/usuarios" className={({ isActive }) => `app-sidebar-link flex items-center justify-between px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors ${isActive ? 'app-sidebar-link--active' : ''}`}>
-                    <span className="app-sidebar-subitem-main">
-                      <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">admin_panel_settings</span>
-                      <span className="app-sidebar-label text-base">Usuarios</span>
-                    </span>
-                  </NavLink>
-                </PermissionGate>
+                <NavLink to="/usuarios" className={({ isActive }) => `app-sidebar-link flex items-center justify-between px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors ${isActive ? 'app-sidebar-link--active' : ''}`}>
+                  <span className="app-sidebar-subitem-main">
+                    <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">admin_panel_settings</span>
+                    <span className="app-sidebar-label text-base">Usuarios</span>
+                  </span>
+                </NavLink>
                 <NavLink to="/configuracion" className={({ isActive }) => `app-sidebar-link flex items-center justify-between px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors ${isActive ? 'app-sidebar-link--active' : ''}`}>
                   <span className="app-sidebar-subitem-main">
                     <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">settings</span>
                     <span className="app-sidebar-label text-base">Configuración</span>
                   </span>
                 </NavLink>
-                <PermissionGate permission={PERMISSIONS.manageAutomations}>
-                  <NavLink to="/automatizaciones" className={({ isActive }) => `app-sidebar-link flex items-center justify-between px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors ${isActive ? 'app-sidebar-link--active' : ''}`}>
-                    <span className="app-sidebar-subitem-main">
-                      <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">autorenew</span>
-                      <span className="app-sidebar-label text-base">Automatizaciones</span>
-                    </span>
-                  </NavLink>
-                </PermissionGate>
+                <NavLink to="/automatizaciones" className={({ isActive }) => `app-sidebar-link flex items-center justify-between px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors ${isActive ? 'app-sidebar-link--active' : ''}`}>
+                  <span className="app-sidebar-subitem-main">
+                    <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">autorenew</span>
+                    <span className="app-sidebar-label text-base">Automatizaciones</span>
+                  </span>
+                </NavLink>
               </div>
             </details>
           </nav>

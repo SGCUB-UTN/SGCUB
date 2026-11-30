@@ -12,12 +12,6 @@ import HeaderSearch from "./HeaderSearch";
 import HelpModal from "./HelpModal";
 import "./header.css";
 
-const getRoleLabel = (user) => {
-  if (!user) return "";
-  if (user.roles?.length > 0) return user.roles.join(", ");
-  return user.is_superuser ? "Administrador" : "Sin rol";
-};
-
 const getInitials = (fullName = "") =>
   fullName
     .trim()
@@ -123,7 +117,6 @@ export default function Header({ collapsed = false, peek = false, mobile = false
                   </div>
                   <div className="hidden sm:flex flex-col text-left min-w-0 max-w-[200px]">
                     <span className="text-base text-on-surface font-semibold leading-tight truncate">{user.full_name}</span>
-                    <span className="text-sm text-on-surface-variant truncate">{getRoleLabel(user)}</span>
                   </div>
                   <span
                     className={`material-symbols-outlined text-on-surface-variant text-[18px] transition-transform duration-200 ${menuOpened ? 'rotate-180' : ''}`}
@@ -137,7 +130,7 @@ export default function Header({ collapsed = false, peek = false, mobile = false
               <Menu.Dropdown className="p-1 min-w-[220px]">
                 <div className="px-3 py-2 border-b border-outline-variant/20 mb-1">
                   <p className="text-base font-semibold text-on-surface truncate">{user.full_name}</p>
-                  <p className="text-sm text-on-surface-variant truncate">{user.email || getRoleLabel(user)}</p>
+                  {user.email && <p className="text-sm text-on-surface-variant truncate">{user.email}</p>}
                 </div>
 
                 <Menu.Item

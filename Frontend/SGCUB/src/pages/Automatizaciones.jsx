@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PERMISSIONS } from '../auth/permissions'
-import { useAuth } from '../auth/useAuth'
 import {
   getAutomatizacionExecutions,
   getAutomatizaciones,
@@ -244,8 +242,7 @@ function AutomationCard({ automation, canChange, isUpdating, onToggle, onConfigu
 }
 
 export default function Automatizaciones() {
-  const { hasPermission } = useAuth()
-  const canChange = hasPermission(PERMISSIONS.editAutomations)
+  const canChange = true
   const [automatizaciones, setAutomatizaciones] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState(null)
@@ -455,12 +452,6 @@ export default function Automatizaciones() {
         <RecordSection
           title="Ejecuciones automáticas"
         >
-
-          {!canChange && !isLoading && (
-            <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600" role="status">
-              Tenés permiso de consulta, pero no para cambiar el estado de las automatizaciones.
-            </p>
-          )}
 
           {isLoading && <AutomationListSkeleton />}
 

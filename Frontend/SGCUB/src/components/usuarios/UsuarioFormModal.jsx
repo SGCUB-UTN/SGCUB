@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Button, Group, Modal, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core'
 import { collectErrorMessages } from '../personas/format'
 
-const FIELDS = ['dni', 'first_name', 'last_name', 'email', 'role']
+const FIELDS = ['dni', 'first_name', 'last_name', 'email']
 
-const emptyForm = { dni: '', first_name: '', last_name: '', email: '', role: null }
+const emptyForm = { dni: '', first_name: '', last_name: '', email: '' }
 
 const parseErrors = (requestError) => {
   const data = requestError.response?.data
@@ -21,10 +21,10 @@ const parseErrors = (requestError) => {
   return errors
 }
 
-function UsuarioFormModal({ opened, onClose, onSubmit, usuario, roles, isSelf }) {
+function UsuarioFormModal({ opened, onClose, onSubmit, usuario }) {
   const isEditing = Boolean(usuario)
   const [form, setForm] = useState(() => (usuario
-    ? { dni: usuario.dni, first_name: usuario.first_name, last_name: usuario.last_name, email: usuario.email, role: usuario.role }
+    ? { dni: usuario.dni, first_name: usuario.first_name, last_name: usuario.last_name, email: usuario.email }
     : emptyForm))
   const [errors, setErrors] = useState({})
   const [isSaving, setIsSaving] = useState(false)
@@ -95,17 +95,6 @@ function UsuarioFormModal({ opened, onClose, onSubmit, usuario, roles, isSelf })
             value={form.email}
             onChange={(event) => setField('email', event.currentTarget.value)}
             error={errors.email}
-            required
-          />
-          <Select
-            label="Rol"
-            placeholder="Seleccione un rol..."
-            data={roles}
-            value={form.role}
-            onChange={(value) => setField('role', value)}
-            error={errors.role}
-            disabled={isSelf}
-            description={isSelf ? 'No podés cambiar tu propio rol.' : undefined}
             required
           />
           {!isEditing && (

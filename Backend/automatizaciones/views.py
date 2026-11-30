@@ -6,8 +6,7 @@ from django.db.models import F
 from django_q.models import Schedule, Task
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import BasePermission
+from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from padron.models import ActualizacionCategoriasEjecucion, RecategorizacionEjecucion, RecategorizacionResultado
@@ -34,23 +33,6 @@ MANUAL_TASKS = {
     RECATEGORIZATION_TASK: (RECATEGORIZATION_TASK_NAME, RecategorizacionEjecucion),
     CATEGORY_UPDATE_TASK: (CATEGORY_UPDATE_TASK_NAME, ActualizacionCategoriasEjecucion),
 }
-
-
-class CanManageAutomatizaciones(BasePermission):
-    permission_by_method = {
-        "GET": "django_q.view_schedule",
-        "PATCH": "django_q.change_schedule",
-    }
-
-    def has_permission(self, request, view):
-        permission = self.permission_by_method.get(request.method)
-        if permission is None:
-            return True
-        return bool(
-            request.user
-            and request.user.is_authenticated
-            and request.user.has_perm(permission)
-        )
 
 
 def _serialize_schedule(schedule):
@@ -83,7 +65,6 @@ CHANGE_KEYS_BY_FUNC = {
 
 @extend_schema(tags=["Automatizaciones"])
 @api_view(["GET"])
-@permission_classes([CanManageAutomatizaciones])
 def automatizacion_list(request):
     schedules = Schedule.objects.order_by("pk")
     return Response([_serialize_schedule(schedule) for schedule in schedules])
@@ -91,7 +72,6 @@ def automatizacion_list(request):
 
 @extend_schema(tags=["Automatizaciones"])
 @api_view(["PATCH"])
-@permission_classes([CanManageAutomatizaciones])
 def automatizacion_detail(request, pk):
     data = request.data if isinstance(request.data, dict) else {}
     if not data or not set(data) <= EDITABLE_SCHEDULE_FIELDS:
@@ -154,7 +134,6 @@ def _recategorization_changes(execution):
 
 @extend_schema(tags=["Automatizaciones"])
 @api_view(["GET"])
-@permission_classes([CanManageAutomatizaciones])
 def automatizacion_execution_list(request):
     schedules = list(Schedule.objects.order_by("pk").values("name", "func"))
     schedule_names = {func: name for func, (name, _) in MANUAL_TASKS.items()}
@@ -211,23 +190,6 @@ def automatizacion_execution_list(request):
 RESULTS_PAGE_SIZE = 20
 Tipo = RecategorizacionResultado.TipoChoices
 Decision = RecategorizacionResultado.DecisionChoices
-
-
-class CanManageRecategorizacion(BasePermission):
-    permissions_by_method = {
-        "GET": ("django_q.view_schedule",),
-        "POST": ("django_q.change_schedule", "padron.change_jugador"),
-    }
-
-    def has_permission(self, request, view):
-        permissions = self.permissions_by_method.get(request.method)
-        if permissions is None:
-            return True
-        return bool(
-            request.user
-            and request.user.is_authenticated
-            and request.user.has_perms(permissions)
-        )
 
 
 def _serialize_category(category):
@@ -295,7 +257,6 @@ def _executed_by(request):
 
 @extend_schema(tags=["Automatizaciones / Recategorización"], summary="Estado de la última recategorización")
 @api_view(["GET"])
-@permission_classes([CanManageRecategorizacion])
 def recategorization_status(request):
     mark_stale_runs_as_failed()
     return Response({
@@ -306,7 +267,6 @@ def recategorization_status(request):
 
 @extend_schema(tags=["Automatizaciones / Recategorización"], summary="Ejecutar recategorización de jugadores")
 @api_view(["POST"])
-@permission_classes([CanManageRecategorizacion])
 def recategorization_run(request):
     executed_by = _executed_by(request)
     if not executed_by:
@@ -328,7 +288,6 @@ def recategorization_run(request):
 
 @extend_schema(tags=["Automatizaciones / Recategorización"], summary="Resultados de una recategorización")
 @api_view(["GET"])
-@permission_classes([CanManageRecategorizacion])
 def recategorization_results(request, pk):
     execution = get_object_or_404(RecategorizacionEjecucion, pk=pk)
     result_type = request.query_params.get("tipo", Tipo.EXITO)
@@ -380,7 +339,6 @@ def recategorization_results(request, pk):
 
 @extend_schema(tags=["Automatizaciones / Recategorización"], summary="Registro de una recategorización")
 @api_view(["GET"])
-@permission_classes([CanManageRecategorizacion])
 def recategorization_log(request, pk):
     execution = get_object_or_404(RecategorizacionEjecucion, pk=pk)
     return Response({"registro": execution.registro})
@@ -388,7 +346,6 @@ def recategorization_log(request, pk):
 
 @extend_schema(tags=["Automatizaciones / Recategorización"], summary="Revisar un resultado de la recategorización")
 @api_view(["POST"])
-@permission_classes([CanManageRecategorizacion])
 def recategorization_decision(request, pk):
     result = get_object_or_404(RecategorizacionResultado.objects.select_related("jugador"), pk=pk)
     data = request.data if isinstance(request.data, dict) else {}
@@ -432,7 +389,6 @@ def recategorization_decision(request, pk):
 
 @extend_schema(tags=["Automatizaciones / Recategorización"], summary="Aceptar todas las sugerencias pendientes")
 @api_view(["POST"])
-@permission_classes([CanManageRecategorizacion])
 def recategorization_accept_all(request, pk):
     execution = get_object_or_404(RecategorizacionEjecucion, pk=pk)
     try:
@@ -459,14 +415,12 @@ def _serialize_categories_status():
 
 @extend_schema(tags=["Automatizaciones / Categorías"], summary="Estado del año de las categorías")
 @api_view(["GET"])
-@permission_classes([CanManageRecategorizacion])
 def category_update_status(request):
     return Response(_serialize_categories_status())
 
 
 @extend_schema(tags=["Automatizaciones / Categorías"], summary="Actualizar las categorías al año actual")
 @api_view(["POST"])
-@permission_classes([CanManageRecategorizacion])
 def category_update_run(request):
     executed_by = _executed_by(request)
     if not executed_by:

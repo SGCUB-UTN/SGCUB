@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from django.contrib.admin.sites import site
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import AnonymousUser, Group
+from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -37,7 +37,6 @@ class AutomatizacionesAdminTests(TestCase):
 class AutomatizacionesApiTests(APITestCase):
     def setUp(self):
         self.administrador = get_user_model().objects.create_user(username="administrador")
-        self.administrador.groups.add(Group.objects.get(name="Administrador"))
         self.schedule = Schedule.objects.create(
             name="Automatización de prueba",
             func="finanzas.services.apply_surcharges",
@@ -203,8 +202,8 @@ class AutomatizacionesApiTests(APITestCase):
         self.assertEqual(eliminar.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertTrue(Schedule.objects.filter(pk=self.schedule.pk).exists())
 
-    def test_sin_permiso_de_admin_no_se_puede_modificar(self):
-        usuario = get_user_model().objects.create_user(username="lector")
+    def test_cualquier_usuario_autenticado_accede_y_anonimo_es_rechazado(self):
+        usuario = get_user_model().objects.create_user(username="operador")
         self.client.force_authenticate(usuario)
 
         listado = self.client.get(reverse("automatizacion-list"))
@@ -213,9 +212,11 @@ class AutomatizacionesApiTests(APITestCase):
             {"is_active": False},
             format="json",
         )
+        self.assertEqual(listado.status_code, status.HTTP_200_OK)
+        self.assertEqual(cambio.status_code, status.HTTP_200_OK)
 
-        self.assertEqual(listado.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(cambio.status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(reverse("automatizacion-list")).status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class RecategorizationApiTests(APITestCase):
@@ -223,7 +224,6 @@ class RecategorizationApiTests(APITestCase):
         self.administrador = get_user_model().objects.create_user(
             username="administrador", first_name="Ana", last_name="Admin"
         )
-        self.administrador.groups.add(Group.objects.get(name="Administrador"))
         self.client.force_authenticate(self.administrador)
         self.male, _ = Genero.objects.get_or_create(nombre="Masculino")
         Categoria.objects.all().delete()
@@ -482,23 +482,23 @@ class RecategorizationApiTests(APITestCase):
         self.assertEqual(entry["executed_by"], "Administrador")
         self.assertEqual(entry["recategorization_id"], execution.pk)
 
-    def test_users_without_permissions_cannot_use_recategorization(self):
+    def test_any_authenticated_user_can_use_recategorization_and_anonymous_is_rejected(self):
         execution = self.run_execution()
-        self.client.force_authenticate(get_user_model().objects.create_user(username="lector"))
+        self.client.force_authenticate(get_user_model().objects.create_user(username="operador"))
 
         status_response = self.client.get(reverse("recategorizacion-estado"))
-        run_response = self.client.post(reverse("recategorizacion-ejecutar"), {"ejecutado_por": "X"}, format="json")
         accept_response = self.client.post(reverse("recategorizacion-aceptar-sugeridos", args=[execution.pk]))
 
-        self.assertEqual(status_response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(run_response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(accept_response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(status_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(accept_response.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(reverse("recategorizacion-estado")).status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class CategoryUpdateApiTests(APITestCase):
     def setUp(self):
         self.administrador = get_user_model().objects.create_user(username="administrador")
-        self.administrador.groups.add(Group.objects.get(name="Administrador"))
         self.client.force_authenticate(self.administrador)
         self.current_year = get_anio_actual()
         Categoria.objects.all().delete()
@@ -577,8 +577,11 @@ class CategoryUpdateApiTests(APITestCase):
         self.youth.refresh_from_db()
         self.assertEqual(self.youth.anio_vigente, self.current_year)
 
-    def test_users_without_permissions_cannot_update_categories(self):
-        self.client.force_authenticate(get_user_model().objects.create_user(username="lector"))
+    def test_any_authenticated_user_can_update_categories_and_anonymous_is_rejected(self):
+        self.client.force_authenticate(get_user_model().objects.create_user(username="operador"))
 
-        self.assertEqual(self.client.get(reverse("categorias-estado")).status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(self.run_update().status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(reverse("categorias-estado")).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.run_update().status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(reverse("categorias-estado")).status_code, status.HTTP_401_UNAUTHORIZED)

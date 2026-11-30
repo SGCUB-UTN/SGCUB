@@ -1,13 +1,11 @@
 import os
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand
 
 from usuarios.dni import normalize_dni, validate_dni
 from usuarios.models import set_must_change_password
-from usuarios.roles import ADMINISTRADOR
 
 User = get_user_model()
 
@@ -38,8 +36,13 @@ class Command(BaseCommand):
             self.stdout.write(f"El administrador inicial ({dni}) ya existe.")
             return
 
-        user = User.objects.create_user(username=dni, password=password, first_name="Administrador")
-        user.groups.add(Group.objects.get(name=ADMINISTRADOR))
+        user = User.objects.create_user(
+            username=dni,
+            password=password,
+            first_name="Administrador",
+            is_staff=True,
+            is_superuser=True,
+        )
         # La clave del .env la conoce todo el equipo: se pide cambiarla en el primer ingreso
         set_must_change_password(user)
         self.stdout.write(self.style.SUCCESS(f"Administrador inicial creado con DNI {dni}."))

@@ -1,5 +1,3 @@
-import { PERMISSIONS } from '../auth/permissions'
-import { useAuth } from '../auth/useAuth'
 import { ActionButton, ActionNotice } from '../components/automatizaciones/actionCardParts'
 import RecategorizationResults from '../components/automatizaciones/RecategorizationResults'
 import PageHeader from '../components/shared/PageHeader'
@@ -51,8 +49,6 @@ function ReviewProgress({ execution }) {
 }
 
 export default function RecategorizacionRevision() {
-  const { hasPermission } = useAuth()
-  const canEdit = hasPermission(PERMISSIONS.editAutomations)
   const { execution, isLoading, error, setExecution } = useRecategorization()
   const hasResults = ['revision_pendiente', 'finalizada'].includes(execution?.estado)
 
@@ -94,7 +90,7 @@ export default function RecategorizacionRevision() {
             <RecategorizationResults
               key={execution.id}
               execution={execution}
-              canEdit={canEdit}
+              canEdit
               onExecutionChange={setExecution}
             />
           </>
