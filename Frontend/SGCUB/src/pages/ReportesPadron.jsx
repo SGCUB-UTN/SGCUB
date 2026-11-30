@@ -20,6 +20,7 @@ import { PANEL_BODY_CLASS, PANEL_CLASS, PANEL_HEADING_CLASS } from '../component
 import useReportePadron from '../hooks/useReportePadron'
 
 const VIEW_PARAM = 'ver'
+const GROUP_PARAM = 'grupo'
 
 function ReportSkeleton() {
   return (
@@ -49,8 +50,14 @@ function ReportesPadron() {
 
   const changeDraft = (changes) => setDraftState({ base: appliedKey, value: { ...draft, ...changes } })
 
-  const view = dimensionOf(searchParams.get(VIEW_PARAM)).value
-  const withView = (params, nextView = view) => (nextView === DEFAULT_DIMENSION ? params : { ...params, [VIEW_PARAM]: nextView })
+  const dimension = dimensionOf(searchParams.get(VIEW_PARAM))
+  const view = dimension.value
+  const group = searchParams.get(GROUP_PARAM)
+  const withView = (params, nextView = view, nextGroup = null) => ({
+    ...params,
+    ...(nextView === DEFAULT_DIMENSION ? {} : { [VIEW_PARAM]: nextView }),
+    ...(nextGroup ? { [GROUP_PARAM]: nextGroup } : {}),
+  })
 
   const apply = () => setSearchParams(withView(paramsFromFilters(draft)), { replace: true })
 
@@ -65,6 +72,29 @@ function ReportesPadron() {
   }
 
   const changeView = (nextView) => setSearchParams(withView(paramsFromFilters(applied), nextView), { replace: true })
+
+  const selectGroup = (key) => setSearchParams(withView(paramsFromFilters(applied), view, key), { replace: true })
+
+  const groupItem = group && report ? (report.charts[view] ?? []).find((item) => String(item.key) === group) : null
+  const groupChanges = groupItem && dimension.promote ? dimension.promote(group, filterOptions) : null
+  const people = useMemo(
+    () => (report && groupItem ? report.people.filter((row) => dimension.match(row, group)) : report?.people ?? []),
+    [report, groupItem, dimension, group],
+  )
+
+  const promoteGroup = () => {
+    setDraftState({ base: null, value: INITIAL_FILTERS })
+    setSearchParams(withView(paramsFromFilters({ ...applied, ...groupChanges })), { replace: true })
+  }
+
+  const selection = groupItem
+    ? {
+      text: `${dimension.label}: ${groupItem.label}`,
+      count: people.length,
+      onClear: () => selectGroup(null),
+      onPromote: groupChanges ? promoteGroup : null,
+    }
+    : null
 
   return (
     <div className="w-full flex flex-col gap-5 pb-8">
@@ -116,8 +146,16 @@ function ReportesPadron() {
           ) : (
             <div className="flex flex-col gap-4">
               <ReportKpis kpis={report.kpis} filters={applied} />
-              <DistributionPanel charts={report.charts} total={report.kpis.total} players={report.kpis.players} value={view} onChange={changeView} />
-              <PadronReportTable key={appliedKey} people={report.people} view={view} />
+              <DistributionPanel
+                charts={report.charts}
+                total={report.kpis.total}
+                players={report.kpis.players}
+                value={view}
+                onChange={changeView}
+                selected={groupItem ? group : null}
+                onSelect={selectGroup}
+              />
+              <PadronReportTable key={`${appliedKey}-${group ?? ''}`} people={people} view={view} selection={selection} />
               <MembershipEvolutionChart evolution={report.evolution} />
             </div>
           )}

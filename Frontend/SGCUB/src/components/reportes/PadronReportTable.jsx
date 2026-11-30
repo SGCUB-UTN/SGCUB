@@ -16,6 +16,7 @@ import TablePagination from '../shared/TablePagination'
 import TableSearchInput from '../shared/TableSearchInput'
 import WhatsAppContactButton from '../shared/WhatsAppContactButton'
 import { formatCount } from '../cuota/cuotaPeriod'
+import { TEXT_BUTTON_CLASS } from '../shared/textButton'
 import { peopleLabel } from './reportCharts'
 import { EDUCATION_OPTIONS } from './reportFilters'
 
@@ -109,7 +110,30 @@ const messageFor = (row) => (contact) => (
     : `Hola ${row.first_name}, te escribimos desde el club.`
 )
 
-export default function PadronReportTable({ people, view }) {
+function SelectionNotice({ selection }) {
+  return (
+    <div className="mx-4 sm:mx-5 mt-3 flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 rounded-lg bg-primary/5 border border-primary/20" role="status">
+      <p className="flex-1 text-base text-on-surface">
+        Mostrando <strong className="font-semibold">{selection.text}</strong>
+        <span className="text-on-surface-variant tabular-nums"> · {peopleLabel(selection.count)}</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {selection.onPromote && (
+          <button type="button" onClick={selection.onPromote} className={`${TEXT_BUTTON_CLASS} h-10 text-base`}>
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">filter_alt</span>
+            Usar como filtro
+          </button>
+        )}
+        <button type="button" onClick={selection.onClear} className={`${TEXT_BUTTON_CLASS} h-10 text-base`}>
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          Ver a todos
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export default function PadronReportTable({ people, view, selection = null }) {
   const [query, setQuery] = useState('')
   const viewColumn = VIEW_COLUMNS[view] ?? null
   const sortValues = useMemo(() => (viewColumn ? { ...BASE_SORT_VALUES, view: viewColumn.sort } : BASE_SORT_VALUES), [viewColumn])
@@ -135,6 +159,7 @@ export default function PadronReportTable({ people, view }) {
         className={PANEL_HEADING_CLASS}
         actions={<span className="text-base text-on-surface-variant tabular-nums">{peopleLabel(people.length)}</span>}
       />
+      {selection && <SelectionNotice selection={selection} />}
       <div className="px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
         <TableSearchInput
           value={query}

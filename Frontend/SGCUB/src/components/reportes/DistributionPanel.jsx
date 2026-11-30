@@ -20,20 +20,26 @@ const barClass = (item, colors) => {
   return colors?.[item.key]?.fill ?? 'bg-primary'
 }
 
-function DistributionRows({ items, total, colors }) {
+function DistributionRows({ items, total, colors, selected, onSelect }) {
   const entered = useEntered()
   const max = Math.max(0, ...items.map((item) => item.count))
   return (
     <ul className="flex flex-col gap-1">
       {items.map((item) => {
         const share = formatPercentage(shareOf(item.count, total))
+        const key = String(item.key)
+        const active = selected === key
         return (
-          <li
-            key={item.key}
-            aria-label={`${item.label}: ${formatCount(item.count)} (${share})`}
-            className={`grid grid-cols-[minmax(0,1fr)_auto_auto] sm:grid-cols-[minmax(0,16rem)_1fr_auto_auto] items-center gap-x-4 gap-y-1 py-1.5 ${ROW_HOVER}`}
-          >
-            <span className={`text-base truncate ${isNoData(item) ? 'italic text-on-surface-variant' : 'text-on-surface'}`} title={item.label}>
+          <li key={key}>
+            <button
+              type="button"
+              onClick={() => onSelect(active ? null : key)}
+              disabled={item.count === 0}
+              aria-pressed={active}
+              aria-label={`${item.label}: ${formatCount(item.count)} (${share}). ${active ? 'Mostrando en el listado' : 'Ver en el listado'}`}
+              className={`w-full text-left grid grid-cols-[minmax(0,1fr)_auto_auto] sm:grid-cols-[minmax(0,16rem)_1fr_auto_auto] items-center gap-x-4 gap-y-1 px-2 py-1.5 -mx-2 rounded-md cursor-pointer transition-colors disabled:cursor-default disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${active ? 'bg-primary/10 ring-1 ring-primary/40' : ROW_HOVER}`}
+            >
+            <span className={`text-base truncate ${isNoData(item) ? 'italic text-on-surface-variant' : 'text-on-surface'} ${active ? 'font-semibold' : ''}`} title={item.label}>
               {item.label}
             </span>
             <div className="hidden sm:block h-2.5 rounded bg-surface-container-high" aria-hidden="true">
@@ -44,6 +50,7 @@ function DistributionRows({ items, total, colors }) {
             </div>
             <span className="text-base font-semibold tabular-nums text-on-surface text-right" aria-hidden="true">{formatCount(item.count)}</span>
             <span className="w-20 text-base tabular-nums text-on-surface-variant text-right" aria-hidden="true">{share}</span>
+            </button>
           </li>
         )
       })}
@@ -51,13 +58,14 @@ function DistributionRows({ items, total, colors }) {
   )
 }
 
-export default function DistributionPanel({ charts, total, players, value, onChange }) {
+export default function DistributionPanel({ charts, total, players, value, onChange, selected, onSelect }) {
   const [expanded, setExpanded] = useState(false)
   const dimension = dimensionOf(value)
   const allItems = charts[dimension.value] ?? []
   const items = dimension.hideEmpty ? allItems.filter((item) => item.count > 0) : allItems
   const base = dimension.overTotal ? total : dimension.overPlayers ? players : countOf(items)
-  const visible = expanded ? items : items.slice(0, VISIBLE_LIMIT)
+  const selectedIndex = items.findIndex((item) => String(item.key) === selected)
+  const visible = expanded || selectedIndex >= VISIBLE_LIMIT ? items : items.slice(0, VISIBLE_LIMIT)
   const hidden = items.length - visible.length
 
   const change = (next) => {
@@ -80,13 +88,13 @@ export default function DistributionPanel({ charts, total, players, value, onCha
       />
       <div className={`${PANEL_BODY_CLASS} flex flex-col gap-3`}>
         <p className="text-sm text-on-surface-variant">
-          Cantidad y porcentaje de las personas del resultado según {dimension.label.toLowerCase()}. {dimension.caption}
+          Cantidad y porcentaje de las personas del resultado según {dimension.label.toLowerCase()}. {dimension.caption} Tocá un grupo para ver quiénes son en el listado.
         </p>
         {base === 0 ? (
           <p className="py-4 text-base text-on-surface-variant">{dimension.empty ?? 'Sin datos para mostrar.'}</p>
         ) : (
           <>
-            <DistributionRows items={visible} total={base} colors={dimension.colors} />
+            <DistributionRows items={visible} total={base} colors={dimension.colors} selected={selected} onSelect={onSelect} />
             {(hidden > 0 || expanded) && (
               <button type="button" onClick={() => setExpanded((current) => !current)} className={`${TEXT_BUTTON_CLASS} self-start h-10 text-base`}>
                 {expanded ? 'Ver menos' : `Ver todas (${formatCount(items.length)})`}
