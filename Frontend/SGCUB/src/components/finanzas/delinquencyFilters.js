@@ -1,13 +1,16 @@
+export const ALL_PERIODS = 'todos'
+
 export const PERIOD_TYPES = [
-  { value: 'mensual', label: 'Mensual' },
-  { value: 'trimestral', label: 'Trimestral' },
-  { value: 'anual', label: 'Anual' },
+  { value: ALL_PERIODS, label: 'Todos los períodos' },
+  { value: 'mensual', label: 'Un mes' },
+  { value: 'trimestral', label: 'Un trimestre' },
+  { value: 'anual', label: 'Un año' },
 ]
 
 export const PLAYERS = 'jugadores'
 
 export const AFFILIATIONS = [
-  { value: 'todos', label: 'Todos los socios' },
+  { value: 'todos', label: 'Socios y jugadores' },
   { value: 'socios', label: 'Solo socios' },
   { value: PLAYERS, label: 'Solo jugadores' },
 ]
@@ -17,6 +20,7 @@ const YEARS_BACK = 4
 const currentQuarter = (date) => Math.floor(date.getMonth() / 3) + 1
 
 export const defaultReference = (periodType, today = new Date()) => {
+  if (periodType === ALL_PERIODS) return ''
   const year = today.getFullYear()
   if (periodType === 'mensual') return `${year}-${String(today.getMonth() + 1).padStart(2, '0')}`
   if (periodType === 'trimestral') return `${year}-T${currentQuarter(today)}`

@@ -44,7 +44,7 @@ function DebtKpi({ rows, total }) {
             {surcharges > 0 && <div className="h-full flex-1 rounded bg-error" />}
           </div>
           <ul className="mt-2 flex flex-col gap-1">
-            <BreakdownItem swatchClass="bg-outline-variant" label="Cuota s/recargo" amount={capital} tone="text-on-surface" />
+            <BreakdownItem swatchClass="bg-outline-variant" label="Cuotas" amount={capital} tone="text-on-surface" />
             <BreakdownItem swatchClass="bg-error" label="Recargos por mora" amount={surcharges} tone="text-error" />
           </ul>
         </>
@@ -54,7 +54,7 @@ function DebtKpi({ rows, total }) {
 }
 
 function MorosidadKpis({ reporte }) {
-  const delinquent = reporte.filas.length
+  const delinquent = reporte.morosos_activos ?? reporte.filas.length
   const showCategories = reporte.alcance_codigo !== 'categoria'
   return (
     <div className={showCategories ? '' : 'max-w-3xl'}>
@@ -149,7 +149,7 @@ function MorosidadReport({ reporte, isLoading, error }) {
           className={HEADING_CLASS}
           actions={(
             <p className="text-sm text-on-surface-variant">
-              {scopeLabel} · {reporte.periodo} · Actualizado el {reporte.fecha}
+              {scopeLabel} · {reporte.periodo} · Generado el {reporte.fecha}
             </p>
           )}
         />
@@ -195,6 +195,7 @@ function MorosidadReport({ reporte, isLoading, error }) {
         Las cuotas se consideran vencidas desde su primer vencimiento; el monto incluye los recargos por mora aplicados.
         {reporte.cuotas_vencidas_minimas > 1 && ` Se consideran morosos quienes tienen ${reporte.cuotas_vencidas_minimas} o más cuotas vencidas.`}
         {reporte.sin_cuenta > 0 && ` ${reporte.sin_cuenta} socio(s) del alcance no tienen cuenta corriente y no se incluyeron.`}
+        {reporte.morosos_de_baja > 0 && ` ${reporte.morosos_de_baja === 1 ? 'Un socio de baja con deuda figura' : `${reporte.morosos_de_baja} socios de baja con deuda figuran`} en el listado, pero no cuentan en el porcentaje de morosidad.`}
       </p>
     </div>
   )

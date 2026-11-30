@@ -37,7 +37,7 @@ function MorosidadFilters({ filters, onChange, categorias }) {
   return (
     <div className="flex flex-wrap items-center gap-4" role="group" aria-label="Filtros del reporte">
       <div className={GROUP_CLASS}>
-        <FilterSelect etiqueta="Período:" className={FILTER_CLASS} value={filters.periodo} onChange={set('periodo')}>
+        <FilterSelect etiqueta="Deuda de:" className={FILTER_CLASS} value={filters.periodo} onChange={set('periodo')}>
           {PERIOD_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </FilterSelect>
         {filters.periodo === 'mensual' ? (
@@ -71,7 +71,7 @@ function MorosidadFilters({ filters, onChange, categorias }) {
               {yearOptions().map((year) => <option key={year} value={year}>{year}</option>)}
             </FilterSelect>
           </>
-        ) : (
+        ) : filters.periodo === 'anual' && (
           <FilterSelect className={FILTER_CLASS} value={filters.referencia} onChange={set('referencia')} aria-label="Año del reporte">
             {yearOptions().map((year) => <option key={year} value={year}>{year}</option>)}
           </FilterSelect>
@@ -80,7 +80,7 @@ function MorosidadFilters({ filters, onChange, categorias }) {
 
       <div className={GROUP_CLASS}>
         <FilterSelect
-          etiqueta="Padrón:"
+          etiqueta="Quiénes:"
           className={FILTER_CLASS}
           value={filters.tipo}
           onChange={(event) => onChange({ tipo: event.target.value, categoriaId: '' })}

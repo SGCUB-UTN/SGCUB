@@ -18,6 +18,7 @@ import { profilePath } from './delinquencyFilters'
 import { MOROSIDAD_EXPORT_COLUMNS, downloadMorosidadCsv } from './morosidadCsv'
 import ExportMenu from '../shared/ExportMenu'
 import SelectionBar from '../shared/SelectionBar'
+import InactiveTag from '../shared/InactiveTag'
 
 const HEADER_CLASS = 'px-4 py-3 normal-case tracking-normal font-semibold'
 const EXPORT_BUTTON_CLASS = 'inline-flex items-center justify-center gap-1.5 h-10 px-3 w-full sm:w-auto shrink-0 bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/40 text-on-surface rounded text-sm font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
@@ -235,6 +236,7 @@ function MorosidadTable({
               <td className="px-4 py-3">
                 <span className="flex items-center gap-2">
                   <span className="font-semibold text-on-surface">{fila.apellido}, {fila.nombre}</span>
+                  {fila.socio_activo === false && <InactiveTag>De baja</InactiveTag>}
                   <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${TYPE_BADGES[fila.tipo] ?? TYPE_BADGES.Socio}`}>
                     {fila.tipo}
                   </span>

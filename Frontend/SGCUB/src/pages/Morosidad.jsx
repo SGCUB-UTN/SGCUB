@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { downloadDelinquencyPdf, getReporteMorosidad } from '../api/morosidad'
 import MorosidadFilters from '../components/finanzas/MorosidadFilters'
 import MorosidadReport from '../components/finanzas/MorosidadReport'
-import { defaultReference } from '../components/finanzas/delinquencyFilters'
+import { ALL_PERIODS, defaultReference } from '../components/finanzas/delinquencyFilters'
 import PageHeader from '../components/shared/PageHeader'
 import SectionHeading from '../components/shared/SectionHeading'
 import { SecondaryButton } from '../components/personas/tabs/parts'
@@ -12,7 +12,7 @@ const PANEL_CLASS = 'min-w-0 bg-surface-container-lowest border border-outline-v
 const HEADING_CLASS = 'px-4 sm:px-5 border-b'
 const SECTION_CLASS = 'p-4 sm:p-5'
 
-const INITIAL_FILTERS = { periodo: 'anual', referencia: defaultReference('anual'), tipo: 'todos', categoriaId: '' }
+const INITIAL_FILTERS = { periodo: ALL_PERIODS, referencia: '', tipo: 'todos', categoriaId: '' }
 
 function Morosidad() {
   const { categorias } = useCategorias()
