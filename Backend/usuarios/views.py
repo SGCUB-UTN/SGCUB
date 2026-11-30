@@ -2,14 +2,13 @@ from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
 from .models import set_must_change_password
-from .permissions import CanChangeUsuarios, CanManageUsuarios
-from .serializers import ROLES, AutorizanteSerializer, CambioPasswordSerializer, LoginSerializer, UsuarioActualSerializer, UsuarioSerializer
+from .serializers import AutorizanteSerializer, CambioPasswordSerializer, LoginSerializer, UsuarioActualSerializer, UsuarioSerializer
 
 User = get_user_model()
 
@@ -56,13 +55,12 @@ def authorizer_list(request):
 
 
 def _usuarios_queryset():
-    return User.objects.select_related("perfil").prefetch_related("groups").order_by("last_name", "first_name", "username")
+    return User.objects.select_related("perfil").order_by("last_name", "first_name", "username")
 
 
 @extend_schema(tags=["Usuarios"], methods=["GET"], responses=UsuarioSerializer(many=True))
 @extend_schema(tags=["Usuarios"], methods=["POST"], request=UsuarioSerializer, responses=UsuarioSerializer)
 @api_view(["GET", "POST"])
-@permission_classes([CanManageUsuarios])
 def usuario_list_create(request):
     if request.method == "GET":
         return Response(UsuarioSerializer(_usuarios_queryset(), many=True).data)
@@ -74,7 +72,6 @@ def usuario_list_create(request):
 
 @extend_schema(tags=["Usuarios"], request=UsuarioSerializer, responses=UsuarioSerializer)
 @api_view(["GET", "PATCH", "DELETE"])
-@permission_classes([CanManageUsuarios])
 def usuario_detail(request, pk):
     user = get_object_or_404(_usuarios_queryset(), pk=pk)
 
@@ -96,7 +93,6 @@ def usuario_detail(request, pk):
 
 @extend_schema(tags=["Usuarios"], request=None, responses=UsuarioSerializer)
 @api_view(["POST"])
-@permission_classes([CanChangeUsuarios])
 def usuario_activate(request, pk):
     user = get_object_or_404(_usuarios_queryset(), pk=pk)
     user.is_active = True
@@ -106,17 +102,9 @@ def usuario_activate(request, pk):
 
 @extend_schema(tags=["Usuarios"], request=None, responses={204: None})
 @api_view(["POST"])
-@permission_classes([CanChangeUsuarios])
 def usuario_reset_password(request, pk):
     user = get_object_or_404(User, pk=pk)
     user.set_password(user.username)
     user.save(update_fields=["password"])
     set_must_change_password(user)
     return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-@extend_schema(tags=["Usuarios"], responses={200: {"type": "array", "items": {"type": "string"}}})
-@api_view(["GET"])
-@permission_classes([CanManageUsuarios])
-def role_list(request):
-    return Response(ROLES)

@@ -7,7 +7,6 @@ from .views import (
     authorizer_list,
     change_password,
     current_user,
-    role_list,
     usuario_activate,
     usuario_detail,
     usuario_list_create,
@@ -26,7 +25,6 @@ auth_urlpatterns = [
 # Montadas en api/usuarios/
 usuario_urlpatterns = [
     path("", usuario_list_create, name="usuario-list"),
-    path("roles/", role_list, name="usuario-roles"),
     path("autorizantes/", authorizer_list, name="usuario-autorizantes"),
     path("<int:pk>/", usuario_detail, name="usuario-detail"),
     path("<int:pk>/activate/", usuario_activate, name="usuario-activate"),

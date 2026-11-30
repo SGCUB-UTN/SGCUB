@@ -3,7 +3,6 @@ from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase
@@ -12,64 +11,8 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from .admin import UsuarioChangeForm, UsuarioCreationForm
-from .roles import ADMINISTRADOR, ROLE_PERMISSIONS, sync_roles
 
 User = get_user_model()
-
-
-class RolesTests(TestCase):
-    def setUp(self):
-        sync_roles()
-
-    def test_every_role_exists_after_migrate(self):
-        expected = set(ROLE_PERMISSIONS) | {ADMINISTRADOR}
-        self.assertTrue(expected.issubset(set(Group.objects.values_list("name", flat=True))))
-
-    def test_administrador_has_every_permission(self):
-        administrador = Group.objects.get(name=ADMINISTRADOR)
-        self.assertEqual(administrador.permissions.count(), Permission.objects.count())
-
-    def test_other_roles_have_their_configured_permissions(self):
-        for name, codes in ROLE_PERMISSIONS.items():
-            group = Group.objects.get(name=name)
-            self.assertEqual(group.permissions.count(), len(codes))
-
-
-class StaffFlagTests(TestCase):
-    def setUp(self):
-        self.administrador = Group.objects.get(name=ADMINISTRADOR)
-        self.user = User.objects.create_user(username="usuario", password="Clave-segura-123")
-
-    def test_user_becomes_staff_when_added_to_administrador(self):
-        self.user.groups.add(self.administrador)
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.is_staff)
-
-    def test_user_stops_being_staff_when_removed_from_administrador(self):
-        self.user.groups.add(self.administrador)
-        self.user.groups.remove(self.administrador)
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.is_staff)
-
-    def test_adding_user_from_group_side_also_updates_staff(self):
-        self.administrador.user_set.add(self.user)
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.is_staff)
-
-        self.administrador.user_set.clear()
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.is_staff)
-
-    def test_other_roles_do_not_grant_staff(self):
-        self.user.groups.add(Group.objects.get(name="Tesorero"))
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.is_staff)
-
-    def test_superuser_keeps_staff_without_administrador(self):
-        superuser = User.objects.create_superuser(username="admin", password="Clave-segura-123")
-        superuser.groups.add(Group.objects.get(name="Directivo"))
-        superuser.refresh_from_db()
-        self.assertTrue(superuser.is_staff)
 
 
 class AuthEndpointsTests(APITestCase):
@@ -84,7 +27,6 @@ class AuthEndpointsTests(APITestCase):
             first_name="Juana",
             last_name="Pérez",
         )
-        self.user.groups.add(Group.objects.get(name="Tesorero"))
 
     def login(self, password=None, dni="30123456"):
         return self.client.post(
@@ -117,7 +59,7 @@ class AuthEndpointsTests(APITestCase):
         response = self.client.get(reverse("auth-me"))
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_me_returns_user_roles_and_permissions(self):
+    def test_me_returns_user_data(self):
         access = self.login().data["access"]
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
 
@@ -126,19 +68,10 @@ class AuthEndpointsTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["username"], "30123456")
         self.assertEqual(response.data["full_name"], "Juana Pérez")
-        self.assertEqual(response.data["roles"], ["Tesorero"])
-        self.assertEqual(response.data["permissions"], [])
+        self.assertNotIn("roles", response.data)
+        self.assertNotIn("permissions", response.data)
         self.assertFalse(response.data["is_superuser"])
         self.assertFalse(response.data["must_change_password"])
-
-    def test_me_lists_every_permission_for_administrador(self):
-        sync_roles()
-        self.user.groups.set([Group.objects.get(name=ADMINISTRADOR)])
-        self.client.force_authenticate(self.user)
-
-        response = self.client.get(reverse("auth-me"))
-
-        self.assertEqual(len(response.data["permissions"]), Permission.objects.count())
 
     def test_refresh_rotates_and_invalidates_the_previous_token(self):
         refresh = self.login().data["refresh"]
@@ -259,11 +192,10 @@ class DniUsernameAdminFormTests(TestCase):
 
 class AutorizantesTests(APITestCase):
     def test_any_authenticated_user_lists_active_users_by_full_name(self):
-        tesorero = User.objects.create_user(username="30111222", first_name="Ana", last_name="Sosa")
-        tesorero.groups.add(Group.objects.get(name="Tesorero"))
+        operador = User.objects.create_user(username="30111222", first_name="Ana", last_name="Sosa")
         User.objects.create_user(username="30111223", first_name="Luis", last_name="Báez")
         User.objects.create_user(username="30111224", first_name="Inés", last_name="Ruiz", is_active=False)
-        self.client.force_authenticate(tesorero)
+        self.client.force_authenticate(operador)
 
         response = self.client.get(reverse("usuario-autorizantes"))
 
@@ -279,34 +211,33 @@ class UsuarioApiTests(APITestCase):
     def setUp(self):
         cache.clear()
         self.admin = User.objects.create_user(username="44256087", password="Clave-segura-123")
-        self.admin.groups.add(Group.objects.get(name=ADMINISTRADOR))
         self.client.force_authenticate(self.admin)
         self.payload = {
             "dni": "30.123.456",
             "first_name": "Juana",
             "last_name": "Pérez",
             "email": "JPerez@Club.org",
-            "role": "Tesorero",
         }
 
     def create_usuario(self, **overrides):
         return self.client.post(reverse("usuario-list"), {**self.payload, **overrides}, format="json")
 
-    def test_only_users_with_permission_can_access(self):
-        tesorero = User.objects.create_user(username="30111222", password="Clave-segura-123")
-        tesorero.groups.add(Group.objects.get(name="Tesorero"))
-        self.client.force_authenticate(tesorero)
+    def test_any_authenticated_user_can_access_and_anonymous_is_rejected(self):
+        operador = User.objects.create_user(username="30111222", password="Clave-segura-123")
+        self.client.force_authenticate(operador)
+        self.assertEqual(self.client.get(reverse("usuario-list")).status_code, status.HTTP_200_OK)
 
-        self.assertEqual(self.client.get(reverse("usuario-list")).status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(self.create_usuario().status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(reverse("usuario-list")).status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.create_usuario().status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_list_includes_role_and_status(self):
+    def test_list_includes_status_without_password_or_role(self):
         response = self.client.get(reverse("usuario-list"))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data[0]["dni"], "44256087")
-        self.assertEqual(response.data[0]["role"], ADMINISTRADOR)
         self.assertTrue(response.data[0]["is_active"])
+        self.assertNotIn("role", response.data[0])
         self.assertNotIn("password", response.data[0])
 
     def test_create_uses_dni_as_initial_password(self):
@@ -315,21 +246,14 @@ class UsuarioApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["dni"], "30123456")
         self.assertEqual(response.data["email"], "jperez@club.org")
-        self.assertEqual(response.data["role"], "Tesorero")
         user = User.objects.get(username="30123456")
         self.assertTrue(user.check_password("30123456"))
-        self.assertFalse(user.is_staff)
-
-    def test_create_administrador_grants_staff(self):
-        self.create_usuario(role=ADMINISTRADOR)
-        self.assertTrue(User.objects.get(username="30123456").is_staff)
 
     def test_create_validates_fields(self):
         cases = {
             "dni": {"dni": "abc"},
             "email": {"email": ""},
             "first_name": {"first_name": ""},
-            "role": {"role": "Secretaría"},
         }
         for field, override in cases.items():
             with self.subTest(field=field):
@@ -346,26 +270,17 @@ class UsuarioApiTests(APITestCase):
         duplicated_email = self.create_usuario(dni="31222333", email="jperez@CLUB.org")
         self.assertIn("email", duplicated_email.data)
 
-    def test_update_data_and_role(self):
+    def test_update_data(self):
         user_id = self.create_usuario().data["id"]
 
         response = self.client.patch(
             reverse("usuario-detail", args=[user_id]),
-            {"first_name": "Juana María", "role": "Directivo"},
+            {"first_name": "Juana María"},
             format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["first_name"], "Juana María")
-        self.assertEqual(response.data["role"], "Directivo")
-        self.assertEqual(User.objects.get(pk=user_id).groups.count(), 1)
-
-    def test_cannot_change_own_role(self):
-        response = self.client.patch(
-            reverse("usuario-detail", args=[self.admin.pk]), {"role": "Tesorero"}, format="json"
-        )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("role", response.data)
 
     def test_deactivate_blocks_login_and_existing_tokens(self):
         self.create_usuario()
@@ -413,20 +328,15 @@ class UsuarioApiTests(APITestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password("30123456"))
 
-    def test_roles_endpoint(self):
-        response = self.client.get(reverse("usuario-roles"))
-        self.assertEqual(sorted(response.data), sorted([*ROLE_PERMISSIONS, ADMINISTRADOR]))
-
 
 class MustChangePasswordTests(APITestCase):
     def setUp(self):
         cache.clear()
         self.admin = User.objects.create_user(username="44256087", password="Clave-segura-123")
-        self.admin.groups.add(Group.objects.get(name=ADMINISTRADOR))
         self.client.force_authenticate(self.admin)
         response = self.client.post(
             reverse("usuario-list"),
-            {"dni": "30123456", "first_name": "Juana", "last_name": "Pérez", "email": "jperez@club.org", "role": "Tesorero"},
+            {"dni": "30123456", "first_name": "Juana", "last_name": "Pérez", "email": "jperez@club.org"},
             format="json",
         )
         self.user = User.objects.get(pk=response.data["id"])
@@ -488,8 +398,8 @@ class CreateInitialAdminCommandTests(TestCase):
 
         user = User.objects.get(username="30123456")
         self.assertTrue(user.check_password("clave-del-env"))
-        self.assertEqual(list(user.groups.values_list("name", flat=True)), [ADMINISTRADOR])
         self.assertTrue(user.is_staff)
+        self.assertTrue(user.is_superuser)
         self.assertTrue(user.perfil.must_change_password)
 
     def test_does_nothing_if_user_already_exists(self):
