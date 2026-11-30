@@ -51,33 +51,35 @@ export default function PadronReportFilters({ filters, options, onChange, onAppl
         if (canApply && !invalidAges) onApply()
       }}
     >
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-base font-medium text-on-surface-variant">Quiénes:</span>
-        <SegmentedControl label="Quiénes" options={ENTITY_OPTIONS} value={filters.entity} onChange={(entity) => onChange({ entity })} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-base font-medium text-on-surface-variant">Quiénes:</span>
+          <SegmentedControl label="Quiénes" options={ENTITY_OPTIONS} value={filters.entity} onChange={(entity) => onChange({ entity })} />
+        </div>
+        <div className="w-full sm:w-52">
+          <SingleFilter
+            label="Estado"
+            options={STATUS_OPTIONS}
+            value={filters.status}
+            defaultValue={INITIAL_FILTERS.status}
+            onChange={(status) => onChange({ status })}
+          />
+        </div>
+        <div className="w-full sm:w-60">
+          <AgeFilter filters={filters} onChange={onChange} />
+        </div>
+        <button
+          type="button"
+          onClick={() => setMoreOpen((current) => !current)}
+          aria-expanded={moreOpen}
+          aria-controls="padron-more-filters"
+          className={`${TEXT_BUTTON_CLASS} h-10 text-base whitespace-nowrap`}
+        >
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">{moreOpen ? 'expand_less' : 'tune'}</span>
+          {moreOpen ? 'Menos filtros' : 'Más filtros'}
+          {!moreOpen && extraCount > 0 && <span className="tabular-nums">({extraCount} en uso)</span>}
+        </button>
       </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <SingleFilter
-          label="Estado"
-          options={STATUS_OPTIONS}
-          value={filters.status}
-          defaultValue={INITIAL_FILTERS.status}
-          onChange={(status) => onChange({ status })}
-        />
-        <AgeFilter filters={filters} onChange={onChange} />
-      </div>
-
-      <button
-        type="button"
-        onClick={() => setMoreOpen((current) => !current)}
-        aria-expanded={moreOpen}
-        aria-controls="padron-more-filters"
-        className={`${TEXT_BUTTON_CLASS} self-start h-10 text-base`}
-      >
-        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">{moreOpen ? 'expand_less' : 'tune'}</span>
-        {moreOpen ? 'Menos filtros' : 'Más filtros'}
-        {!moreOpen && extraCount > 0 && <span className="tabular-nums">({extraCount} en uso)</span>}
-      </button>
 
       {moreOpen && (
         <div id="padron-more-filters" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
