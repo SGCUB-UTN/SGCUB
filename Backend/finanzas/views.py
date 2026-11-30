@@ -36,6 +36,7 @@ from .models import (
 	MedioPago,
 )
 from .delinquency import ReporteMorosidadInvalidoError, delinquency_report, parse_delinquency_params
+from .delinquency_csv import delinquency_csv_filename, render_delinquency_csv
 from .delinquency_pdf import delinquency_filename, render_delinquency_pdf
 from .scholarship_export import render_scholarship_csv, render_scholarship_pdf, scholarship_filename
 from .scholarship_report import ReporteBecasInvalidoError, parse_scholarship_params, scholarship_report
@@ -610,6 +611,20 @@ def delinquency_report_pdf(request):
 	report = delinquency_report(**params)
 	response = HttpResponse(render_delinquency_pdf(report), content_type="application/pdf")
 	response["Content-Disposition"] = f'attachment; filename="{delinquency_filename(report)}"'
+	return response
+
+
+@extend_schema(tags=["Finanzas/Morosidad"], responses={(200, "text/csv"): bytes})
+@api_view(["GET"])
+def delinquency_report_csv(request):
+	try:
+		params = parse_delinquency_params(request.query_params)
+	except ReporteMorosidadInvalidoError as error:
+		return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+
+	report = delinquency_report(**params)
+	response = HttpResponse(render_delinquency_csv(report), content_type="text/csv; charset=utf-8")
+	response["Content-Disposition"] = f'attachment; filename="{delinquency_csv_filename(report)}"'
 	return response
 
 

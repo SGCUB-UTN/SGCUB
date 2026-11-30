@@ -3750,6 +3750,22 @@ class ReporteMorosidadPdfTests(APITestCase):
 		self.assertTrue(response.content.index(b"Tipo: Solo jugadores") < response.content.index(b"Alcance: Categor"))
 		self.assertIn(b"Anual", response.content)
 
+	def test_csv_con_el_mismo_alcance_que_el_pdf(self):
+		response = self.client.get(reverse("reporte-morosidad-csv"))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertRegex(response["Content-Disposition"], r'^attachment; filename="reporte-morosidad-\d{8}-\d{4}\.csv"$')
+		text = response.content.decode("utf-8-sig")
+		lines = text.strip().splitlines()
+		self.assertEqual(len(lines), 2)
+		self.assertTrue(lines[0].startswith("Apellido y Nombre;DNI"))
+		self.assertIn("Mora, Rosa;78901240", lines[1])
+		self.assertIn(";Activo;", lines[1])
+		self.assertIn("1000,00", lines[1])
+		self.assertNotIn("Paz, Luis", text)
+
+		self.assertEqual(self.client.get(reverse("reporte-morosidad-csv"), {"tipo": "otros"}).status_code, 400)
+
 	def test_rejects_invalid_parameters(self):
 		for params in ({"alcance": "todos"}, {"alcance": "manual"}, {"alcance": "socio"}, {"alcance": "categoria", "categoria_id": "x"}):
 			with self.subTest(params=params):
