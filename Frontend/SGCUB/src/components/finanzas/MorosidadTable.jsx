@@ -23,7 +23,7 @@ const CHECKBOX_CLASS = 'w-5 h-5 accent-primary cursor-pointer'
 
 const SORT_VALUES = {
   name: (fila) => `${fila.apellido}, ${fila.nombre}`,
-  category: (fila) => (fila.tipo === 'Jugador' ? fila.categoria_deportiva : ''),
+  category: (fila) => (fila.tipo === 'Jugador' ? fila.categorias : ''),
   cuotas: (fila) => fila.cuotas_vencidas,
   debt: (fila) => Number(fila.monto_adeudado),
 }
@@ -150,7 +150,7 @@ function MorosidadTable({
                 </span>
                 <span className="block text-sm text-on-surface-variant">{fila.tipo} · DNI {formatDni(fila.dni)}</span>
               </td>
-              <td className="px-4 py-3 text-on-surface-variant max-md:hidden">{fila.tipo === 'Jugador' ? fila.categoria_deportiva : '—'}</td>
+              <td className="px-4 py-3 text-on-surface-variant max-md:hidden">{fila.tipo === 'Jugador' ? fila.categorias : '—'}</td>
               <td className="px-4 py-3 text-on-surface tabular-nums max-sm:hidden">{fila.cuotas_vencidas}</td>
               <td className="px-4 py-3 text-right whitespace-nowrap font-semibold text-error">{formatAmount(fila.monto_adeudado)}</td>
               <td className="py-3 pl-2 pr-4 sm:pr-5 text-right" onClick={stopRowClick}>
