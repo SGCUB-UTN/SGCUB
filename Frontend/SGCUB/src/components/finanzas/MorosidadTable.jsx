@@ -14,6 +14,9 @@ import SelectionBar from '../shared/SelectionBar'
 import InactiveTag from '../shared/InactiveTag'
 import { PrimaryButton } from '../personas/tabs/parts'
 import { ROW_LINK_CLASS, stopRowClick } from '../shared/rowLink'
+import useRegisterPayment from '../../hooks/useRegisterPayment'
+import { PayButton } from './AccountStatus'
+import { notifyCajaChanged } from './cajaEvents'
 
 const HEADER_CLASS = 'px-4 py-3 normal-case tracking-normal font-semibold'
 const CHECKBOX_CLASS = 'w-5 h-5 accent-primary cursor-pointer'
@@ -52,7 +55,9 @@ function MorosidadTable({
   onToggleAll,
   onNotify,
   onClearSelection,
+  onPaid,
 }) {
+  const { openPayment } = useRegisterPayment()
   const [search, setSearch] = useState('')
 
   const matching = useMemo(() => {
@@ -94,21 +99,21 @@ function MorosidadTable({
       )}
 
       <DataTable
-        tableClassName="min-w-[720px]"
         headers={(
           <>
             <th className="py-3 pl-4 sm:pl-5 pr-2 w-10" scope="col">
               <SelectAllCheckbox rows={matching} selectedIds={selectedIds} onChange={onToggleAll} />
             </th>
             <SortableHeader className={HEADER_CLASS} etiqueta="Socio / Jugador" columna="name" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={HEADER_CLASS} etiqueta="Categoría" columna="category" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={HEADER_CLASS} etiqueta="Cuotas adeudadas" columna="cuotas" orden={sort} onOrdenar={sortAndReset} />
+            <SortableHeader className={`${HEADER_CLASS} max-md:hidden`} etiqueta="Categoría" columna="category" orden={sort} onOrdenar={sortAndReset} />
+            <SortableHeader className={`${HEADER_CLASS} max-sm:hidden`} etiqueta="Cuotas adeudadas" columna="cuotas" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta="Monto deuda" columna="debt" orden={sort} onOrdenar={sortAndReset} />
+            <th className="py-3 pl-2 pr-4 sm:pr-5" scope="col"><span className="sr-only">Registrar pago</span></th>
           </>
         )}
       >
         <TableMessageRow
-          colSpan={5}
+          colSpan={6}
           isLoading={false}
           isEmpty={visibleRows.length === 0}
           emptyText={matching.length === 0 ? 'Ningún socio moroso coincide con la búsqueda.' : 'No hay socios con deuda vencida.'}
@@ -145,9 +150,21 @@ function MorosidadTable({
                 </span>
                 <span className="block text-sm text-on-surface-variant">{fila.tipo} · DNI {formatDni(fila.dni)}</span>
               </td>
-              <td className="px-4 py-3 text-on-surface-variant">{fila.tipo === 'Jugador' ? fila.categoria_deportiva : '—'}</td>
-              <td className="px-4 py-3 text-on-surface tabular-nums">{fila.cuotas_vencidas}</td>
+              <td className="px-4 py-3 text-on-surface-variant max-md:hidden">{fila.tipo === 'Jugador' ? fila.categoria_deportiva : '—'}</td>
+              <td className="px-4 py-3 text-on-surface tabular-nums max-sm:hidden">{fila.cuotas_vencidas}</td>
               <td className="px-4 py-3 text-right whitespace-nowrap font-semibold text-error">{formatAmount(fila.monto_adeudado)}</td>
+              <td className="py-3 pl-2 pr-4 sm:pr-5 text-right" onClick={stopRowClick}>
+                <PayButton
+                  onPay={() => openPayment({
+                    socioId: fila.socio_id,
+                    onSuccess: () => {
+                      notifyCajaChanged()
+                      onPaid?.()
+                    },
+                  })}
+                  label={`Registrar pago de ${fila.apellido}, ${fila.nombre}`}
+                />
+              </td>
             </tr>
           )
         })}

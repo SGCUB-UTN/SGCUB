@@ -37,6 +37,8 @@ function Morosidad() {
     setSearchParams(paramsFromFilters(next), { replace: true })
   }
 
+  const refresh = () => setAttempt((current) => current + 1)
+
   const retry = () => {
     setResult((current) => ({ ...current, key: null }))
     setAttempt((current) => current + 1)
@@ -66,7 +68,7 @@ function Morosidad() {
         </div>
       </section>
 
-      <MorosidadReport reporte={result.reporte} isLoading={isLoading} error={isLoading ? '' : result.error} onRetry={retry} />
+      <MorosidadReport reporte={result.reporte} isLoading={isLoading} error={isLoading ? '' : result.error} onRetry={retry} onPaid={refresh} />
     </div>
   )
 }
