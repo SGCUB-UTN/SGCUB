@@ -2,16 +2,16 @@ import csv
 from io import BytesIO, StringIO
 from xml.sax.saxutils import escape
 
-from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from configuracion.services import club_name
-from finanzas.pdf_utils import table
+from finanzas.pdf_header import report_header
+from finanzas.pdf_utils import format_amount, table
 
-from .models import Categoria, Genero, Localidad
+from .models import Categoria, Genero, Liga, Localidad
 from .reports import (
     ACTIVE,
     CATEGORY_GENDER_PREFIX,
@@ -37,11 +37,23 @@ NOT_APPLICABLE = "No aplica"
 EMPTY = "—"
 DISTRIBUTION_LIMIT = 10
 DISTRIBUTION_COLUMNS = 3
-LIST_HEADERS = ["Apellido y nombre", "DNI", "Rol", "Edad", "Localidad", "Vacunación", "Obra social", "Categorías"]
-LIST_COLUMN_SHARES = (0.20, 0.09, 0.15, 0.05, 0.11, 0.11, 0.12, 0.17)
+LIST_HEADERS = ["Apellido y nombre", "DNI", "Rol", "Categorías", "Edad", "Cuota"]
+LIST_COLUMN_SHARES = (0.25, 0.11, 0.16, 0.24, 0.08, 0.16)
+VIEW_LIST_COLUMN_SHARES = (0.21, 0.09, 0.13, 0.20, 0.06, 0.13, 0.18)
+VIEW_COLUMNS = {
+    "gender": ("Género", "gender"),
+    "localities": ("Localidad", "locality"),
+    "education": ("Nivel educativo", "education"),
+    "health_insurance": ("Obra social", "health_insurance"),
+    "vaccination": ("Vacunación", "vaccination"),
+    "documentation": ("Estado documental", "documentation"),
+    "seniority": ("Antigüedad como socio", "seniority"),
+    "leagues": ("Ligas", "leagues"),
+}
 CSV_HEADERS = [
     "Apellido", "Nombre", "DNI", "Rol", "Estado", "Edad", "Género", "Localidad", "Vacunación", "Obra social",
-    "Nivel educativo", "Categorías", "Estado documental", "Fecha de alta", "Fecha de baja", "Antigüedad como socio (años)",
+    "Nivel educativo", "Categorías", "Ligas", "Estado documental", "Fecha de alta", "Fecha de baja", "Antigüedad como socio (años)",
+    "Cuota", "Teléfono",
 ]
 ENTITY_LABELS = {None: "Todos", "socios": "Socios", "jugadores": "Jugadores", "docentes": "Docentes"}
 STATUS_LABELS = {ACTIVE: "Activos", "inactivos": "Inactivos", ALL: "Activos e inactivos"}
@@ -101,7 +113,16 @@ def display_row(row):
         "education": labelled(row["education"], EDUCATION_LABELS),
         "categories": ", ".join(item["name"] for item in row["categories"]),
         "documentation": labelled(row["documentation"], DOCUMENTATION_ROW_LABELS),
+        "fee": fee_text(row["debt"]),
+        "leagues": NOT_APPLICABLE if row["leagues"] is None else (", ".join(item["name"] for item in row["leagues"]) or "Sin liga"),
+        "seniority": NOT_APPLICABLE if row["seniority"] is None else f"{row['seniority']} años",
     }
+
+
+def fee_text(debt):
+    if debt is None:
+        return NOT_APPLICABLE
+    return f"Debe {format_amount(debt)}" if debt > 0 else "Al día"
 
 
 def render_report_csv(report):
@@ -113,9 +134,9 @@ def render_report_csv(report):
         writer.writerow([
             row["last_name"], row["first_name"], row["dni"], display["role"], display["status"], display["age"],
             display["gender"], display["locality"], display["vaccination"], display["health_insurance"],
-            display["education"], display["categories"], display["documentation"],
+            display["education"], display["categories"], display["leagues"], display["documentation"],
             format_date(row["join_date"]), format_date(row["leave_date"]),
-            "" if row["seniority"] is None else row["seniority"],
+            "" if row["seniority"] is None else row["seniority"], display["fee"], row["phone"],
         ])
     return ("﻿" + buffer.getvalue()).encode("utf-8")
 
@@ -164,6 +185,8 @@ def filter_parts(filters):
         parts.append(f"Localidad: {names_of(Localidad, filters['locality'])}")
     if filters["category"]:
         parts.append(f"Categoría: {', '.join(sorted(category_filter_label(value) for value in filters['category']))}")
+    if filters["league"]:
+        parts.append(f"Liga: {names_of(Liga, filters['league'])}")
     if filters["education"]:
         parts.append(f"Nivel educativo: {chosen(filters['education'], EDUCATION_LABELS)}")
     if filters["coverage"]:
@@ -179,10 +202,10 @@ def filter_parts(filters):
 
 def kpi_text(kpis):
     return " · ".join([
-        f"Total: {kpis['total']}",
-        f"Edad promedio: {format_number(kpis['average_age'])}",
-        f"Vacunación al día: {format_percentage(kpis['vaccination_up_to_date'])}",
-        f"Con obra social: {format_percentage(kpis['with_health_insurance'])}",
+        f"Total: {kpis['total']} de {kpis['base_total']} ({format_percentage(kpis['base_share'])})",
+        f"Datos incompletos: {kpis['incomplete']}",
+        f"Al día con la cuota: {format_percentage(kpis['fees_up_to_date_share'])} ({kpis['fees_with_debt']} con deuda)",
+        f"Altas {kpis['year']}: {kpis['joins_year']} · Bajas {kpis['year']}: {kpis['leaves_year']}",
     ])
 
 
@@ -222,34 +245,30 @@ def evolution_table(monthly, width):
     return table(rows, [first] + [other] * len(monthly), right_aligned_from=1)
 
 
-def people_table(people, width, styles):
+def people_table(people, width, styles, view=None):
     def cell(text):
         return Paragraph(escape(str(text or EMPTY)), styles["Normal"])
 
-    rows = [LIST_HEADERS]
+    extra = VIEW_COLUMNS.get(view)
+    rows = [LIST_HEADERS + ([extra[0]] if extra else [])]
     for row in people:
         display = display_row(row)
         rows.append([
-            cell(display["name"]), row["dni"], cell(display["role"]), display["age"] or EMPTY, cell(display["locality"]),
-            cell(display["vaccination"]), cell(display["health_insurance"]), cell(display["categories"]),
+            cell(display["name"]), row["dni"], cell(display["role"]), cell(display["categories"]), display["age"] or EMPTY,
+            cell(display["fee"]), *([cell(display[extra[1]])] if extra else []),
         ])
-    content = table(rows, [width * share for share in LIST_COLUMN_SHARES])
+    content = table(rows, [width * share for share in (VIEW_LIST_COLUMN_SHARES if extra else LIST_COLUMN_SHARES)])
     content.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "LEFT")]))
     return content
 
 
 def render_report_pdf(report, filters, generated_at):
     styles = getSampleStyleSheet()
-    title = ParagraphStyle("Titulo", parent=styles["Title"], alignment=0, spaceAfter=2)
-    subtitle = ParagraphStyle("Subtitulo", parent=styles["Normal"], textColor=colors.HexColor("#5f6368"))
     heading = ParagraphStyle("Seccion", parent=styles["Heading3"], spaceBefore=4, spaceAfter=4)
     width = PAGE_SIZE[0] - 2 * MARGIN
 
     story = [
-        Paragraph(escape(club_name()), subtitle),
-        Paragraph("Reporte del padrón", title),
-        Paragraph(escape(f"Generado el {generated_at:%d/%m/%Y %H:%M}"), subtitle),
-        Paragraph(escape(" · ".join(filter_parts(filters))), subtitle),
+        *report_header("Reporte del padrón", [f"Generado el {generated_at:%d/%m/%Y %H:%M}", " · ".join(filter_parts(filters))], width),
         Spacer(1, 3 * mm),
         Paragraph(escape(kpi_text(report["kpis"])), styles["Normal"]),
         Spacer(1, 4 * mm),
@@ -263,7 +282,7 @@ def render_report_pdf(report, filters, generated_at):
         Paragraph(f"Listado ({len(report['people'])})", heading),
     ]
     if report["people"]:
-        story.append(people_table(report["people"], width, styles))
+        story.append(people_table(report["people"], width, styles, filters.get("view")))
     else:
         story.append(Paragraph("No hay personas para los filtros seleccionados.", styles["Normal"]))
 

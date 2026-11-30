@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react'
-import { FILTER_CLASS } from '../shared/listFilters'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import DataTable from '../shared/DataTable'
-import FilterSelect from '../shared/FilterSelect'
-import CategoryFilter from '../shared/CategoryFilter'
 import SortableHeader from '../shared/SortableHeader'
 import TableMessageRow from '../shared/TableMessageRow'
 import TablePagination from '../shared/TablePagination'
@@ -11,45 +8,28 @@ import TableSearchInput from '../shared/TableSearchInput'
 import useOrdenTabla from '../../hooks/useOrdenTabla'
 import usePagination from '../../hooks/usePagination'
 import { matchesSearch } from '../shared/search'
-import { ALL_CATEGORIES, categoryMatches, categoryOptions } from '../shared/categoryFilters'
 import { formatAmount, formatDni } from '../personas/format'
-import { formatCount } from '../cuota/cuotaPeriod'
 import { profilePath } from './delinquencyFilters'
-import { MOROSIDAD_EXPORT_COLUMNS, downloadMorosidadCsv } from './morosidadCsv'
-import ExportMenu from '../shared/ExportMenu'
 import SelectionBar from '../shared/SelectionBar'
+import InactiveTag from '../shared/InactiveTag'
+import { PrimaryButton } from '../personas/tabs/parts'
+import { ROW_LINK_CLASS, stopRowClick } from '../shared/rowLink'
+import useRegisterPayment from '../../hooks/useRegisterPayment'
+import { PayButton } from './AccountStatus'
+import { notifyCajaChanged } from './cajaEvents'
 
 const HEADER_CLASS = 'px-4 py-3 normal-case tracking-normal font-semibold'
-const EXPORT_BUTTON_CLASS = 'inline-flex items-center justify-center gap-1.5 h-10 px-3 w-full sm:w-auto shrink-0 bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/40 text-on-surface rounded text-sm font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
-const NOTIFY_BUTTON_CLASS = 'inline-flex items-center justify-center gap-1.5 h-10 px-3 w-full sm:w-auto shrink-0 bg-primary text-on-primary hover:bg-primary/90 rounded text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 disabled:opacity-40 disabled:cursor-not-allowed'
-const CHECKBOX_CLASS = 'w-4 h-4 accent-primary cursor-pointer'
-
-const ALL = 'all'
-
-const TYPE_FILTERS = [
-  { value: ALL, label: 'Tipo: Todos' },
-  { value: 'Socio', label: 'Socios' },
-  { value: 'Jugador', label: 'Jugadores' },
-]
+const CHECKBOX_CLASS = 'w-5 h-5 accent-primary cursor-pointer'
 
 const SORT_VALUES = {
   name: (fila) => `${fila.apellido}, ${fila.nombre}`,
-  category: (fila) => (fila.tipo === 'Jugador' ? fila.categoria_deportiva : ''),
+  category: (fila) => (fila.tipo === 'Jugador' ? fila.categorias : ''),
   cuotas: (fila) => fila.cuotas_vencidas,
   debt: (fila) => Number(fila.monto_adeudado),
-}
-
-const TYPE_BADGES = {
-  Jugador: 'bg-primary/10 text-primary border-primary/20',
-  Socio: 'bg-surface-container-high text-on-surface-variant border-outline-variant/40',
+  period: (fila) => Number(fila.monto_periodo),
 }
 
 const sumDebt = (rows) => rows.reduce((total, row) => total + Number(row.monto_adeudado ?? 0), 0)
-const countBy = (rows, key) => rows.reduce((acc, row) => {
-  const value = row[key]
-  if (value) acc[value] = (acc[value] ?? 0) + 1
-  return acc
-}, {})
 
 function SelectAllCheckbox({ rows, selectedIds, onChange }) {
   const selectedCount = rows.filter((row) => selectedIds.has(row.socio_id)).length
@@ -76,30 +56,17 @@ function MorosidadTable({
   onToggleAll,
   onNotify,
   onClearSelection,
+  onPaid,
+  periodLabel,
 }) {
-  const navigate = useNavigate()
+  const { openPayment } = useRegisterPayment()
   const [search, setSearch] = useState('')
-  const [type, setType] = useState(ALL)
-  const [category, setCategory] = useState(ALL_CATEGORIES)
-
-  const typeCounts = useMemo(() => ({ ...countBy(filas, 'tipo'), [ALL]: filas.length }), [filas])
-  const categories = useMemo(() => categoryOptions(filas), [filas])
-  const hasUncategorized = filas.some((row) => row.tipo === 'Jugador' && !row.categoria_id)
-  const categoryLocked = type === 'Socio'
-
-  const changeType = (nextType) => {
-    setType(nextType)
-    if (nextType === 'Socio') setCategory(ALL_CATEGORIES)
-  }
 
   const matching = useMemo(() => {
     const text = search.trim()
-    return filas.filter((row) => {
-      if (type !== ALL && row.tipo !== type) return false
-      if (!categoryMatches(row, category)) return false
-      return !text || matchesSearch(text, [row.apellido, row.nombre, row.dni, row.numero_socio])
-    })
-  }, [filas, search, type, category])
+    if (!text) return filas
+    return filas.filter((row) => matchesSearch(text, [row.apellido, row.nombre, row.dni, row.numero_socio]))
+  }, [filas, search])
 
   const { ordenadas: sorted, orden: sort, ordenarPor: sortBy } = useOrdenTabla(matching, SORT_VALUES)
   const { visibleRows, withPageReset, paginationProps } = usePagination(sorted)
@@ -109,58 +76,16 @@ function MorosidadTable({
 
   return (
     <div className="min-w-0">
-      <div className="px-4 sm:px-5 py-4 border-b border-outline-variant/20 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
-        <div className="flex flex-1 min-w-0 flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
-          <TableSearchInput
-            value={search}
-            onChange={withPageReset(setSearch)}
-            placeholder="Nombre, DNI o N° de socio"
-            label="Buscar morosos"
-          />
-          <FilterSelect
-            className={FILTER_CLASS}
-            value={type}
-            onChange={(event) => withPageReset(changeType)(event.target.value)}
-            aria-label="Filtrar por tipo"
-          >
-            {TYPE_FILTERS.map((filter) => (
-              <option key={filter.value} value={filter.value}>
-                {`${filter.label} (${formatCount(typeCounts[filter.value] ?? 0)})`}
-              </option>
-            ))}
-          </FilterSelect>
-          <CategoryFilter
-            value={category}
-            categories={categories}
-            hasUncategorized={hasUncategorized}
-            onChange={withPageReset(setCategory)}
-            disabled={categoryLocked}
-            disabledReason="Los socios no tienen categoría"
-          />
-        </div>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 xl:shrink-0">
-          <button
-            type="button"
-            onClick={onNotify}
-            disabled={selectedRows.length === 0}
-            className={NOTIFY_BUTTON_CLASS}
-            title={selectedRows.length === 0 ? 'Seleccioná los socios a notificar' : 'Notifica por email a los socios seleccionados'}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">notifications</span>
-            Notificar
-            {selectedRows.length > 0 && <span className="tabular-nums">({formatCount(selectedRows.length)})</span>}
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadMorosidadCsv(sorted)}
-            disabled={sorted.length === 0}
-            className={EXPORT_BUTTON_CLASS}
-            title="Exporta los socios morosos que se ven con la búsqueda y el filtro actuales"
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">file_download</span>
-            Exportar listado
-          </button>
-        </div>
+      <div className="px-4 sm:px-5 py-4 border-b border-outline-variant/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <TableSearchInput
+          value={search}
+          onChange={withPageReset(setSearch)}
+          placeholder="Nombre, DNI o N° de socio"
+          label="Buscar morosos"
+        />
+        {selectedRows.length === 0 && (
+          <p className="text-base text-on-surface-variant">Marcá socios en la lista para notificarlos por email.</p>
+        )}
       </div>
 
       {selectedRows.length > 0 && (
@@ -171,34 +96,32 @@ function MorosidadTable({
           detail={<>Deuda total <strong className="font-semibold text-on-surface tabular-nums">{formatAmount(sumDebt(selectedRows))}</strong></>}
           onClear={onClearSelection}
         >
-          <ExportMenu
-            title="Morosidad: socios seleccionados"
-            filename="morosos-seleccionados"
-            columns={MOROSIDAD_EXPORT_COLUMNS}
-            items={selectedRows}
-          />
+          <PrimaryButton icon="notifications" onClick={onNotify}>Notificar por email</PrimaryButton>
         </SelectionBar>
       )}
 
       <DataTable
-        tableClassName="min-w-[720px]"
         headers={(
           <>
             <th className="py-3 pl-4 sm:pl-5 pr-2 w-10" scope="col">
               <SelectAllCheckbox rows={matching} selectedIds={selectedIds} onChange={onToggleAll} />
             </th>
             <SortableHeader className={HEADER_CLASS} etiqueta="Socio / Jugador" columna="name" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={HEADER_CLASS} etiqueta="Categoría" columna="category" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={HEADER_CLASS} etiqueta="Cuotas adeudadas" columna="cuotas" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta="Monto deuda" columna="debt" orden={sort} onOrdenar={sortAndReset} />
+            <SortableHeader className={`${HEADER_CLASS} max-md:hidden`} etiqueta="Categoría" columna="category" orden={sort} onOrdenar={sortAndReset} />
+            <SortableHeader className={`${HEADER_CLASS} text-center max-sm:hidden`} etiqueta="Cuotas adeudadas" columna="cuotas" orden={sort} onOrdenar={sortAndReset} />
+            <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta={periodLabel ? 'Deuda total' : 'Monto deuda'} columna="debt" orden={sort} onOrdenar={sortAndReset} />
+            {periodLabel && (
+              <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta={`Deuda de ${periodLabel}`} columna="period" orden={sort} onOrdenar={sortAndReset} />
+            )}
+            <th className="py-3 pl-2 pr-4 sm:pr-5" scope="col"><span className="sr-only">Registrar pago</span></th>
           </>
         )}
       >
         <TableMessageRow
-          colSpan={5}
+          colSpan={periodLabel ? 7 : 6}
           isLoading={false}
           isEmpty={visibleRows.length === 0}
-          emptyText={matching.length === 0 ? 'Ningún socio moroso coincide con la búsqueda o los filtros.' : 'No hay socios con deuda vencida.'}
+          emptyText={matching.length === 0 ? 'Ningún socio moroso coincide con la búsqueda.' : 'No hay socios con deuda vencida.'}
         />
 
         {visibleRows.map((fila) => {
@@ -206,24 +129,10 @@ function MorosidadTable({
           return (
             <tr
               key={fila.socio_id}
-              onClick={() => navigate(profilePath(fila))}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  navigate(profilePath(fila))
-                }
-              }}
-              tabIndex={0}
-              role="button"
-              title={`Ver estado financiero de ${fila.apellido}, ${fila.nombre}`}
-              className={`cursor-pointer transition-colors focus:outline-none focus-visible:bg-surface-container-low ${
-                selected ? 'bg-primary/5' : 'hover:bg-surface-container-low/70'
-              }`}
+              onClick={() => onToggleRow?.(fila.socio_id)}
+              className={`cursor-pointer transition-colors ${selected ? 'bg-primary/5' : 'hover:bg-surface-container-low/70'}`}
             >
-              <td
-                className="py-3 pl-4 sm:pl-5 pr-2 w-10"
-                onClick={(event) => event.stopPropagation()}
-              >
+              <td className="py-3 pl-4 sm:pl-5 pr-2 w-10" onClick={stopRowClick}>
                 <input
                   type="checkbox"
                   className={CHECKBOX_CLASS}
@@ -234,16 +143,41 @@ function MorosidadTable({
               </td>
               <td className="px-4 py-3">
                 <span className="flex items-center gap-2">
-                  <span className="font-semibold text-on-surface">{fila.apellido}, {fila.nombre}</span>
-                  <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${TYPE_BADGES[fila.tipo] ?? TYPE_BADGES.Socio}`}>
-                    {fila.tipo}
-                  </span>
+                  <Link
+                    to={profilePath(fila)}
+                    onClick={stopRowClick}
+                    className={`font-semibold text-on-surface ${ROW_LINK_CLASS}`}
+                    title={`Ver el estado financiero de ${fila.apellido}, ${fila.nombre}`}
+                  >
+                    {fila.apellido}, {fila.nombre}
+                  </Link>
+                  {fila.socio_activo === false && <InactiveTag>De baja</InactiveTag>}
                 </span>
-                <span className="block text-sm text-on-surface-variant">DNI {formatDni(fila.dni)}</span>
+                <span className="block text-sm text-on-surface-variant">{fila.tipo} · DNI {formatDni(fila.dni)}</span>
               </td>
-              <td className="px-4 py-3 text-on-surface-variant">{fila.tipo === 'Jugador' ? fila.categoria_deportiva : '—'}</td>
-              <td className="px-4 py-3 text-on-surface">{fila.cuotas_vencidas}</td>
+              <td className="px-4 py-3 text-on-surface-variant max-md:hidden">{fila.tipo === 'Jugador' ? fila.categorias : '—'}</td>
+              <td className="px-4 py-3 text-center text-on-surface tabular-nums max-sm:hidden">{fila.cuotas_vencidas}</td>
               <td className="px-4 py-3 text-right whitespace-nowrap font-semibold text-error">{formatAmount(fila.monto_adeudado)}</td>
+              {periodLabel && (
+                <td className="px-4 py-3 text-right whitespace-nowrap text-on-surface">
+                  {formatAmount(fila.monto_periodo)}
+                  <span className="block text-sm text-on-surface-variant tabular-nums">
+                    {fila.cuotas_periodo} {fila.cuotas_periodo === 1 ? 'cuota' : 'cuotas'}
+                  </span>
+                </td>
+              )}
+              <td className="py-3 pl-2 pr-4 sm:pr-5 text-right" onClick={stopRowClick}>
+                <PayButton
+                  onPay={() => openPayment({
+                    socioId: fila.socio_id,
+                    onSuccess: () => {
+                      notifyCajaChanged()
+                      onPaid?.()
+                    },
+                  })}
+                  label={`Registrar pago de ${fila.apellido}, ${fila.nombre}`}
+                />
+              </td>
             </tr>
           )
         })}

@@ -21,6 +21,7 @@ import Cuotas from './pages/Cuotas'
 import ResumenFinanciero from './pages/ResumenFinanciero'
 import Caja from './pages/Caja'
 import Morosidad from './pages/Morosidad'
+import Becados from './pages/Becados'
 import ReportesPadron from './pages/ReportesPadron'
 
 import CategoriaDetail from './pages/CategoriaDetail'
@@ -155,6 +156,10 @@ export const router = createBrowserRouter([
           {
             path: 'morosidad',
             element: <Morosidad />,
+          },
+          {
+            path: 'becados',
+            element: <Becados />,
           },
           {
             path: 'caja',

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import useToast from '../../hooks/useToast'
-import { formatWhatsAppPhone, sendReceiptToWhatsApp } from '../../utils/whatsapp'
+import { sendReceiptToWhatsApp } from '../../utils/whatsapp'
+import { socioRecipients } from '../../utils/whatsappRecipients'
+import WhatsAppRecipientMenu from '../shared/WhatsAppRecipientMenu'
 
 export function WhatsAppIcon({ className = 'w-4 h-4' }) {
   return (
@@ -26,17 +28,15 @@ function WhatsAppComprobanteButton({
 }) {
   const [procesando, setProcesando] = useState(false)
   const { showToast } = useToast()
-  const phone = socio?.telefono || socio?.persona?.telefono || ''
-  const hasPhone = Boolean(phone && String(phone).trim().length >= 6)
-  const formattedPhone = hasPhone ? formatWhatsAppPhone(phone) : null
+  const recipients = socioRecipients(socio)
 
-  const handleClick = async () => {
-    if (!hasPhone || procesando) return
+  const send = async (recipient) => {
+    if (procesando) return
     setProcesando(true)
     try {
       await sendReceiptToWhatsApp({
         socio,
-        phone,
+        phone: recipient.phone,
         comprobanteId,
         devolucionId,
         comprobanteCodigo,
@@ -52,41 +52,45 @@ function WhatsAppComprobanteButton({
     }
   }
 
-  const tooltipText = hasPhone
-    ? `Enviar comprobante al socio por WhatsApp (${phone})`
-    : 'El socio no tiene un teléfono registrado'
-
   const baseClass = 'inline-flex items-center justify-center gap-2 px-4 h-10 min-w-[125px] rounded-md font-semibold text-base transition-colors whitespace-nowrap shrink-0'
-  const primaryClass = hasPhone
-    ? 'bg-[#25D366] hover:bg-[#20ba5a] text-white shadow-sm cursor-pointer'
-    : 'bg-[#25D366]/40 text-white cursor-not-allowed opacity-60'
-  const secondaryClass = hasPhone
-    ? 'border border-emerald-600/40 text-emerald-700 hover:bg-emerald-50 cursor-pointer'
-    : 'border border-outline-variant/40 text-on-surface-variant/40 cursor-not-allowed opacity-60'
+  const enabledClass = {
+    primary: 'bg-[#25D366] hover:bg-[#20ba5a] text-white shadow-sm cursor-pointer',
+    secondary: 'border border-emerald-600/40 text-emerald-700 hover:bg-emerald-50 cursor-pointer',
+  }
+  const disabledClass = {
+    primary: 'bg-[#25D366]/40 text-white cursor-not-allowed opacity-60',
+    secondary: 'border border-outline-variant/40 text-on-surface-variant/40 cursor-not-allowed opacity-60',
+  }
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={handleClick}
-        disabled={!hasPhone || procesando}
-        title={tooltipText}
-        aria-label={tooltipText}
-        className={`${baseClass} ${variant === 'primary' ? primaryClass : secondaryClass} ${className}`}
-      >
-        {procesando ? (
-          <span className="material-symbols-outlined text-base animate-spin">progress_activity</span>
-        ) : (
-          <WhatsAppIcon className="w-4 h-4 shrink-0" />
-        )}
-        <span>{procesando ? 'Preparando...' : label}</span>
-        {hasPhone && formattedPhone && (
-          <span className="sr-only">a {formattedPhone}</span>
-        )}
-      </button>
-    </>
+    <WhatsAppRecipientMenu recipients={recipients} onSend={send}>
+      {({ recipient, disabledReason, onClick, chooses, ...menuProps }) => {
+        const title = disabledReason || (chooses
+          ? 'Elegir a qué familiar enviarle el comprobante'
+          : `Enviar comprobante por WhatsApp a ${recipient.name} (${recipient.phone})`)
+        const disabled = Boolean(disabledReason) || procesando
+        return (
+          <button
+            {...menuProps}
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            title={title}
+            aria-label={title}
+            className={`${baseClass} ${(disabledReason ? disabledClass : enabledClass)[variant === 'primary' ? 'primary' : 'secondary']} ${className}`}
+          >
+            {procesando ? (
+              <span className="material-symbols-outlined text-base animate-spin">progress_activity</span>
+            ) : (
+              <WhatsAppIcon className="w-4 h-4 shrink-0" />
+            )}
+            <span>{procesando ? 'Preparando...' : label}</span>
+            {chooses && !procesando && <span className="material-symbols-outlined text-[18px]" aria-hidden="true">expand_more</span>}
+          </button>
+        )
+      }}
+    </WhatsAppRecipientMenu>
   )
 }
 
 export default WhatsAppComprobanteButton
-

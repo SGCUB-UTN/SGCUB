@@ -8,7 +8,7 @@ const EXPORT_FORMATS = {
   csv: { path: 'csv/', type: 'text/csv;charset=utf-8', fallbackName: 'reporte-padron.csv' },
 }
 
-const LIST_PARAMS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'education', 'coverage', 'health_insurance', 'vaccination', 'documentation']
+const LIST_PARAMS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'league', 'education', 'coverage', 'health_insurance', 'vaccination', 'documentation']
 
 export const buildReportParams = (filters) => {
   const params = { status: filters.status }
@@ -26,11 +26,12 @@ export const getReportePadron = async (filters) => {
   return response.data
 }
 
-export const downloadReportePadron = async (filters, format) => {
+export const downloadReportePadron = async (filters, format, view) => {
   const { path, type, fallbackName } = EXPORT_FORMATS[format]
   let response
   try {
-    response = await api.get(`${reportEndpoint}${path}`, { params: buildReportParams(filters), responseType: 'blob' })
+    const params = { ...buildReportParams(filters), ...(view ? { view } : {}) }
+    response = await api.get(`${reportEndpoint}${path}`, { params, responseType: 'blob' })
   } catch (requestError) {
     throw await errorDetailFrom(requestError)
   }

@@ -4,7 +4,10 @@ from statistics import mean
 from django.db.models import Q
 from django.utils import timezone
 
-from documental.services import build_padron_documental
+from documental.services import build_padron_documental, is_minor
+from padron.contacts import family_contacts
+from finanzas.models import OVERDUE_CUOTA_STATES, Cuota
+from finanzas.services import pending_amounts
 
 from .models import Categoria, Genero, Jugador, Persona, age_from
 
@@ -62,6 +65,8 @@ WITH_COVERAGE = "con"
 WITHOUT_COVERAGE = "sin"
 COVERAGE_LABELS = {WITH_COVERAGE: "Con obra social", WITHOUT_COVERAGE: "Sin obra social"}
 NO_COVERAGE_LABEL = "Sin obra social"
+NO_LEAGUE_LABEL = "Sin liga"
+REPORT_VIEWS = ("gender", "localities", "education", "health_insurance", "vaccination", "documentation", "seniority", "leagues")
 
 ENABLED = "habilitado"
 DISABLED = "inhabilitado"
@@ -134,6 +139,12 @@ def categories_of(player, teacher):
     return sorted((category_item(category) for category in unique.values()), key=lambda item: item["name"])
 
 
+def leagues_of(player):
+    if player is None:
+        return None
+    return sorted(({"id": league.liga_id, "name": league.nombre} for league in player.ligas.all()), key=lambda item: item["name"])
+
+
 def profile_url(member, player, teacher):
     if player is not None:
         return f"/padron/jugadores/{player.jugador_id}"
@@ -201,6 +212,11 @@ def build_row(persona, documentation, today):
         "health_insurance": health_insurance or None,
         "education": None if player is None else (player.nivel_educacion or NO_DATA),
         "categories": categories_of(player, teacher),
+        "leagues": leagues_of(player),
+        "phone": persona.telefono or "",
+        "minor": player is not None and is_minor(persona),
+        "contacts": family_contacts(player) if player is not None and is_minor(persona) else [],
+        "debt": None,
         "documentation": documentation.get(persona.persona_id) if active else None,
         "join_date": join_date_of(member, teacher),
         "leave_date": None if active else leave_date_of(member, teacher),
@@ -220,7 +236,7 @@ def report_people():
             "socio__jugador__categoria_secundaria",
             "docente__estado",
         )
-        .prefetch_related("docente__categorias_docente__categoria")
+        .prefetch_related("docente__categorias_docente__categoria", "socio__jugador__ligas", "socio__jugador__vinculos_familiares__persona")
         .order_by("apellido", "nombre", "pk")
     )
 
@@ -283,12 +299,14 @@ def parse_report_filters(params):
         "gender": _ids(params, "gender"),
         "locality": _ids(params, "locality"),
         "category": _categories(params),
+        "league": _ids(params, "league"),
         "education": _choices(params, "education", EDUCATION_LABELS),
         "coverage": _choices(params, "coverage", COVERAGE_LABELS),
         "health_insurance": {value.strip().lower() for value in params.get("health_insurance", "").split(",") if value.strip()},
         "vaccination": _choices(params, "vaccination", VACCINATION_LABELS),
         "documentation": _choices(params, "documentation", DOCUMENTATION_LABELS),
     }
+    filters["view"] = params.get("view") if params.get("view") in REPORT_VIEWS else None
     if filters["age_min"] is not None and filters["age_max"] is not None and filters["age_min"] > filters["age_max"]:
         raise ReportFilterError("La edad mínima no puede ser mayor que la edad máxima.")
     return filters
@@ -308,6 +326,12 @@ def _insured(row, coverage, names):
     if not coverage and not names:
         return True
     return row["coverage"] in coverage or (row["health_insurance"] or "").lower() in names
+
+
+def _in_leagues(leagues, selected):
+    if not selected:
+        return True
+    return leagues is not None and any(league["id"] in selected for league in leagues)
 
 
 def category_matches(categories, values):
@@ -333,6 +357,7 @@ def matches(row, filters):
         and _selected(row["gender_id"], filters["gender"])
         and _selected(row["locality_id"], filters["locality"])
         and category_matches(row["categories"], filters["category"])
+        and _in_leagues(row["leagues"], filters["league"])
         and _selected(row["education"], filters["education"])
         and _insured(row, filters["coverage"], filters["health_insurance"])
         and _selected(row["vaccination"], filters["vaccination"])
@@ -392,6 +417,22 @@ def category_distribution(rows):
     ]
 
 
+def league_distribution(rows):
+    players = [row for row in rows if row["leagues"] is not None]
+    counts = Counter()
+    labels = {}
+    for row in players:
+        for league in row["leagues"]:
+            counts[league["id"]] += 1
+            labels[league["id"]] = league["name"]
+    items = [
+        {"key": league_id, "label": labels[league_id], "count": count}
+        for league_id, count in sorted(counts.items(), key=lambda item: (-item[1], labels[item[0]]))
+    ]
+    without = sum(1 for row in players if not row["leagues"])
+    return items + ([{"key": NO_DATA, "label": NO_LEAGUE_LABEL, "count": without}] if without else [])
+
+
 def summary_charts(rows):
     players = [row for row in rows if row["coverage"] is not None]
     return {
@@ -405,6 +446,7 @@ def summary_charts(rows):
         "localities": ranked_distribution(row["locality"] for row in rows),
         "health_insurance": ranked_distribution((row["health_insurance"] for row in players), NO_COVERAGE_LABEL),
         "categories": category_distribution(rows),
+        "leagues": league_distribution(rows),
     }
 
 
@@ -437,13 +479,84 @@ def evolution(rows, today):
     }
 
 
+def debtors_among(persona_ids):
+    cuotas = list(
+        Cuota.objects.filter(
+            estado_cuota__in=OVERDUE_CUOTA_STATES,
+            movimiento__cuenta_corriente__socio__persona_id__in=persona_ids,
+        )
+        .select_related("movimiento__cuenta_corriente__socio")
+        .prefetch_related("items")
+    )
+    pending = pending_amounts(cuotas)
+    debts = Counter()
+    for cuota in cuotas:
+        if pending[cuota.pk] > 0:
+            debts[cuota.movimiento.cuenta_corriente.socio.persona_id] += pending[cuota.pk]
+    return debts
+
+
+def fee_kpis(rows):
+    members = [row["persona_id"] for row in rows if MEMBER_PROFILE in row["profiles"]]
+    debtors = debtors_among(members)
+    for row in rows:
+        if MEMBER_PROFILE in row["profiles"]:
+            row["debt"] = debtors.get(row["persona_id"], 0)
+    up_to_date = len(members) - len(debtors)
+    return {
+        "members": len(members),
+        "fees_up_to_date": up_to_date,
+        "fees_with_debt": len(debtors),
+        "fees_up_to_date_share": percentage(up_to_date, len(members)),
+    }
+
+
+MISSING_CHECKS = {
+    "birth_date": lambda row: row["age"] is None,
+    "gender": lambda row: row["gender_id"] is None,
+    "locality": lambda row: row["locality_id"] is None,
+    "education": lambda row: row["education"] == NO_DATA,
+    "vaccination": lambda row: row["vaccination"] == NO_DATA,
+}
+
+
+def missing_data_kpis(rows):
+    missing = {key: sum(1 for row in rows if check(row)) for key, check in MISSING_CHECKS.items()}
+    incomplete = sum(1 for row in rows if any(check(row) for check in MISSING_CHECKS.values()))
+    return {"incomplete": incomplete, "missing": missing}
+
+
+def year_movement(rows, today):
+    return {
+        "year": today.year,
+        "joins_year": sum(1 for row in rows if row["join_date"] and row["join_date"].year == today.year),
+        "leaves_year": sum(1 for row in rows if row["leave_date"] and row["leave_date"].year == today.year),
+    }
+
+
+BASE_FILTER_KEYS = ("entity", "status")
+
+
+def base_filters(filters):
+    empty = {key: None if key in ("age_min", "age_max") else set() for key in filters if key not in BASE_FILTER_KEYS}
+    return {**filters, **empty}
+
+
 def build_report(filters, today=None):
     today = today or timezone.localdate()
     rows = report_rows(today)
     selected = filter_rows(rows, filters)
     history = filter_rows(rows, {**filters, "status": ALL})
+    base_total = len(filter_rows(rows, base_filters(filters)))
     return {
-        "kpis": summary_kpis(selected),
+        "kpis": {
+            **summary_kpis(selected),
+            **fee_kpis(selected),
+            **missing_data_kpis(selected),
+            **year_movement(history, today),
+            "base_total": base_total,
+            "base_share": percentage(len(selected), base_total),
+        },
         "charts": summary_charts(selected),
         "evolution": evolution(history, today),
         "people": selected,

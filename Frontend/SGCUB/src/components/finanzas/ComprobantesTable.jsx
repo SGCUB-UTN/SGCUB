@@ -32,6 +32,8 @@ import { CANCELLED_REFUND_BLOCKER, REFUND_CANCELLED, isCancelledRefund } from '.
 import { cancellationSummary } from './cancellations'
 import useToast from '../../hooks/useToast'
 import { sendReceiptToWhatsApp } from '../../utils/whatsapp'
+import { socioRecipients } from '../../utils/whatsappRecipients'
+import WhatsAppRecipientMenu from '../shared/WhatsAppRecipientMenu'
 
 const HEADER_CLASS = 'py-3 px-4'
 const CELL_CLASS = 'py-3 px-4'
@@ -303,23 +305,9 @@ function ComprobantesTable({
     }
   }
 
-  const whatsAppBlocker = (item) => {
-    if (item.isCancelledRefund) return CANCELLED_REFUND_BLOCKER
-    return item.socio?.telefono ? '' : 'El socio no tiene un teléfono registrado'
-  }
-
-  const whatsAppLabel = (item) => {
+  const handleSendWhatsApp = async (item, recipient) => {
     const socio = item.socio
-    if (!socio?.telefono) return `Enviar ${item.refCode} por WhatsApp`
-    const recipient = socio.es_menor && socio.responsable_nombre
-      ? `${socio.responsable_nombre}, responsable de ${item.socioLabel}`
-      : item.socioLabel
-    return `Enviar ${item.refCode} por WhatsApp a ${recipient} (${socio.telefono})`
-  }
-
-  const handleSendWhatsApp = async (item) => {
-    const socio = item.socio
-    const phone = socio?.telefono
+    const phone = recipient?.phone
     if (!phone || sharingWhatsAppKey) return
 
     setSharingWhatsAppKey(item.key)
@@ -521,15 +509,21 @@ function ComprobantesTable({
               </td>
               <td className="py-2 px-4 sm:pr-5 text-right max-sm:hidden">
                 <div className="flex items-center justify-end gap-1.5">
-                  <RowIconButton
-                    tone="whatsapp"
-                    label={whatsAppLabel(item)}
-                    disabledReason={whatsAppBlocker(item)}
-                    busy={sharingWhatsAppKey === item.key}
-                    onClick={() => handleSendWhatsApp(item)}
-                  >
-                    <WhatsAppIcon className="w-[18px] h-[18px]" />
-                  </RowIconButton>
+                  <WhatsAppRecipientMenu recipients={socioRecipients(item.socio)} onSend={(recipient) => handleSendWhatsApp(item, recipient)}>
+                    {({ recipient, disabledReason, onClick, chooses }) => (
+                      <RowIconButton
+                        tone="whatsapp"
+                        label={chooses
+                          ? `Elegir a qué familiar de ${item.socioLabel} enviarle ${item.refCode}`
+                          : `Enviar ${item.refCode} por WhatsApp a ${recipient?.name} (${recipient?.phone})`}
+                        disabledReason={item.isCancelledRefund ? CANCELLED_REFUND_BLOCKER : disabledReason}
+                        busy={sharingWhatsAppKey === item.key}
+                        onClick={onClick}
+                      >
+                        <WhatsAppIcon className="w-[18px] h-[18px]" />
+                      </RowIconButton>
+                    )}
+                  </WhatsAppRecipientMenu>
                   <RowIconButton
                     tone="neutral"
                     label={`Descargar PDF de ${item.refCode}`}

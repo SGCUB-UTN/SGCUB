@@ -723,8 +723,12 @@ class PlantillaDocumentoTests(APITestCase):
         menor_data = self.client.get(self.url("plantilla_documento_destinatario", menor.socio.persona)).data
         mayor_data = self.client.get(self.url("plantilla_documento_destinatario", mayor.socio.persona)).data
 
-        self.assertEqual(menor_data, {"nombre": "Marta Gómez", "telefono": "2214440000", "es_responsable_legal": True})
-        self.assertEqual(mayor_data, {"nombre": "Lucas Gómez", "telefono": "2213330000", "es_responsable_legal": False})
+        main_keys = ("nombre", "telefono", "es_responsable_legal")
+        self.assertEqual({key: menor_data[key] for key in main_keys}, {"nombre": "Marta Gómez", "telefono": "2214440000", "es_responsable_legal": True})
+        self.assertEqual({key: mayor_data[key] for key in main_keys}, {"nombre": "Lucas Gómez", "telefono": "2213330000", "es_responsable_legal": False})
+        self.assertTrue(menor_data["menor"])
+        self.assertEqual(["Marta"], [contacto["nombre"] for contacto in menor_data["contactos"]])
+        self.assertEqual([], mayor_data["contactos"])
 
 
 class AlertasDocumentalesTaskTest(APITestCase):

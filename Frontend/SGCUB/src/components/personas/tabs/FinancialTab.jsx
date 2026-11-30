@@ -64,6 +64,7 @@ export function FinancialStatement({ socio, finances, exemptCategory = null, rea
   useShowsFinances(socioId)
   const { loading, error, account, becas, movimientos, reload: reloadFinances } = finances
   const cuotas = useMemo(() => account?.cuotas ?? [], [account])
+  const contactSocio = useMemo(() => ({ ...socio, ...(account?.socio ?? {}) }), [socio, account])
   const [comprobanteId, setComprobanteId] = useState(null)
   const [devolucionSeleccionada, setDevolucionSeleccionada] = useState(null)
   const [movementOperation, setMovementOperation] = useState(null)
@@ -180,7 +181,7 @@ export function FinancialStatement({ socio, finances, exemptCategory = null, rea
           ) : (
             <CuotasEstadoCuentaTable
               cuotas={cuotas}
-              socio={socio}
+              socio={contactSocio}
               revertibleIds={readOnly ? undefined : account.cuotas_revertibles ?? []}
               settlementCuotaId={readOnly ? null : account.saldo_beneficio_revertible?.cuota_id ?? null}
               onPay={(cuota) => openPayment({ socioId, cuotaIds: [cuota.cuota_id], onSuccess: reloadFinances })}
@@ -192,7 +193,7 @@ export function FinancialStatement({ socio, finances, exemptCategory = null, rea
             />
           ))}
           {activeSection === MOVEMENTS && (
-            <MovementsTable movimientos={movimientos} socio={socio} readOnly={readOnly} onOpen={openMovement} onChanged={reloadFinances} />
+            <MovementsTable movimientos={movimientos} socio={contactSocio} readOnly={readOnly} onOpen={openMovement} onChanged={reloadFinances} />
           )}
           {activeSection === BENEFITS && (
             <BenefitsTable becas={becas} cuotas={cuotas} onChanged={reloadFinances} readOnly={readOnly} />

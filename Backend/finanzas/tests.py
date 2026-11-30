@@ -3503,15 +3503,70 @@ class ReporteMorosidadTests(APITestCase):
 			venc1=self.hoy - timedelta(days=200), venc2=self.hoy - timedelta(days=190),
 		)
 
-		mensual = self.fila(self.reporte(periodo="mensual", referencia="2026-02"))
+		mensual = self.reporte(periodo="mensual", referencia="2026-02")
 		trimestral = self.fila(self.reporte(periodo="trimestral", referencia="2026-T3"))
 		anual = self.reporte(periodo="anual", referencia="2026")
 
-		self.assertEqual(mensual["monto_adeudado"], Decimal("500.00"))
-		self.assertEqual(trimestral["monto_adeudado"], Decimal("1000.00"))
-		self.assertEqual(self.fila(anual)["monto_adeudado"], Decimal("1500.00"))
+		self.assertEqual(self.fila(mensual)["monto_periodo"], Decimal("500.00"))
+		self.assertEqual(self.fila(mensual)["cuotas_periodo"], 1)
+		self.assertEqual(self.fila(mensual)["monto_adeudado"], Decimal("1500.00"))
+		self.assertEqual(self.fila(mensual)["cuotas_vencidas"], 2)
+		self.assertEqual(mensual["monto_periodo"], Decimal("500.00"))
+		self.assertEqual(mensual["monto_total"], Decimal("1500.00"))
+		self.assertEqual(mensual["periodo_corto"], "febrero 2026")
+		self.assertEqual(trimestral["monto_periodo"], Decimal("1000.00"))
+		self.assertEqual(trimestral["monto_adeudado"], Decimal("1500.00"))
+		self.assertEqual(self.fila(anual)["monto_periodo"], Decimal("1500.00"))
 		self.assertEqual(anual["periodo"], "Anual · 2026")
 		self.assertEqual(self.reporte(periodo="anual", referencia="2025")["filas"], [])
+		self.assertEqual(self.reporte(periodo="mensual", referencia="2026-03")["filas"], [])
+
+	def test_muestra_categoria_principal_y_secundaria(self):
+		principal = Categoria.objects.create(nombre="Sexta", anio_vigente=2026, edad_maxima=17, genero="M")
+		secundaria = Categoria.objects.create(nombre="Reserva", anio_vigente=2026, edad_maxima=30, genero="M")
+		Jugador.objects.create(socio=self.socio, categoria=principal, categoria_secundaria=secundaria)
+
+		fila = self.fila(self.reporte())
+
+		self.assertEqual(fila["categorias"], "Sexta (M), Reserva (M)")
+		self.assertEqual(self.fila(self.reporte(alcance="categoria", categoria_id=secundaria.pk))["socio_id"], self.socio.pk)
+
+	def test_sin_periodo_incluye_deudas_de_anios_anteriores(self):
+		crear_cuota_con_cargo(
+			self.cuenta, "2024-05", "700.00", EstadoCuotaChoices.VENCIDA_2,
+			venc1=self.hoy - timedelta(days=900), venc2=self.hoy - timedelta(days=890),
+		)
+
+		data = self.reporte()
+
+		self.assertEqual(self.fila(data)["monto_adeudado"], Decimal("1700.00"))
+		self.assertEqual(data["periodo"], "Todos los períodos")
+
+	def test_incluye_socios_de_baja_con_deuda_solo_si_se_pide(self):
+		baja = crear_socio("78901238", socio_inactivo=True)
+		crear_cuota_con_cargo(
+			account_for(baja), "2026-08", "800.00", EstadoCuotaChoices.VENCIDA_1,
+			venc1=self.hoy - timedelta(days=5), venc2=self.hoy + timedelta(days=5),
+		)
+		crear_socio("78901239", socio_inactivo=True)
+
+		sin_bajas = self.reporte()
+		self.assertEqual([fila["socio_id"] for fila in sin_bajas["filas"]], [self.socio.pk])
+		self.assertEqual(sin_bajas["morosos_de_baja"], 0)
+		self.assertFalse(sin_bajas["incluye_bajas"])
+
+		data = self.reporte(bajas="1")
+		fila = next(fila for fila in data["filas"] if fila["socio_id"] == baja.pk)
+		self.assertTrue(data["incluye_bajas"])
+
+		self.assertFalse(fila["socio_activo"])
+		self.assertTrue(self.fila(data)["socio_activo"])
+		self.assertEqual(len(data["filas"]), 2)
+		self.assertEqual(data["padron"], 1)
+		self.assertEqual(data["morosos_activos"], 1)
+		self.assertEqual(data["morosos_de_baja"], 1)
+		self.assertEqual(data["porcentaje_morosidad"], Decimal("100.0"))
+		self.assertEqual(data["monto_total"], Decimal("1800.00"))
 
 	def test_rechaza_filtros_invalidos(self):
 		for params in (
@@ -3522,6 +3577,7 @@ class ReporteMorosidadTests(APITestCase):
 			{"periodo": "mensual", "referencia": "2026-13"},
 			{"periodo": "trimestral", "referencia": "2026-T5"},
 			{"genero": "X"},
+			{"bajas": "si"},
 		):
 			with self.subTest(params=params):
 				response = self.client.get(reverse("reporte-morosidad"), params)
@@ -3688,7 +3744,7 @@ class ReporteMorosidadPdfTests(APITestCase):
 		self.assertIn(b"Mora, Rosa", response.content)
 		self.assertIn(b"78901240", response.content)
 		self.assertIn(b"$ 1.000,00", response.content)
-		self.assertIn(b"Tipo: Todos los socios", response.content)
+		self.assertIn(b"Tipo: Socios y jugadores", response.content)
 		self.assertNotIn(b"Alcance:", response.content)
 		self.assertNotIn(b"Paz, Luis", response.content)
 
@@ -3711,6 +3767,23 @@ class ReporteMorosidadPdfTests(APITestCase):
 		self.assertIn(b"Alcance: Categor", response.content)
 		self.assertTrue(response.content.index(b"Tipo: Solo jugadores") < response.content.index(b"Alcance: Categor"))
 		self.assertIn(b"Anual", response.content)
+		self.assertIn(b"Deuda de 2026", response.content)
+
+	def test_csv_con_el_mismo_alcance_que_el_pdf(self):
+		response = self.client.get(reverse("reporte-morosidad-csv"))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertRegex(response["Content-Disposition"], r'^attachment; filename="reporte-morosidad-\d{8}-\d{4}\.csv"$')
+		text = response.content.decode("utf-8-sig")
+		lines = text.strip().splitlines()
+		self.assertEqual(len(lines), 2)
+		self.assertTrue(lines[0].startswith("Apellido y Nombre;DNI"))
+		self.assertIn("Mora, Rosa;78901240", lines[1])
+		self.assertIn(";Activo;", lines[1])
+		self.assertIn("1000,00", lines[1])
+		self.assertNotIn("Paz, Luis", text)
+
+		self.assertEqual(self.client.get(reverse("reporte-morosidad-csv"), {"tipo": "otros"}).status_code, 400)
 
 	def test_rejects_invalid_parameters(self):
 		for params in ({"alcance": "todos"}, {"alcance": "manual"}, {"alcance": "socio"}, {"alcance": "categoria", "categoria_id": "x"}):
@@ -5692,6 +5765,275 @@ class AvisosAutomaticosCuotasTest(PagoTestBase):
 			self.assertEqual(envios_futuros.count(), 0)
 
 
+def crear_beca(socio, inicio, fin=None, porcentaje=None, monto=None, estado=EstadoBecaChoices.APLICADA, anterior=None, motivo="Rendimiento"):
+	return Beca.objects.create(
+		socio=socio,
+		porcentaje=Decimal(porcentaje) if porcentaje is not None else None,
+		monto=Decimal(monto) if monto is not None else None,
+		fecha_aplicacion=inicio,
+		fecha_fin=fin,
+		motivo=motivo,
+		autorizado_por="Comisión directiva",
+		estado=estado,
+		beca_anterior=anterior,
+	)
 
 
+def descontar(cuota, beca, monto, estado=EstadoItemCuotaChoices.VIGENTE):
+	return ItemCuota.objects.create(
+		cuota=cuota,
+		concepto="Beca",
+		es_descuento=True,
+		fecha_aplicacion=beca.fecha_aplicacion,
+		monto=Decimal(monto),
+		beca=beca,
+		estado=estado,
+	)
 
+
+class ReporteBecadosTests(APITestCase):
+	def setUp(self):
+		self.client.force_authenticate(user=get_user_model().objects.create_user(username="secretaria"))
+		self.hoy = timezone.localdate()
+		self.mes = self.hoy.strftime("%Y-%m")
+		self.categoria = Categoria.objects.create(nombre="Sub 14", anio_vigente=self.hoy.year, edad_maxima=14, genero="M")
+		self.jugador = Socio.objects.create(persona=Persona.objects.create(nombre="Tomás", apellido="Beca", dni="80100200"))
+		Jugador.objects.create(socio=self.jugador, categoria=self.categoria)
+		self.socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Ayuda", dni="80100201"))
+		Socio.objects.create(persona=Persona.objects.create(nombre="Luis", apellido="Sinbeca", dni="80100202"))
+		self.beca_jugador = crear_beca(self.jugador, self.hoy - timedelta(days=60), porcentaje="50")
+		self.beca_socio = crear_beca(self.socio, self.hoy - timedelta(days=30), monto="2000")
+		self.cuota_mes = crear_cuota_con_cargo(account_for(self.jugador), self.mes, "10000.00")
+
+	def reporte(self, **params):
+		response = self.client.get(reverse("reporte-becados"), params)
+		self.assertEqual(response.status_code, 200, response.data)
+		return response.data
+
+	def ids(self, data):
+		return {fila["beca_id"] for fila in data["filas"]}
+
+	def fila(self, data, beca):
+		return next(fila for fila in data["filas"] if fila["beca_id"] == beca.pk)
+
+	def test_lista_becas_vigentes_por_defecto(self):
+		crear_beca(self.socio, self.hoy - timedelta(days=400), self.hoy - timedelta(days=1), porcentaje="20")
+		crear_beca(self.socio, self.hoy - timedelta(days=200), porcentaje="10", estado=EstadoBecaChoices.CANCELADA)
+
+		data = self.reporte()
+
+		self.assertEqual(self.ids(data), {self.beca_jugador.pk, self.beca_socio.pk})
+		self.assertEqual(data["estado"], "Activas")
+		self.assertEqual(data["becados"], 2)
+		fila = self.fila(data, self.beca_jugador)
+		self.assertEqual(fila["estado"], "Vigente")
+		self.assertEqual(fila["tipo"], "Jugador")
+		self.assertEqual(fila["descuento"], "50%")
+		self.assertIn("Sub 14", fila["categoria_deportiva"])
+
+	def test_una_beca_vencida_sin_finalizar_cuenta_como_finalizada(self):
+		vencida = crear_beca(self.socio, self.hoy - timedelta(days=400), self.hoy - timedelta(days=1), porcentaje="20")
+
+		data = self.reporte(estado="finalizadas")
+
+		self.assertEqual(self.ids(data), {vencida.pk})
+		self.assertEqual(data["filas"][0]["estado"], "Finalizada")
+
+	def test_una_beca_futura_figura_como_programada_entre_las_vigentes(self):
+		futura = crear_beca(self.socio, self.hoy + timedelta(days=10), porcentaje="30")
+
+		self.assertEqual(self.fila(self.reporte(), futura)["estado"], "Programada")
+
+	def test_las_canceladas_excluyen_becas_reemplazadas_por_una_modificacion(self):
+		cancelada = crear_beca(self.socio, self.hoy - timedelta(days=200), porcentaje="10", estado=EstadoBecaChoices.CANCELADA)
+		original = crear_beca(self.jugador, self.hoy - timedelta(days=90), porcentaje="40", estado=EstadoBecaChoices.CANCELADA)
+		actual = crear_beca(self.jugador, self.hoy - timedelta(days=90), porcentaje="45", anterior=original)
+
+		self.assertEqual(self.ids(self.reporte(estado="canceladas")), {cancelada.pk})
+		self.assertIn(actual.pk, self.ids(self.reporte()))
+
+	def test_suma_lo_bonificado_en_el_mes_y_en_el_anio(self):
+		descontar(self.cuota_mes, self.beca_jugador, "5000.00")
+		descontar(self.cuota_mes, self.beca_jugador, "999.00", estado=EstadoItemCuotaChoices.ANULADO)
+		otro_mes = f"{self.hoy.year - 1}-12"
+		descontar(crear_cuota_con_cargo(account_for(self.jugador), otro_mes, "10000.00"), self.beca_jugador, "4000.00")
+
+		data = self.reporte()
+		fila = self.fila(data, self.beca_jugador)
+
+		self.assertEqual(fila["bonificado_mes"], Decimal("5000.00"))
+		self.assertEqual(fila["bonificado_anio"], Decimal("5000.00"))
+		self.assertEqual(data["bonificado_mes"], Decimal("5000.00"))
+		self.assertEqual(self.reporte(mes=otro_mes)["bonificado_mes"], Decimal("4000.00"))
+
+	def test_lo_bonificado_incluye_la_beca_anterior_a_una_modificacion(self):
+		self.beca_jugador.estado = EstadoBecaChoices.CANCELADA
+		self.beca_jugador.save()
+		actual = crear_beca(self.jugador, self.beca_jugador.fecha_aplicacion, porcentaje="60", anterior=self.beca_jugador)
+		descontar(self.cuota_mes, self.beca_jugador, "5000.00")
+
+		self.assertEqual(self.fila(self.reporte(), actual)["bonificado_mes"], Decimal("5000.00"))
+
+	def test_filtra_por_tipo_categoria_y_modalidad(self):
+		self.assertEqual(self.ids(self.reporte(tipo="jugadores")), {self.beca_jugador.pk})
+		self.assertEqual(self.ids(self.reporte(tipo="socios")), {self.beca_socio.pk})
+		self.assertEqual(self.ids(self.reporte(categoria_id=self.categoria.pk)), {self.beca_jugador.pk})
+		self.assertEqual(self.ids(self.reporte(modalidad="monto")), {self.beca_socio.pk})
+		self.assertEqual(self.ids(self.reporte(modalidad="porcentaje")), {self.beca_jugador.pk})
+
+	def test_calcula_el_porcentaje_del_padron_activo_con_beca(self):
+		data = self.reporte()
+
+		self.assertEqual(data["padron"], 3)
+		self.assertEqual(data["becados_vigentes"], 2)
+		self.assertEqual(data["porcentaje_padron"], Decimal("66.7"))
+		self.assertEqual(self.reporte(tipo="jugadores")["porcentaje_padron"], Decimal("100.0"))
+
+	def test_agrupa_por_categoria_solo_las_becas_activas(self):
+		descontar(self.cuota_mes, self.beca_jugador, "5000.00")
+		otro = Socio.objects.create(persona=Persona.objects.create(nombre="Eva", apellido="Baja", dni="80100203"))
+		crear_beca(otro, self.hoy - timedelta(days=200), porcentaje="10", estado=EstadoBecaChoices.CANCELADA)
+
+		categorias = {grupo["nombre"]: grupo for grupo in self.reporte(estado="todas")["categorias"]}
+
+		self.assertEqual(categorias["Socios sin categoría deportiva"]["becados"], 1)
+		sub14 = next(grupo for nombre, grupo in categorias.items() if "Sub 14" in nombre)
+		self.assertEqual(sub14["becados"], 1)
+		self.assertEqual(sub14["monto"], Decimal("5000.00"))
+
+	def test_marca_a_los_socios_de_baja(self):
+		estado, _ = EstadoAdministrativo.objects.get_or_create(nombre=ESTADO_ADMINISTRATIVO_INACTIVO)
+		self.socio.estado_administrativo = estado
+		self.socio.save()
+
+		data = self.reporte()
+
+		self.assertFalse(self.fila(data, self.beca_socio)["socio_activo"])
+		self.assertEqual(data["becados_vigentes"], 1)
+
+	def test_los_totales_no_dependen_del_estado_listado(self):
+		cancelada = crear_beca(self.socio, self.hoy - timedelta(days=200), porcentaje="10", estado=EstadoBecaChoices.CANCELADA)
+		descontar(self.cuota_mes, self.beca_jugador, "5000.00")
+		descontar(crear_cuota_con_cargo(account_for(self.socio), self.mes, "10000.00"), cancelada, "1000.00")
+
+		for estado in ("vigentes", "canceladas", "todas"):
+			with self.subTest(estado=estado):
+				data = self.reporte(estado=estado)
+
+				self.assertEqual(data["bonificado_mes"], Decimal("6000.00"))
+				self.assertEqual(data["becados_vigentes"], 2)
+
+	def test_informa_el_ultimo_periodo_aplicado(self):
+		anterior = f"{self.hoy.year - 1}-12"
+		descontar(crear_cuota_con_cargo(account_for(self.jugador), anterior, "10000.00"), self.beca_jugador, "5000.00")
+		descontar(self.cuota_mes, self.beca_jugador, "5000.00", estado=EstadoItemCuotaChoices.ANULADO)
+
+		self.assertEqual(self.fila(self.reporte(), self.beca_jugador)["ultimo_periodo_aplicado"], anterior)
+		self.assertIsNone(self.fila(self.reporte(), self.beca_socio)["ultimo_periodo_aplicado"])
+
+	def test_muestra_categorias_abreviadas_con_la_secundaria(self):
+		secundaria = Categoria.objects.create(nombre="Sub 16", anio_vigente=self.hoy.year, edad_maxima=16, genero="M")
+		Jugador.objects.filter(socio=self.jugador).update(categoria_secundaria=secundaria)
+
+		fila = self.fila(self.reporte(), self.beca_jugador)
+
+		self.assertEqual(fila["categoria_deportiva"], "Sub 14 (M), Sub 16 (M)")
+		self.assertEqual(fila["categoria_principal"], "Sub 14 (M)")
+		self.assertEqual(self.ids(self.reporte(categoria_id=secundaria.pk)), {self.beca_jugador.pk})
+
+	def test_informa_la_vigencia_en_periodos(self):
+		fila = self.fila(self.reporte(), self.beca_jugador)
+
+		self.assertEqual(fila["periodo_desde"], self.beca_jugador.fecha_aplicacion.strftime("%Y-%m"))
+		self.assertIsNone(fila["periodo_hasta"])
+
+	def test_rechaza_parametros_invalidos(self):
+		for params in ({"estado": "x"}, {"tipo": "otros"}, {"modalidad": "x"}, {"mes": "2026-13"}, {"mes": "abc"}, {"categoria_id": "x"}):
+			with self.subTest(params=params):
+				response = self.client.get(reverse("reporte-becados"), params)
+
+				self.assertEqual(response.status_code, 400)
+				self.assertIn("detail", response.data)
+
+
+class ReporteBecadosExportTests(APITestCase):
+	def setUp(self):
+		self.client.force_authenticate(user=get_user_model().objects.create_user(username="secretaria"))
+		hoy = timezone.localdate()
+		self.jugador = Socio.objects.create(persona=Persona.objects.create(nombre="Tomás", apellido="Beca", dni="80100300"))
+		Jugador.objects.create(socio=self.jugador, categoria=Categoria.objects.create(nombre="Sub 16", anio_vigente=hoy.year, edad_maxima=16, genero="M"))
+		self.socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Ayuda", dni="80100301"))
+		beca = crear_beca(self.jugador, hoy - timedelta(days=60), porcentaje="50", motivo="Rendimiento deportivo")
+		crear_beca(self.socio, hoy - timedelta(days=30), monto="2000", motivo="Situación familiar")
+		crear_beca(self.socio, hoy - timedelta(days=200), porcentaje="10", estado=EstadoBecaChoices.CANCELADA, motivo="Anterior")
+		descontar(crear_cuota_con_cargo(account_for(self.jugador), hoy.strftime("%Y-%m"), "10000.00"), beca, "5000.00")
+
+	def test_pdf_con_becas_vigentes_filtros_y_total(self):
+		response = self.client.get(reverse("reporte-becados-pdf"))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response["Content-Type"], "application/pdf")
+		self.assertRegex(response["Content-Disposition"], r'^attachment; filename="reporte-becados-\d{8}-\d{4}\.pdf"$')
+		self.assertTrue(response.content.startswith(b"%PDF"))
+		self.assertIn(b"Reporte de becados", response.content)
+		self.assertIn(b"Beca, Tom", response.content)
+		self.assertIn(b"Ayuda, Ana", response.content)
+		self.assertIn(b"$ 5.000,00", response.content)
+		self.assertIn(b"$ 2.000,00", response.content)
+		self.assertIn(b"Becas: Activas", response.content)
+		self.assertIn(b"Total: 2 becas", response.content)
+		self.assertNotIn(b"Anterior", response.content)
+
+	def test_pdf_respeta_los_filtros(self):
+		response = self.client.get(reverse("reporte-becados-pdf"), {"tipo": "jugadores", "modalidad": "porcentaje"})
+
+		self.assertIn(b"Beca, Tom", response.content)
+		self.assertNotIn(b"Ayuda, Ana", response.content)
+		self.assertIn(b"Modalidad: Porcentaje", response.content)
+
+		response = self.client.get(reverse("reporte-becados-pdf"), {"estado": "finalizadas"})
+
+		self.assertIn(b"No hay becas para los filtros seleccionados.", response.content)
+
+	def test_las_canceladas_informan_fecha_quien_y_motivo(self):
+		Beca.objects.filter(motivo="Anterior").update(
+			fecha_cancelacion=datetime(2026, 10, 5, 15, 0, tzinfo=dt_timezone.utc),
+			cancelado_por="Tesorería",
+			motivo_cancelacion="Dejó de cumplir requisitos",
+		)
+
+		fila = self.client.get(reverse("reporte-becados"), {"estado": "canceladas"}).data["filas"][0]
+		self.assertEqual(fila["fecha_cancelacion"], date(2026, 10, 5))
+		self.assertEqual(fila["cancelado_por"], "Tesorería")
+
+		response = self.client.get(reverse("reporte-becados-pdf"), {"estado": "canceladas"})
+		self.assertIn(b"Cancelaci", response.content)
+		self.assertIn(b"Aplicaci", response.content)
+		self.assertIn(b"Sin aplicar", response.content)
+		self.assertIn(b"Por Tesorer", response.content)
+		self.assertIn(b"Dej", response.content)
+
+		text = self.client.get(reverse("reporte-becados-csv"), {"estado": "canceladas"}).content.decode("utf-8-sig")
+		self.assertIn("Cancelada;;05/10/2026;Tesorería;Dejó de cumplir requisitos", text)
+
+		self.assertNotIn(b"Cancelaci", self.client.get(reverse("reporte-becados-pdf")).content)
+
+	def test_csv_con_las_mismas_filas_que_el_reporte(self):
+		response = self.client.get(reverse("reporte-becados-csv"))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertRegex(response["Content-Disposition"], r'^attachment; filename="reporte-becados-\d{8}-\d{4}\.csv"$')
+		text = response.content.decode("utf-8-sig")
+		lines = text.strip().splitlines()
+		self.assertEqual(len(lines), 3)
+		self.assertTrue(lines[0].startswith("Apellido;Nombre;DNI"))
+		self.assertIn("Beca;Tomás;80100300", text)
+		self.assertIn("50%;5000,00;5000,00", text)
+		self.assertIn("2000,00", text)
+
+	def test_rechaza_parametros_invalidos(self):
+		for name in ("reporte-becados-pdf", "reporte-becados-csv"):
+			with self.subTest(name=name):
+				response = self.client.get(reverse(name), {"estado": "x"})
+
+				self.assertEqual(response.status_code, 400)

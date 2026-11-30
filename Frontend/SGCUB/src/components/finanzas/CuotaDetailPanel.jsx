@@ -11,6 +11,8 @@ import { ListSkeleton } from '../shared/Skeleton'
 import { WhatsAppIcon } from './WhatsAppComprobanteButton'
 import useToast from '../../hooks/useToast'
 import { sendReceiptToWhatsApp } from '../../utils/whatsapp'
+import { socioRecipients } from '../../utils/whatsappRecipients'
+import WhatsAppRecipientMenu from '../shared/WhatsAppRecipientMenu'
 
 const CARD_CLASS = 'rounded-lg border border-outline-variant/30 bg-surface-container-lowest shadow-sm'
 
@@ -54,8 +56,7 @@ function ReceiptRow({ comprobante, onOpen, fallbackSocio }) {
   const [error, setError] = useState('')
   const annulled = isAnnulled(comprobante)
   const targetSocio = comprobante.socio || fallbackSocio
-  const phone = targetSocio?.telefono
-  const hasPhone = Boolean(phone && String(phone).trim().length >= 6)
+  const recipients = socioRecipients(targetSocio)
 
   const download = async () => {
     setDownloading(true)
@@ -69,14 +70,13 @@ function ReceiptRow({ comprobante, onOpen, fallbackSocio }) {
     }
   }
 
-  const handleSendWhatsApp = async (e) => {
-    e.stopPropagation()
-    if (!hasPhone || sharingWhatsApp) return
+  const handleSendWhatsApp = async (recipient) => {
+    if (sharingWhatsApp) return
     setSharingWhatsApp(true)
     try {
       await sendReceiptToWhatsApp({
         socio: targetSocio,
-        phone,
+        phone: recipient.phone,
         comprobanteId: comprobante.comprobante_id,
         comprobanteCodigo: comprobante.codigo || `COM-${String(comprobante.numero).padStart(8, '0')}`,
         montoTotal: comprobante.monto_total,
@@ -118,28 +118,26 @@ function ReceiptRow({ comprobante, onOpen, fallbackSocio }) {
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            onClick={handleSendWhatsApp}
-            disabled={!hasPhone || sharingWhatsApp}
-            title={
-              hasPhone
-                ? targetSocio.es_menor && targetSocio.responsable_nombre
-                  ? `Enviar por WhatsApp a ${targetSocio.responsable_nombre} (${phone})`
-                  : `Enviar por WhatsApp (${phone})`
-                : 'Sin teléfono registrado'
-            }
-            aria-label={`Enviar comprobante ${comprobante.codigo || comprobante.numero} por WhatsApp`}
-            className={hasPhone ? WHATSAPP_ICON_BUTTON_CLASS : WHATSAPP_DISABLED_BUTTON_CLASS}
-          >
-            {sharingWhatsApp ? (
-              <span className="material-symbols-outlined text-[18px] animate-spin" aria-hidden="true">
-                progress_activity
-              </span>
-            ) : (
-              <WhatsAppIcon className="w-4 h-4 shrink-0" />
+          <WhatsAppRecipientMenu recipients={recipients} onSend={handleSendWhatsApp}>
+            {({ recipient, disabledReason, onClick, chooses }) => (
+              <button
+                type="button"
+                onClick={onClick}
+                disabled={Boolean(disabledReason) || sharingWhatsApp}
+                title={disabledReason || (chooses ? 'Elegir a qué familiar enviárselo' : `Enviar por WhatsApp a ${recipient.name} (${recipient.phone})`)}
+                aria-label={`Enviar comprobante ${comprobante.codigo || comprobante.numero} por WhatsApp`}
+                className={disabledReason ? WHATSAPP_DISABLED_BUTTON_CLASS : WHATSAPP_ICON_BUTTON_CLASS}
+              >
+                {sharingWhatsApp ? (
+                  <span className="material-symbols-outlined text-[18px] animate-spin" aria-hidden="true">
+                    progress_activity
+                  </span>
+                ) : (
+                  <WhatsAppIcon className="w-4 h-4 shrink-0" />
+                )}
+              </button>
             )}
-          </button>
+          </WhatsAppRecipientMenu>
           <button
             type="button"
             onClick={(e) => {

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FILTER_CLASS } from '../shared/listFilters'
 import { Link } from 'react-router-dom'
-import { Menu } from '@mantine/core'
 import DataTable from '../shared/DataTable'
 import ExpandableRow from '../shared/ExpandableRow'
 import FilterSelect from '../shared/FilterSelect'
@@ -18,9 +17,7 @@ import ClearFiltersButton from '../shared/ClearFiltersButton'
 import ExportMenu from '../shared/ExportMenu'
 import SelectionBar from '../shared/SelectionBar'
 import { PrimaryButton } from '../personas/tabs/parts'
-import RowIconButton from '../shared/RowIconButton'
-import { WhatsAppIcon } from '../finanzas/WhatsAppComprobanteButton'
-import { openWhatsAppChat } from '../../utils/whatsapp'
+import WhatsAppContactButton from '../shared/WhatsAppContactButton'
 import { NO_CATEGORY } from '../shared/categoryFilters'
 import { TONOS_BADGE } from '../shared/statusTones'
 import { formatCount } from '../cuota/cuotaPeriod'
@@ -199,66 +196,15 @@ function SelectAllCheckbox({ rows, selectedKeys, onChange }) {
   )
 }
 
-const hasPhone = (phone) => String(phone ?? '').replace(/\D/g, '').length >= 6
-
-const contactLabel = (contacto) => `${contacto.nombre} ${contacto.apellido} (${contacto.relacion})`
-
 function WhatsAppAction({ row }) {
-  const name = personaName(row)
-  const send = (phone, contacto) => openWhatsAppChat({ phone, message: whatsAppDocumentMessage(row, contacto) })
-
-  if (!row.menor) {
-    return (
-      <RowIconButton
-        tone="whatsapp"
-        label={`Avisar a ${name} por WhatsApp`}
-        disabledReason={hasPhone(row.telefono) ? '' : 'No tiene un teléfono cargado'}
-        onClick={() => send(row.telefono)}
-      >
-        <WhatsAppIcon className="w-[18px] h-[18px]" />
-      </RowIconButton>
-    )
-  }
-
-  if (row.contactos.length === 0) {
-    return (
-      <RowIconButton tone="whatsapp" label={`Avisar por WhatsApp a un familiar de ${name}`} disabledReason="Es menor y no tiene familiares cargados">
-        <WhatsAppIcon className="w-[18px] h-[18px]" />
-      </RowIconButton>
-    )
-  }
-
   return (
-    <div className="inline-flex" onClick={stopPropagation} onKeyDown={stopPropagation}>
-      <Menu position="bottom-end" shadow="md" width={280} withinPortal>
-        <Menu.Target>
-          <button
-            type="button"
-            aria-label={`Avisar por WhatsApp a un familiar de ${name}`}
-            title="Elegir a qué familiar avisarle"
-            className="inline-flex items-center justify-center size-9 rounded-md border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          >
-            <WhatsAppIcon className="w-[18px] h-[18px]" />
-          </button>
-        </Menu.Target>
-        <Menu.Dropdown className="p-1">
-          <Menu.Label>Es menor: elegí a quién avisarle</Menu.Label>
-          {row.contactos.map((contacto) => (
-            <Menu.Item
-              key={`${contacto.nombre}-${contacto.apellido}-${contacto.relacion}`}
-              disabled={!hasPhone(contacto.telefono)}
-              onClick={() => send(contacto.telefono, contacto)}
-            >
-              <span className="block text-base text-on-surface">{contactLabel(contacto)}</span>
-              <span className="block text-sm text-on-surface-variant">
-                {hasPhone(contacto.telefono) ? contacto.telefono : 'Sin teléfono cargado'}
-                {contacto.responsable_legal && ' · Responsable legal'}
-              </span>
-            </Menu.Item>
-          ))}
-        </Menu.Dropdown>
-      </Menu>
-    </div>
+    <WhatsAppContactButton
+      name={personaName(row)}
+      phone={row.telefono}
+      minor={row.menor}
+      contacts={row.contactos}
+      messageFor={(contacto) => whatsAppDocumentMessage(row, contacto)}
+    />
   )
 }
 

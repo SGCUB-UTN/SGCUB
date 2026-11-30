@@ -56,6 +56,10 @@ from .views import (
     resumen_financiero_pdf,
     socio_beca,
     reporte_morosidad,
+    delinquency_report_csv,
+    reporte_becados,
+    reporte_becados_csv,
+    reporte_becados_pdf,
 )
 
 urlpatterns = [
@@ -107,6 +111,10 @@ urlpatterns = [
     path("resumen/pdf/", resumen_financiero_pdf, name="resumen-financiero-pdf"),
     path("morosidad/", reporte_morosidad, name="reporte-morosidad"),
     path("morosidad/pdf/", delinquency_report_pdf, name="reporte-morosidad-pdf"),
+    path("morosidad/csv/", delinquency_report_csv, name="reporte-morosidad-csv"),
+    path("becados/", reporte_becados, name="reporte-becados"),
+    path("becados/pdf/", reporte_becados_pdf, name="reporte-becados-pdf"),
+    path("becados/csv/", reporte_becados_csv, name="reporte-becados-csv"),
     path("movimiento-cuenta/", movimiento_cuenta_list, name="movimiento-cuenta-list"),
     path("movimiento-cuenta/conceptos/", concepto_movimiento_list_create, name="concepto-movimiento-list"),
     path("movimiento-cuenta/conceptos/<int:pk>/", concepto_movimiento_detail, name="concepto-movimiento-detail"),

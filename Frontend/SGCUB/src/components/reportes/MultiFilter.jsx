@@ -81,7 +81,7 @@ export default function MultiFilter({ label, options, value, onChange, allLabel 
             {visible.map((option, index) => (
               <div key={option.value}>
                 {option.group && option.group !== visible[index - 1]?.group && (
-                  <p className="px-2 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{option.group}</p>
+                  <p className="px-2 pt-2 pb-1 text-sm font-semibold text-on-surface-variant">{option.group}</p>
                 )}
                 <CheckOption
                   label={option.label}

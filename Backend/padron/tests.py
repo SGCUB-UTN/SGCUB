@@ -17,6 +17,7 @@ from padron.serializers import (
 
 import csv
 from datetime import date, timedelta
+from decimal import Decimal
 from io import StringIO
 from unittest.mock import Mock, patch
 
@@ -2518,6 +2519,89 @@ class PadronReportTests(APITestCase):
         self.assertEqual(4, genders[self.male.genero_id])
         self.assertEqual(0, genders["sin_datos"])
         self.assertEqual(Genero.objects.count() + 1, len(genders))
+
+    def test_kpis_count_people_with_missing_data(self):
+        complete = self.player(vaccination=True, age=10)
+        complete.nivel_educacion = "primario_completo"
+        complete.save()
+        self.player(vaccination=None, age=11)
+        no_birth_date = self.member(age=40)
+        no_birth_date.persona.fecha_nacimiento = None
+        no_birth_date.persona.save()
+
+        kpis = self.report()["kpis"]
+
+        self.assertEqual(2, kpis["incomplete"])
+        self.assertEqual(1, kpis["missing"]["birth_date"])
+        self.assertEqual(1, kpis["missing"]["vaccination"])
+        self.assertEqual(1, kpis["missing"]["education"])
+
+    def test_kpis_count_members_up_to_date_with_their_fees(self):
+        from finanzas.models import CuentaCorriente, Cuota, EstadoCuotaChoices, ItemCuota, MovimientoCuenta
+
+        debtor = self.member(age=40)
+        self.member(age=41)
+        self.teacher()
+        cuota = Cuota.objects.create(
+            estado_cuota=EstadoCuotaChoices.VENCIDA_1,
+            fecha_venc1=self.today - timedelta(days=5),
+            fecha_venc2=self.today + timedelta(days=5),
+            periodo=self.today.strftime("%Y-%m"),
+        )
+        ItemCuota.objects.create(cuota=cuota, concepto="CuotaSocial", fecha_aplicacion=self.today, monto=Decimal("1000.00"))
+        MovimientoCuenta.objects.create(
+            cuenta_corriente=CuentaCorriente.objects.get(socio=debtor),
+            cuota=cuota,
+            tipo_movimiento="Cargo",
+            fecha=timezone.now(),
+            monto=Decimal("1000.00"),
+            concepto="Cuota",
+        )
+
+        kpis = self.report()["kpis"]
+
+        self.assertEqual(2, kpis["members"])
+        self.assertEqual(1, kpis["fees_up_to_date"])
+        self.assertEqual(1, kpis["fees_with_debt"])
+        self.assertEqual(50.0, kpis["fees_up_to_date_share"])
+        people = {row["dni"]: row for row in self.report()["people"]}
+        self.assertEqual(Decimal("1000.00"), Decimal(str(people[debtor.persona.dni]["debt"])))
+        self.assertEqual(0, len([row for row in people.values() if row["debt"] is None and "socio" in row["profiles"]]))
+        self.assertEqual(self.today.year, kpis["year"])
+        self.assertIn("joins_year", kpis)
+        self.assertIn("leaves_year", kpis)
+
+    def test_filters_and_distributes_players_by_league(self):
+        first = Liga.objects.create(nombre="Liga Amateur Platense", abreviatura="LAP")
+        second = Liga.objects.create(nombre="Liga Berissense", abreviatura="LB")
+        both = self.player(age=10)
+        both.ligas.set([first, second])
+        only_first = self.player(age=11)
+        only_first.ligas.set([first])
+        self.player(age=12)
+        self.member(age=40)
+
+        data = self.report(league=str(second.liga_id))
+
+        self.assertEqual(1, data["kpis"]["total"])
+        self.assertEqual(both.socio.persona.dni, data["people"][0]["dni"])
+        self.assertEqual(["Liga Amateur Platense", "Liga Berissense"], [league["name"] for league in data["people"][0]["leagues"]])
+        leagues = {item["label"]: item["count"] for item in self.report()["charts"]["leagues"]}
+        self.assertEqual({"Liga Amateur Platense": 2, "Liga Berissense": 1, "Sin liga": 1}, leagues)
+        self.assertEqual(status.HTTP_400_BAD_REQUEST, self.client.get(self.URL, {"league": "x"}).status_code)
+
+    def test_share_is_computed_over_the_entity_and_status_without_other_filters(self):
+        self.member(age=40)
+        self.player(vaccination=False, age=10)
+        self.player(vaccination=True, age=12)
+        self.player(vaccination=True, age=14)
+
+        data = self.report(entity="jugadores", vaccination="pendiente")
+
+        self.assertEqual(1, data["kpis"]["total"])
+        self.assertEqual(3, data["kpis"]["base_total"])
+        self.assertEqual(33.3, data["kpis"]["base_share"])
+        self.assertEqual(100.0, self.report()["kpis"]["base_share"])
 
     def test_filters_combine_age_vaccination_and_locality(self):
         expected = self.player(vaccination=False, age=15, locality=self.berisso)

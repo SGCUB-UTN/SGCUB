@@ -4,6 +4,8 @@ import { getConfiguracionGeneral } from '../../api/configuracion'
 import { downloadPlantillaPdf, getPlantillaDestinatario, getPlantillaImagenBlob, getPlantillaPdfBlob } from '../../api/documentacion'
 import { buildDocumentWhatsAppMessage, copyReceiptBlobToClipboard, openWhatsAppChat } from '../../utils/whatsapp'
 import { WhatsAppIcon } from '../finanzas/WhatsAppComprobanteButton'
+import WhatsAppRecipientMenu from '../shared/WhatsAppRecipientMenu'
+import { whatsAppRecipients } from '../../utils/whatsappRecipients'
 import { getErrorMessage } from '../personas/format'
 import { PrimaryButton, SecondaryButton } from '../personas/tabs/parts'
 
@@ -60,14 +62,25 @@ function usePdfPrinter() {
   })
 }
 
-function RecipientLine({ recipient }) {
-  if (!hasPhone(recipient.telefono)) {
-    return <p className="text-sm text-on-surface-variant">{recipient.nombre} no tiene un teléfono cargado para enviarlo por WhatsApp.</p>
+const recipientsOf = (destinatario) => whatsAppRecipients({
+  name: destinatario.persona_nombre ?? destinatario.nombre,
+  phone: destinatario.telefono_propio ?? destinatario.telefono,
+  minor: Boolean(destinatario.menor),
+  contacts: destinatario.contactos ?? [],
+})
+
+function RecipientLine({ recipients }) {
+  if (recipients.length > 1) {
+    return <p className="text-sm text-on-surface-variant">Es menor y tiene {recipients.length} familiares cargados: al enviarlo por WhatsApp elegís a cuál.</p>
+  }
+  const [recipient] = recipients
+  if (!hasPhone(recipient.phone)) {
+    return <p className="text-sm text-on-surface-variant">{recipient.name} no tiene un teléfono cargado para enviarlo por WhatsApp.</p>
   }
   return (
     <p className="text-sm text-on-surface-variant">
-      WhatsApp a <span className="font-semibold text-on-surface">{recipient.nombre}</span>
-      {recipient.es_responsable_legal && ' (responsable legal)'} · {recipient.telefono}
+      WhatsApp a <span className="font-semibold text-on-surface">{recipient.name}</span>
+      {recipient.detail && ` (${recipient.detail})`} · {recipient.phone}
     </p>
   )
 }
@@ -126,7 +139,7 @@ function TemplateDocumentView({ tipo, personaId, onUpload }) {
   const printStub = () => run('print-stub', async () => print(await getPlantillaPdfBlob(tipoId, personaId, STUB)), 'No se pudo imprimir el talón.')
   const download = () => run('download', () => downloadPlantillaPdf(tipoId, personaId, FULL), 'No se pudo descargar el documento.')
 
-  const sendWhatsApp = () => run('whatsapp', async () => {
+  const sendWhatsApp = (target) => run('whatsapp', async () => {
     try {
       await copyReceiptBlobToClipboard(await getPlantillaImagenBlob(tipoId, personaId))
       setNotice({ tone: 'success', text: 'Copiamos el documento como imagen. En WhatsApp presioná Ctrl + V para pegarlo en la conversación.' })
@@ -134,10 +147,10 @@ function TemplateDocumentView({ tipo, personaId, onUpload }) {
       await downloadPlantillaPdf(tipoId, personaId, FULL)
       setNotice({ tone: 'info', text: 'Descargamos el PDF para que lo adjuntes en la conversación de WhatsApp.' })
     }
-    openWhatsAppChat({ phone: recipient.telefono, message: buildDocumentWhatsAppMessage({ clubNombre: clubName, documento: tipo.nombre }) })
+    openWhatsAppChat({ phone: target.phone, message: buildDocumentWhatsAppMessage({ clubNombre: clubName, documento: tipo.nombre }) })
   }, 'No se pudo preparar el envío por WhatsApp.')
 
-  const canSend = hasPhone(recipient.telefono)
+  const recipients = recipientsOf(recipient)
 
   return (
     <div className="flex flex-col gap-4">
@@ -146,21 +159,26 @@ function TemplateDocumentView({ tipo, personaId, onUpload }) {
           <SecondaryButton icon="print" onClick={printFull} disabled={Boolean(busy)}>Imprimir completo</SecondaryButton>
           <SecondaryButton icon="content_cut" onClick={printStub} disabled={Boolean(busy)}>{busy === 'print-stub' ? 'Preparando...' : 'Imprimir talón'}</SecondaryButton>
           <SecondaryButton icon="download" onClick={download} disabled={Boolean(busy)}>{busy === 'download' ? 'Descargando...' : 'Descargar PDF'}</SecondaryButton>
-          <button
-            type="button"
-            onClick={sendWhatsApp}
-            disabled={!canSend || Boolean(busy)}
-            title={canSend ? 'Enviar por WhatsApp' : 'No hay un teléfono cargado'}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-4 text-base font-semibold text-[#063a1c] shadow-sm transition-colors hover:bg-[#20ba5a] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <WhatsAppIcon className="h-4 w-4 shrink-0" />
-            {busy === 'whatsapp' ? 'Preparando...' : 'WhatsApp'}
-          </button>
+          <WhatsAppRecipientMenu recipients={recipients} onSend={sendWhatsApp}>
+            {({ disabledReason, onClick, chooses }) => (
+              <button
+                type="button"
+                onClick={onClick}
+                disabled={Boolean(disabledReason) || Boolean(busy)}
+                title={disabledReason || (chooses ? 'Elegir a qué familiar enviárselo' : 'Enviar por WhatsApp')}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-4 text-base font-semibold text-[#063a1c] shadow-sm transition-colors hover:bg-[#20ba5a] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                {busy === 'whatsapp' ? 'Preparando...' : 'WhatsApp'}
+                {chooses && busy !== 'whatsapp' && <span className="material-symbols-outlined text-[18px]" aria-hidden="true">expand_more</span>}
+              </button>
+            )}
+          </WhatsAppRecipientMenu>
         </div>
         <PrimaryButton icon="upload_file" onClick={() => onUpload(tipo)} disabled={Boolean(busy)}>Cargar firmado</PrimaryButton>
       </div>
 
-      <RecipientLine recipient={recipient} />
+      <RecipientLine recipients={recipients} />
       {notice && (
         <p className={`rounded-lg border px-4 py-3 text-sm ${NOTICE_CLASSES[notice.tone]}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>
       )}

@@ -18,7 +18,7 @@ GENDER_LABELS = {
     "F": "Todas las femeninas",
 }
 AFFILIATION_LABELS = {
-    "todos": "Todos los socios",
+    "todos": "Socios y jugadores",
     "socios": "Solo socios",
     "jugadores": "Solo jugadores",
 }
@@ -27,6 +27,7 @@ PERIOD_LABELS = {
     "trimestral": "Trimestral",
     "anual": "Anual",
 }
+MONTH_NAMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 NO_CATEGORY = "Sin categoría"
 PLAYER_TYPE = "Jugador"
 SOCIO_TYPE = "Socio"
@@ -56,6 +57,7 @@ def parse_period_window(period_type, reference):
                 raise ValueError
             start = end = (year, month)
             label = f"{month:02d}/{year}"
+            short = f"{MONTH_NAMES[month - 1]} {year}"
         elif period_type == "trimestral":
             year, quarter = reference.split("-T")
             year, quarter = int(year), int(quarter)
@@ -63,10 +65,12 @@ def parse_period_window(period_type, reference):
                 raise ValueError
             start, end = (year, quarter * 3 - 2), (year, quarter * 3)
             label = f"{quarter}° trimestre {year}"
+            short = label
         else:
             year = int(reference)
             start, end = (year, 1), (year, 12)
             label = str(year)
+            short = label
     except ValueError:
         raise ReporteMorosidadInvalidoError("La referencia del período no es válida.") from None
     if not 1900 <= year <= 9999:
@@ -75,6 +79,7 @@ def parse_period_window(period_type, reference):
         "start": f"{start[0]:04d}-{start[1]:02d}",
         "end": f"{end[0]:04d}-{end[1]:02d}",
         "label": f"{PERIOD_LABELS[period_type]} · {label}",
+        "short": short,
     }
 
 
@@ -86,7 +91,11 @@ def parse_delinquency_params(query_params):
     if affiliation not in AFFILIATION_LABELS:
         raise ReporteMorosidadInvalidoError("El tipo debe ser todos, socios o jugadores.")
 
-    params = {"scope": scope, "affiliation": affiliation}
+    include_inactive = query_params.get("bajas", "").strip().lower()
+    if include_inactive not in ("", "0", "1", "true", "false"):
+        raise ReporteMorosidadInvalidoError("El filtro de socios de baja debe ser 1 o 0.")
+
+    params = {"scope": scope, "affiliation": affiliation, "include_inactive": include_inactive in ("1", "true")}
     if scope == "categoria":
         params["category_id"] = parse_positive_int(query_params.get("categoria_id"), "Debe indicar una categoría válida.")
 
@@ -104,16 +113,21 @@ def parse_delinquency_params(query_params):
     return params
 
 
+def is_active(socio):
+    return socio.estado_administrativo.nombre.lower() == ESTADO_ADMINISTRATIVO_ACTIVO.lower()
+
+
 def filter_socios(scope, category_id=None, affiliation="todos", genero=None):
     socios = Socio.objects.select_related(
         "persona",
         "estado_administrativo",
         "jugador__categoria",
+        "jugador__categoria_secundaria",
         "cuenta_corriente",
-    ).filter(estado_administrativo__nombre__iexact=ESTADO_ADMINISTRATIVO_ACTIVO)
+    )
 
     if scope == "categoria":
-        socios = socios.filter(jugador__categoria_id=category_id)
+        socios = socios.filter(Q(jugador__categoria_id=category_id) | Q(jugador__categoria_secundaria_id=category_id))
     if genero:
         socios = socios.filter(jugador__categoria__genero=genero)
 
@@ -124,13 +138,15 @@ def filter_socios(scope, category_id=None, affiliation="todos", genero=None):
     return socios
 
 
-def overdue_cuotas_by_account(socios, period=None):
+def in_period(cuota, period):
+    return period is None or period["start"] <= cuota.periodo <= period["end"]
+
+
+def overdue_cuotas_by_account(socios):
     overdue = Cuota.objects.filter(
         movimiento__cuenta_corriente__socio__in=[socio.pk for socio in socios],
         estado_cuota__in=OVERDUE_CUOTA_STATES,
     )
-    if period:
-        overdue = overdue.filter(periodo__gte=period["start"], periodo__lte=period["end"])
     overdue = list(overdue.select_related("movimiento").prefetch_related("items"))
     pending = pending_amounts(overdue)
     by_account = {}
@@ -152,7 +168,18 @@ def format_category_label(category):
     return category.nombre
 
 
-def report_row(socio, cuotas, pending, today):
+def short_category_label(category):
+    if not category:
+        return None
+    return f"{category.nombre} ({category.genero})" if category.genero else category.nombre
+
+
+def player_categories_text(player):
+    labels = [short_category_label(category) for category in (player.categoria, player.categoria_secundaria)]
+    return ", ".join(label for label in labels if label) or NO_CATEGORY
+
+
+def report_row(socio, cuotas, pending, today, period=None):
     player = getattr(socio, "jugador", None)
     debt = sum((pending[cuota.pk] for cuota in cuotas), Decimal("0.00"))
     late_fees = sum(
@@ -168,14 +195,18 @@ def report_row(socio, cuotas, pending, today):
         "dni": socio.persona.dni,
         "email": socio.persona.email or "",
         "tipo": PLAYER_TYPE if player else SOCIO_TYPE,
+        "socio_activo": is_active(socio),
         "categoria_id": player.categoria_id if player and player.categoria_id else None,
         "categoria": player.categoria.nombre if player and player.categoria else None,
         "categoria_genero": player.categoria.genero if player and player.categoria else None,
         "categoria_deportiva": format_category_label(player.categoria) if player else NO_CATEGORY,
+        "categorias": player_categories_text(player) if player else NO_CATEGORY,
         "monto_adeudado": debt,
         "capital": debt - late_fees,
         "recargos": late_fees,
         "cuotas_vencidas": len(cuotas),
+        "cuotas_periodo": sum(1 for cuota in cuotas if in_period(cuota, period)),
+        "monto_periodo": sum((pending[cuota.pk] for cuota in cuotas if in_period(cuota, period)), Decimal("0.00")),
         "cuotas_vencidas_1": count_by_state(cuotas, EstadoCuotaChoices.VENCIDA_1),
         "cuotas_vencidas_2": count_by_state(cuotas, EstadoCuotaChoices.VENCIDA_2),
         "dias_mora": max((today - cuota.fecha_venc1).days for cuota in cuotas),
@@ -189,7 +220,7 @@ def affected_categories(rows):
             name = row["categoria_deportiva"]
             category = by_category.setdefault(name, {"nombre": name, "morosos": 0, "monto": Decimal("0.00")})
             category["morosos"] += 1
-            category["monto"] += row["monto_adeudado"]
+            category["monto"] += row["monto_periodo"]
     return sorted(by_category.values(), key=lambda category: (-category["monto"], category["nombre"]))
 
 
@@ -209,23 +240,31 @@ def scope_label(scope, category_id=None, genero=None, **_):
     return SCOPE_LABELS[scope]
 
 
-def delinquency_report(scope, period=None, **filters):
+def delinquency_report(scope, period=None, include_inactive=False, **filters):
     today = timezone.localdate()
     socios = list(filter_socios(scope, **filters).order_by("persona__apellido", "persona__nombre"))
-    cuotas_by_account, pending = overdue_cuotas_by_account(socios, period)
+    cuotas_by_account, pending = overdue_cuotas_by_account(socios)
     # Overdue cuotas a socio needs to count as delinquent
     threshold = ConfiguracionGeneral.load().cuotas_vencidas_morosidad
 
     rows = []
     without_account = 0
+    roster = 0
     for socio in socios:
+        active = is_active(socio)
+        roster += active
         account = getattr(socio, "cuenta_corriente", None)
         if account is None:
-            without_account += 1
+            without_account += active
+            continue
+        if not active and not include_inactive:
             continue
         cuotas = cuotas_by_account.get(account.pk)
-        if cuotas and len(cuotas) >= threshold:
-            rows.append(report_row(socio, cuotas, pending, today))
+        if not cuotas or not any(in_period(cuota, period) for cuota in cuotas):
+            continue
+        if len(cuotas) >= threshold or not active:
+            rows.append(report_row(socio, cuotas, pending, today, period))
+    active_rows = [row for row in rows if row["socio_activo"]]
 
     return {
         "filas": rows,
@@ -234,10 +273,15 @@ def delinquency_report(scope, period=None, **filters):
         "alcance_codigo": "genero" if filters.get("genero") else scope,
         "tipo": AFFILIATION_LABELS[filters.get("affiliation", "todos")],
         "periodo": period["label"] if period else "Todos los períodos",
+        "periodo_corto": period["short"] if period else None,
         "sin_cuenta": without_account,
         "cuotas_vencidas_minimas": threshold,
-        "padron": len(socios),
+        "padron": roster,
+        "incluye_bajas": include_inactive,
+        "morosos_activos": len(active_rows),
+        "morosos_de_baja": len(rows) - len(active_rows),
         "monto_total": sum((row["monto_adeudado"] for row in rows), Decimal("0.00")),
-        "porcentaje_morosidad": delinquency_percentage(len(rows), len(socios)),
+        "monto_periodo": sum((row["monto_periodo"] for row in rows), Decimal("0.00")),
+        "porcentaje_morosidad": delinquency_percentage(len(active_rows), roster),
         "categorias_afectadas": affected_categories(rows) if scope != "categoria" else [],
     }

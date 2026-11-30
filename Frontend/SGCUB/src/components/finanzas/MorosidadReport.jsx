@@ -4,15 +4,14 @@ import { WIDTH_MOTION, grown } from '../shared/chartMotion'
 import { KpiGrid } from '../shared/Kpi'
 import { HeadingSkeleton, LineSkeletons, RingSkeleton, SkeletonBlock, SkeletonStatus, TableSkeletonRows } from '../shared/Skeleton'
 import SectionHeading from '../shared/SectionHeading'
+import { PANEL_BODY_CLASS, PANEL_CLASS, PANEL_HEADING_CLASS } from '../shared/panel'
+import LoadErrorBanner from '../shared/LoadErrorBanner'
 import { formatMoney, formatWholeMoney } from '../cuota/cuotaPeriod'
 import AffectedCategories from './AffectedCategories'
 import MorosidadTable from './MorosidadTable'
 import NotifyMorosidadModal from './NotifyMorosidadModal'
 import PadronStatusChart from './PadronStatusChart'
 
-const PANEL_CLASS = 'min-w-0 bg-surface-container-lowest border border-outline-variant/30 rounded-lg shadow-sm overflow-hidden'
-const HEADING_CLASS = 'px-4 sm:px-5 border-b'
-const SECTION_CLASS = 'p-4 sm:p-5'
 
 const sumBy = (rows, key) => rows.reduce((total, row) => total + Number(row[key] ?? 0), 0)
 
@@ -26,17 +25,30 @@ function BreakdownItem({ swatchClass, label, amount, tone }) {
   )
 }
 
-function DebtKpi({ rows, total }) {
+function DebtKpi({ rows, total, periodLabel, periodAmount }) {
   const entered = useEntered()
   const capital = sumBy(rows, 'capital')
   const surcharges = sumBy(rows, 'recargos')
   const capitalShare = total > 0 ? (capital / total) * 100 : 0
   return (
     <div className="min-w-0 h-full flex flex-col">
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">Monto total adeudado</h3>
-      <p className={`mt-1 text-2xl font-bold tabular-nums leading-tight ${total > 0 ? 'text-error' : 'text-on-surface'}`} title={formatMoney(total)}>
-        {formatWholeMoney(total)}
-      </p>
+      <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">
+        {periodLabel ? `Deuda de ${periodLabel}` : 'Monto total adeudado'}
+      </h3>
+      {periodLabel ? (
+        <>
+          <p className={`mt-1 text-2xl font-bold tabular-nums leading-tight ${periodAmount > 0 ? 'text-error' : 'text-on-surface'}`} title={formatMoney(periodAmount)}>
+            {formatWholeMoney(periodAmount)}
+          </p>
+          <p className="mt-2 text-base text-on-surface-variant">
+            Deuda total de estos socios: <strong className="font-semibold text-on-surface tabular-nums" title={formatMoney(total)}>{formatWholeMoney(total)}</strong>
+          </p>
+        </>
+      ) : (
+        <p className={`mt-1 text-2xl font-bold tabular-nums leading-tight ${total > 0 ? 'text-error' : 'text-on-surface'}`} title={formatMoney(total)}>
+          {formatWholeMoney(total)}
+        </p>
+      )}
       {total > 0 && (
         <>
           <div className="mt-3 flex h-2 gap-0.5" aria-hidden="true">
@@ -44,7 +56,7 @@ function DebtKpi({ rows, total }) {
             {surcharges > 0 && <div className="h-full flex-1 rounded bg-error" />}
           </div>
           <ul className="mt-2 flex flex-col gap-1">
-            <BreakdownItem swatchClass="bg-outline-variant" label="Cuota s/recargo" amount={capital} tone="text-on-surface" />
+            <BreakdownItem swatchClass="bg-outline-variant" label="Cuotas" amount={capital} tone="text-on-surface" />
             <BreakdownItem swatchClass="bg-error" label="Recargos por mora" amount={surcharges} tone="text-error" />
           </ul>
         </>
@@ -54,12 +66,12 @@ function DebtKpi({ rows, total }) {
 }
 
 function MorosidadKpis({ reporte }) {
-  const delinquent = reporte.filas.length
+  const delinquent = reporte.morosos_activos ?? reporte.filas.length
   const showCategories = reporte.alcance_codigo !== 'categoria'
   return (
     <div className={showCategories ? '' : 'max-w-3xl'}>
       <KpiGrid columns={showCategories ? 3 : 2}>
-        <DebtKpi rows={reporte.filas} total={Number(reporte.monto_total)} />
+        <DebtKpi rows={reporte.filas} total={Number(reporte.monto_total)} periodLabel={reporte.periodo_corto} periodAmount={Number(reporte.monto_periodo)} />
         <PadronStatusChart delinquent={delinquent} roster={reporte.padron} percentage={reporte.porcentaje_morosidad} />
         {showCategories && <AffectedCategories categories={reporte.categorias_afectadas ?? []} />}
       </KpiGrid>
@@ -72,7 +84,7 @@ function ReportSkeleton() {
     <SkeletonStatus label="Consultando cuentas..." className="flex flex-col gap-5">
       <div className={PANEL_CLASS}>
         <HeadingSkeleton withAction />
-        <div className={`${SECTION_CLASS} grid grid-cols-1 sm:grid-cols-3 gap-6`}>
+        <div className={`${PANEL_BODY_CLASS} grid grid-cols-1 sm:grid-cols-3 gap-6`}>
           <div className="flex flex-col gap-3">
             <SkeletonBlock soft className="h-3.5 w-40" />
             <SkeletonBlock className="h-7 w-36" />
@@ -97,7 +109,7 @@ function ReportSkeleton() {
   )
 }
 
-function MorosidadReport({ reporte, isLoading, error }) {
+function MorosidadReport({ reporte, isLoading, error, onRetry, onPaid }) {
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [notifyOpen, setNotifyOpen] = useState(false)
 
@@ -127,13 +139,8 @@ function MorosidadReport({ reporte, isLoading, error }) {
     })
   }
 
-  if (error) {
-    return <p className="p-4 bg-error-container/40 border border-error/20 rounded-md text-sm text-on-error-container" role="alert">{error}</p>
-  }
-  if (!reporte) {
-    if (isLoading) return <ReportSkeleton />
-    return <p className="py-12 text-center text-on-surface-variant">Elegí los filtros para generar el reporte.</p>
-  }
+  if (error) return <LoadErrorBanner message={error} onRetry={onRetry} />
+  if (!reporte) return <ReportSkeleton />
 
   const scopeLabel = reporte.alcance_codigo === 'categoria' || reporte.alcance_codigo === 'genero'
     ? reporte.alcance
@@ -146,14 +153,14 @@ function MorosidadReport({ reporte, isLoading, error }) {
           id="morosidad-kpis-title"
           icon="monitoring"
           title="Indicadores de morosidad"
-          className={HEADING_CLASS}
+          className={PANEL_HEADING_CLASS}
           actions={(
             <p className="text-sm text-on-surface-variant">
-              {scopeLabel} · {reporte.periodo} · Actualizado el {reporte.fecha}
+              {scopeLabel} · {reporte.periodo} · Generado el {reporte.fecha}
             </p>
           )}
         />
-        <div className={SECTION_CLASS}>
+        <div className={PANEL_BODY_CLASS}>
           <MorosidadKpis reporte={reporte} />
         </div>
       </section>
@@ -163,7 +170,7 @@ function MorosidadReport({ reporte, isLoading, error }) {
           id="morosidad-resultados-title"
           icon="receipt_long"
           title="Detalle de morosidad"
-          className={HEADING_CLASS}
+          className={PANEL_HEADING_CLASS}
         />
         {reporte.filas.length === 0 ? (
           <div className="py-12 text-center text-on-surface-variant">
@@ -178,6 +185,8 @@ function MorosidadReport({ reporte, isLoading, error }) {
             onToggleAll={toggleAll}
             onNotify={() => setNotifyOpen(true)}
             onClearSelection={() => setSelectedIds(new Set())}
+            onPaid={onPaid}
+            periodLabel={reporte.periodo_corto}
           />
         )}
       </section>
@@ -195,6 +204,7 @@ function MorosidadReport({ reporte, isLoading, error }) {
         Las cuotas se consideran vencidas desde su primer vencimiento; el monto incluye los recargos por mora aplicados.
         {reporte.cuotas_vencidas_minimas > 1 && ` Se consideran morosos quienes tienen ${reporte.cuotas_vencidas_minimas} o más cuotas vencidas.`}
         {reporte.sin_cuenta > 0 && ` ${reporte.sin_cuenta} socio(s) del alcance no tienen cuenta corriente y no se incluyeron.`}
+        {reporte.morosos_de_baja > 0 && ` ${reporte.morosos_de_baja === 1 ? 'Un socio de baja con deuda figura' : `${reporte.morosos_de_baja} socios de baja con deuda figuran`} en el listado, pero no cuentan en el porcentaje de morosidad.`}
       </p>
     </div>
   )

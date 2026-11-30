@@ -36,7 +36,10 @@ from .models import (
 	MedioPago,
 )
 from .delinquency import ReporteMorosidadInvalidoError, delinquency_report, parse_delinquency_params
+from .delinquency_csv import delinquency_csv_filename, render_delinquency_csv
 from .delinquency_pdf import delinquency_filename, render_delinquency_pdf
+from .scholarship_export import render_scholarship_csv, render_scholarship_pdf, scholarship_filename
+from .scholarship_report import ReporteBecasInvalidoError, parse_scholarship_params, scholarship_report
 from .financial_summary import financial_summary
 from .financial_summary_pdf import financial_summary_filename, render_financial_summary_pdf
 from .receipts import (
@@ -609,6 +612,57 @@ def delinquency_report_pdf(request):
 	response = HttpResponse(render_delinquency_pdf(report), content_type="application/pdf")
 	response["Content-Disposition"] = f'attachment; filename="{delinquency_filename(report)}"'
 	return response
+
+
+@extend_schema(tags=["Finanzas/Morosidad"], responses={(200, "text/csv"): bytes})
+@api_view(["GET"])
+def delinquency_report_csv(request):
+	try:
+		params = parse_delinquency_params(request.query_params)
+	except ReporteMorosidadInvalidoError as error:
+		return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+
+	report = delinquency_report(**params)
+	response = HttpResponse(render_delinquency_csv(report), content_type="text/csv; charset=utf-8")
+	response["Content-Disposition"] = f'attachment; filename="{delinquency_csv_filename(report)}"'
+	return response
+
+
+@extend_schema(tags=["Finanzas/Beca"])
+@api_view(["GET"])
+def reporte_becados(request):
+	try:
+		params = parse_scholarship_params(request.query_params)
+	except ReporteBecasInvalidoError as error:
+		return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+
+	report = scholarship_report(**params)
+	report["fecha"] = report["fecha"].strftime("%d/%m/%Y %H:%M")
+	return Response(report)
+
+
+def scholarship_download(request, extension, content_type, render):
+	try:
+		params = parse_scholarship_params(request.query_params)
+	except ReporteBecasInvalidoError as error:
+		return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+
+	report = scholarship_report(**params)
+	response = HttpResponse(render(report), content_type=content_type)
+	response["Content-Disposition"] = f'attachment; filename="{scholarship_filename(report, extension)}"'
+	return response
+
+
+@extend_schema(tags=["Finanzas/Beca"], responses={(200, "application/pdf"): bytes})
+@api_view(["GET"])
+def reporte_becados_pdf(request):
+	return scholarship_download(request, "pdf", "application/pdf", render_scholarship_pdf)
+
+
+@extend_schema(tags=["Finanzas/Beca"], responses={(200, "text/csv"): bytes})
+@api_view(["GET"])
+def reporte_becados_csv(request):
+	return scholarship_download(request, "csv", "text/csv; charset=utf-8", render_scholarship_csv)
 
 
 @extend_schema(tags=["Finanzas/MovimientoCuenta"], responses=MovimientoCuentaSerializer)

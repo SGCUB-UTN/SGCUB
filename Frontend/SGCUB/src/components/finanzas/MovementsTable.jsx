@@ -9,6 +9,8 @@ import StatusBadge from '../shared/StatusBadge'
 import { formatAmount, formatDate } from '../personas/format'
 import useToast from '../../hooks/useToast'
 import { sendReceiptToWhatsApp } from '../../utils/whatsapp'
+import { socioRecipients } from '../../utils/whatsappRecipients'
+import WhatsAppRecipientMenu from '../shared/WhatsAppRecipientMenu'
 import AnnulIncomeModal from './AnnulIncomeModal'
 import CancelRefundModal from './CancelRefundModal'
 import { CANCELLED_REFUND_BLOCKER, isCancelledRefund } from './refunds'
@@ -148,21 +150,17 @@ function RefundDetail({ devolucion }) {
 function MovementActions({ movement, socio, readOnly, onOpen, onAnnul, onCancelRefund }) {
   const { showToast } = useToast()
   const [sending, setSending] = useState(false)
-  const phone = socio?.telefono || socio?.persona?.telefono || ''
-  const hasPhone = String(phone).trim().length >= 6
-
   const readOnlyBlocker = readOnly ? 'La ficha está en solo lectura' : ''
   const annulBlocker = movement.anulado ? 'El ingreso ya está anulado' : readOnlyBlocker
   const cancelBlocker = movement.anulado ? CANCELLED_REFUND_BLOCKER : readOnlyBlocker
-  const whatsAppBlocker = movement.isRefund && movement.anulado ? CANCELLED_REFUND_BLOCKER
-    : hasPhone ? '' : 'El socio no tiene un teléfono registrado'
+  const refundBlocker = movement.isRefund && movement.anulado ? CANCELLED_REFUND_BLOCKER : ''
 
-  const sendWhatsApp = async () => {
+  const sendWhatsApp = async (recipient) => {
     setSending(true)
     try {
       await sendReceiptToWhatsApp({
         socio,
-        phone,
+        phone: recipient.phone,
         comprobanteId: movement.isRefund ? undefined : movement.raw.comprobante_id,
         devolucionId: movement.isRefund ? movement.raw.devolucion_id : undefined,
         comprobanteCodigo: movement.codigo,
@@ -181,15 +179,19 @@ function MovementActions({ movement, socio, readOnly, onOpen, onAnnul, onCancelR
 
   return (
     <div className="flex items-center justify-end gap-1.5">
-      <RowIconButton
-        tone="whatsapp"
-        label="Enviar por WhatsApp"
-        disabledReason={whatsAppBlocker}
-        busy={sending}
-        onClick={sendWhatsApp}
-      >
-        <WhatsAppIcon className="w-[18px] h-[18px]" />
-      </RowIconButton>
+      <WhatsAppRecipientMenu recipients={socioRecipients(socio)} onSend={sendWhatsApp}>
+        {({ recipient, disabledReason, onClick, chooses }) => (
+          <RowIconButton
+            tone="whatsapp"
+            label={chooses ? 'Elegir a qué familiar enviárselo por WhatsApp' : `Enviar por WhatsApp a ${recipient?.name}`}
+            disabledReason={refundBlocker || disabledReason}
+            busy={sending}
+            onClick={onClick}
+          >
+            <WhatsAppIcon className="w-[18px] h-[18px]" />
+          </RowIconButton>
+        )}
+      </WhatsAppRecipientMenu>
       <RowIconButton tone="neutral" label="Ver comprobante" onClick={() => onOpen(movement)}>
         <RowIcon name="receipt_long" />
       </RowIconButton>

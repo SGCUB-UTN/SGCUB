@@ -12,6 +12,8 @@ import RowIconButton, { RowIcon } from '../shared/RowIconButton'
 import { WhatsAppIcon } from './WhatsAppComprobanteButton'
 import { getComprobantesByCuota } from '../../api/comprobantes'
 import { sendReceiptToWhatsApp } from '../../utils/whatsapp'
+import { socioRecipients } from '../../utils/whatsappRecipients'
+import WhatsAppRecipientMenu from '../shared/WhatsAppRecipientMenu'
 import useToast from '../../hooks/useToast'
 
 const COLUMN_COUNT = 4
@@ -72,11 +74,7 @@ function CuotaActions({ cuota, socio, revertible, onPay, onRevert, onViewReceipt
   const [sending, setSending] = useState(false)
   const [opening, setOpening] = useState(false)
   const paid = isPaid(cuota)
-  const phone = socio?.telefono || socio?.persona?.telefono || ''
-  const hasPhone = String(phone).trim().length >= 6
-
   const receiptBlocker = !hasPayments(cuota) ? 'La cuota todavía no tiene pagos' : ''
-  const whatsappBlocker = receiptBlocker || (!hasPhone ? 'El socio no tiene un teléfono registrado' : '')
 
   const viewReceipt = async () => {
     setOpening(true)
@@ -95,7 +93,7 @@ function CuotaActions({ cuota, socio, revertible, onPay, onRevert, onViewReceipt
     ? 'La ficha está en solo lectura'
     : !revertible ? 'Solo se puede revertir el último pago' : ''
 
-  const sendWhatsApp = async () => {
+  const sendWhatsApp = async (recipient) => {
     setSending(true)
     try {
       const receipt = latestReceipt(await getComprobantesByCuota(cuota.cuota_id))
@@ -105,7 +103,7 @@ function CuotaActions({ cuota, socio, revertible, onPay, onRevert, onViewReceipt
       }
       await sendReceiptToWhatsApp({
         socio,
-        phone,
+        phone: recipient.phone,
         comprobanteId: receipt.comprobante_id,
         comprobanteCodigo: receipt.codigo || `COM-${String(receipt.numero).padStart(8, '0')}`,
         montoTotal: receipt.monto_total,
@@ -124,9 +122,19 @@ function CuotaActions({ cuota, socio, revertible, onPay, onRevert, onViewReceipt
       <RowIconButton label="Ver comprobante" disabledReason={receiptBlocker} busy={opening} onClick={viewReceipt}>
         <RowIcon name="receipt" />
       </RowIconButton>
-      <RowIconButton tone="whatsapp" label="Enviar comprobante por WhatsApp" disabledReason={whatsappBlocker} busy={sending} onClick={sendWhatsApp}>
-        <WhatsAppIcon className="w-[18px] h-[18px]" />
-      </RowIconButton>
+      <WhatsAppRecipientMenu recipients={socioRecipients(socio)} onSend={sendWhatsApp}>
+        {({ recipient, disabledReason, onClick, chooses }) => (
+          <RowIconButton
+            tone="whatsapp"
+            label={chooses ? 'Elegir a qué familiar enviarle el comprobante' : `Enviar comprobante por WhatsApp a ${recipient?.name}`}
+            disabledReason={receiptBlocker || disabledReason}
+            busy={sending}
+            onClick={onClick}
+          >
+            <WhatsAppIcon className="w-[18px] h-[18px]" />
+          </RowIconButton>
+        )}
+      </WhatsAppRecipientMenu>
       <RowIconButton tone="primary" label="Pagar cuota" disabledReason={payBlocker} onClick={() => onPay(cuota)}>
         <RowIcon name="payments" />
       </RowIconButton>
