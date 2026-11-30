@@ -6,6 +6,7 @@ import ConfirmUsuarioModal from '../components/usuarios/ConfirmUsuarioModal'
 import UsuarioFormModal from '../components/usuarios/UsuarioFormModal'
 import UsuariosTable from '../components/usuarios/UsuariosTable'
 import { formatDni } from '../components/usuarios/usuarioFormat'
+import useToast from '../hooks/useToast'
 import useUsuarios from '../hooks/useUsuarios'
 
 const format = (value) => value.toLocaleString('es-AR')
@@ -27,7 +28,7 @@ export default function Usuarios() {
   const [modalKey, setModalKey] = useState(0)
   const [form, setForm] = useState({ opened: false, usuario: null })
   const [confirmation, setConfirmation] = useState({ opened: false, action: null, usuario: null })
-  const [notice, setNotice] = useState('')
+  const { showToast } = useToast()
 
   const totals = useMemo(() => {
     const active = usuarios.filter((usuario) => usuario.is_active)
@@ -50,25 +51,33 @@ export default function Usuarios() {
   const handleSubmitForm = async (data) => {
     if (form.usuario) {
       await updateUsuario(form.usuario.id, data)
-      setNotice(`Se actualizaron los datos de ${data.first_name} ${data.last_name}.`)
+      showToast({ title: 'Usuario actualizado', description: `Se actualizaron los datos de ${data.first_name} ${data.last_name}.` })
       return
     }
     const created = await createUsuario(data)
-    setNotice(`Se creó el usuario de ${created.full_name}. Su contraseña inicial es su DNI: ${formatDni(created.dni)}.`)
+    showToast({
+      title: 'Usuario creado',
+      description: `${created.full_name} ya puede ingresar. Su contraseña inicial es su DNI: ${formatDni(created.dni)}.`,
+      duration: 10000,
+    })
   }
 
   const confirmHandlers = {
     deactivate: async (usuario) => {
       await deactivateUsuario(usuario.id)
-      setNotice(`${usuario.full_name} fue dado de baja.`)
+      showToast({ title: 'Usuario dado de baja', description: `${usuario.full_name} fue dado de baja.` })
     },
     activate: async (usuario) => {
       await activateUsuario(usuario.id)
-      setNotice(`${usuario.full_name} fue reactivado.`)
+      showToast({ title: 'Usuario reactivado', description: `${usuario.full_name} fue reactivado.` })
     },
     resetPassword: async (usuario) => {
       await resetPassword(usuario.id)
-      setNotice(`La contraseña de ${usuario.full_name} ahora es su DNI: ${formatDni(usuario.dni)}.`)
+      showToast({
+        title: 'Contraseña restablecida',
+        description: `La contraseña de ${usuario.full_name} ahora es su DNI: ${formatDni(usuario.dni)}.`,
+        duration: 10000,
+      })
     },
   }
 
@@ -93,21 +102,6 @@ export default function Usuarios() {
         <StatCard label="Usuarios activos" value={totals.active} icon="badge" tone="positive" />
         <StatCard label="Dados de baja" value={totals.inactive} icon="person_off" tone="muted" />
       </div>
-
-      {notice && (
-        <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-4 py-3 rounded-lg flex items-center gap-2.5" role="status">
-          <span className="material-symbols-outlined text-emerald-700" aria-hidden="true">check_circle</span>
-          <p className="text-base font-medium flex-1">{notice}</p>
-          <button
-            type="button"
-            onClick={() => setNotice('')}
-            className="p-1 rounded text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer"
-            aria-label="Cerrar aviso"
-          >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
-          </button>
-        </div>
-      )}
 
       <section aria-label="Usuarios">
         <UsuariosTable
