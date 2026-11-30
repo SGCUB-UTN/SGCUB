@@ -3524,7 +3524,7 @@ class ReporteMorosidadTests(APITestCase):
 		self.assertEqual(self.fila(data)["monto_adeudado"], Decimal("1700.00"))
 		self.assertEqual(data["periodo"], "Todos los períodos")
 
-	def test_incluye_socios_de_baja_con_deuda_sin_contarlos_en_el_padron(self):
+	def test_incluye_socios_de_baja_con_deuda_solo_si_se_pide(self):
 		baja = crear_socio("78901238", socio_inactivo=True)
 		crear_cuota_con_cargo(
 			account_for(baja), "2026-08", "800.00", EstadoCuotaChoices.VENCIDA_1,
@@ -3532,8 +3532,14 @@ class ReporteMorosidadTests(APITestCase):
 		)
 		crear_socio("78901239", socio_inactivo=True)
 
-		data = self.reporte()
+		sin_bajas = self.reporte()
+		self.assertEqual([fila["socio_id"] for fila in sin_bajas["filas"]], [self.socio.pk])
+		self.assertEqual(sin_bajas["morosos_de_baja"], 0)
+		self.assertFalse(sin_bajas["incluye_bajas"])
+
+		data = self.reporte(bajas="1")
 		fila = next(fila for fila in data["filas"] if fila["socio_id"] == baja.pk)
+		self.assertTrue(data["incluye_bajas"])
 
 		self.assertFalse(fila["socio_activo"])
 		self.assertTrue(self.fila(data)["socio_activo"])
@@ -3553,6 +3559,7 @@ class ReporteMorosidadTests(APITestCase):
 			{"periodo": "mensual", "referencia": "2026-13"},
 			{"periodo": "trimestral", "referencia": "2026-T5"},
 			{"genero": "X"},
+			{"bajas": "si"},
 		):
 			with self.subTest(params=params):
 				response = self.client.get(reverse("reporte-morosidad"), params)

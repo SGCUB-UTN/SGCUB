@@ -86,7 +86,11 @@ def parse_delinquency_params(query_params):
     if affiliation not in AFFILIATION_LABELS:
         raise ReporteMorosidadInvalidoError("El tipo debe ser todos, socios o jugadores.")
 
-    params = {"scope": scope, "affiliation": affiliation}
+    include_inactive = query_params.get("bajas", "").strip().lower()
+    if include_inactive not in ("", "0", "1", "true", "false"):
+        raise ReporteMorosidadInvalidoError("El filtro de socios de baja debe ser 1 o 0.")
+
+    params = {"scope": scope, "affiliation": affiliation, "include_inactive": include_inactive in ("1", "true")}
     if scope == "categoria":
         params["category_id"] = parse_positive_int(query_params.get("categoria_id"), "Debe indicar una categoría válida.")
 
@@ -214,7 +218,7 @@ def scope_label(scope, category_id=None, genero=None, **_):
     return SCOPE_LABELS[scope]
 
 
-def delinquency_report(scope, period=None, **filters):
+def delinquency_report(scope, period=None, include_inactive=False, **filters):
     today = timezone.localdate()
     socios = list(filter_socios(scope, **filters).order_by("persona__apellido", "persona__nombre"))
     cuotas_by_account, pending = overdue_cuotas_by_account(socios, period)
@@ -231,6 +235,8 @@ def delinquency_report(scope, period=None, **filters):
         if account is None:
             without_account += active
             continue
+        if not active and not include_inactive:
+            continue
         cuotas = cuotas_by_account.get(account.pk)
         if cuotas and (len(cuotas) >= threshold or not active):
             rows.append(report_row(socio, cuotas, pending, today))
@@ -246,6 +252,7 @@ def delinquency_report(scope, period=None, **filters):
         "sin_cuenta": without_account,
         "cuotas_vencidas_minimas": threshold,
         "padron": roster,
+        "incluye_bajas": include_inactive,
         "morosos_activos": len(active_rows),
         "morosos_de_baja": len(rows) - len(active_rows),
         "monto_total": sum((row["monto_adeudado"] for row in rows), Decimal("0.00")),

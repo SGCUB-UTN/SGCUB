@@ -81,6 +81,8 @@ def render_delinquency_pdf(report):
     if report.get("alcance_codigo") != "activos":
         header_parts.append(f"Alcance: {report['alcance']}")
     header_parts.append(f"Período: {periodo}")
+    if report.get("incluye_bajas"):
+        header_parts.append("Incluye socios de baja")
 
     story = [
         Paragraph(escape(club_name()), subtitle),
