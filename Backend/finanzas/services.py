@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Max, Prefetch, Q, Sum
 from django.utils import timezone
 
+from padron.contacts import family_contacts
 from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
 from .allocation import allocate_payment, charge_order, concept_totals
@@ -972,6 +973,7 @@ def resolver_contacto_socio_finanzas(socio):
             "es_menor": False,
             "responsable_nombre": None,
             "telefono_responsable": None,
+            "contactos": [],
         }
 
     edad = persona.edad
@@ -979,10 +981,12 @@ def resolver_contacto_socio_finanzas(socio):
     responsable_nombre = None
     telefono_responsable = None
     telefono_contacto = (persona.telefono or "").strip()
+    contactos = []
 
     if es_menor:
         jugador = getattr(socio, "jugador", None)
         if jugador:
+            contactos = family_contacts(jugador)
             vinculos = list(jugador.vinculos_familiares.all())
             tutor = next((v for v in vinculos if v.responsable_legal and v.persona and (v.persona.telefono or "").strip()), None)
             if not tutor:
@@ -1004,6 +1008,7 @@ def resolver_contacto_socio_finanzas(socio):
         "es_menor": es_menor,
         "responsable_nombre": responsable_nombre,
         "telefono_responsable": telefono_responsable,
+        "contactos": contactos,
     }
 
 

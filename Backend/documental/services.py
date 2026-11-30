@@ -13,6 +13,8 @@ from padron.models import (
     Jugador,
 )
 
+from padron.contacts import family_contacts
+
 from .models import Documento, TipoDocumento, _local_date
 
 PERFIL_JUGADOR = "jugador"
@@ -52,20 +54,6 @@ def document_state(document, today, alert_days):
 
 def serialize_categoria(categoria):
     return {"categoria_id": categoria.categoria_id, "nombre": categoria.nombre, "genero": categoria.genero}
-
-
-def family_contacts(jugador):
-    vinculos = sorted(jugador.vinculos_familiares.all(), key=lambda vinculo: (not vinculo.responsable_legal, vinculo.persona.apellido.lower()))
-    return [
-        {
-            "nombre": vinculo.persona.nombre,
-            "apellido": vinculo.persona.apellido,
-            "relacion": vinculo.relacion,
-            "telefono": vinculo.persona.telefono or "",
-            "responsable_legal": vinculo.responsable_legal,
-        }
-        for vinculo in vinculos
-    ]
 
 
 def is_minor(persona):
@@ -325,9 +313,10 @@ def template_subject(tipo, persona):
             "categoria": category_model_label(jugador.categoria),
             "menor": minor,
             "responsable": guardian,
+            "contactos": family_contacts(jugador) if minor else [],
         }
     if getattr(persona, "docente", None) and tipo.aplica_docente:
-        return {"persona": persona, "perfil": PERFIL_DOCENTE, "categoria": None, "menor": False, "responsable": None}
+        return {"persona": persona, "perfil": PERFIL_DOCENTE, "categoria": None, "menor": False, "responsable": None, "contactos": []}
     raise TemplateSubjectError(f'El documento "{tipo.nombre}" no se pide a esta persona.')
 
 
@@ -338,4 +327,8 @@ def template_recipient(subject):
         "nombre": f"{contact.nombre} {contact.apellido}",
         "telefono": contact.telefono,
         "es_responsable_legal": guardian is not None,
+        "persona_nombre": subject["persona"].nombre,
+        "telefono_propio": subject["persona"].telefono or "",
+        "menor": subject["menor"],
+        "contactos": subject["contactos"],
     }

@@ -4,7 +4,8 @@ from statistics import mean
 from django.db.models import Q
 from django.utils import timezone
 
-from documental.services import build_padron_documental, family_contacts, is_minor
+from documental.services import build_padron_documental, is_minor
+from padron.contacts import family_contacts
 from finanzas.models import OVERDUE_CUOTA_STATES, Cuota
 from finanzas.services import pending_amounts
 
