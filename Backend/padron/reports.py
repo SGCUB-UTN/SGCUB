@@ -437,13 +437,22 @@ def evolution(rows, today):
     }
 
 
+BASE_FILTER_KEYS = ("entity", "status")
+
+
+def base_filters(filters):
+    empty = {key: None if key in ("age_min", "age_max") else set() for key in filters if key not in BASE_FILTER_KEYS}
+    return {**filters, **empty}
+
+
 def build_report(filters, today=None):
     today = today or timezone.localdate()
     rows = report_rows(today)
     selected = filter_rows(rows, filters)
     history = filter_rows(rows, {**filters, "status": ALL})
+    base_total = len(filter_rows(rows, base_filters(filters)))
     return {
-        "kpis": summary_kpis(selected),
+        "kpis": {**summary_kpis(selected), "base_total": base_total, "base_share": percentage(len(selected), base_total)},
         "charts": summary_charts(selected),
         "evolution": evolution(history, today),
         "people": selected,

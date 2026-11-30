@@ -2519,6 +2519,19 @@ class PadronReportTests(APITestCase):
         self.assertEqual(0, genders["sin_datos"])
         self.assertEqual(Genero.objects.count() + 1, len(genders))
 
+    def test_share_is_computed_over_the_entity_and_status_without_other_filters(self):
+        self.member(age=40)
+        self.player(vaccination=False, age=10)
+        self.player(vaccination=True, age=12)
+        self.player(vaccination=True, age=14)
+
+        data = self.report(entity="jugadores", vaccination="pendiente")
+
+        self.assertEqual(1, data["kpis"]["total"])
+        self.assertEqual(3, data["kpis"]["base_total"])
+        self.assertEqual(33.3, data["kpis"]["base_share"])
+        self.assertEqual(100.0, self.report()["kpis"]["base_share"])
+
     def test_filters_combine_age_vaccination_and_locality(self):
         expected = self.player(vaccination=False, age=15, locality=self.berisso)
         self.player(vaccination=False, age=15)
