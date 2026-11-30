@@ -108,7 +108,7 @@ function MorosidadTable({
             </th>
             <SortableHeader className={HEADER_CLASS} etiqueta="Socio / Jugador" columna="name" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className={`${HEADER_CLASS} max-md:hidden`} etiqueta="Categoría" columna="category" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={`${HEADER_CLASS} max-sm:hidden`} etiqueta="Cuotas adeudadas" columna="cuotas" orden={sort} onOrdenar={sortAndReset} />
+            <SortableHeader className={`${HEADER_CLASS} text-center max-sm:hidden`} etiqueta="Cuotas adeudadas" columna="cuotas" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta={periodLabel ? 'Deuda total' : 'Monto deuda'} columna="debt" orden={sort} onOrdenar={sortAndReset} />
             {periodLabel && (
               <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta={`Deuda de ${periodLabel}`} columna="period" orden={sort} onOrdenar={sortAndReset} />
@@ -156,7 +156,7 @@ function MorosidadTable({
                 <span className="block text-sm text-on-surface-variant">{fila.tipo} · DNI {formatDni(fila.dni)}</span>
               </td>
               <td className="px-4 py-3 text-on-surface-variant max-md:hidden">{fila.tipo === 'Jugador' ? fila.categorias : '—'}</td>
-              <td className="px-4 py-3 text-on-surface tabular-nums max-sm:hidden">{fila.cuotas_vencidas}</td>
+              <td className="px-4 py-3 text-center text-on-surface tabular-nums max-sm:hidden">{fila.cuotas_vencidas}</td>
               <td className="px-4 py-3 text-right whitespace-nowrap font-semibold text-error">{formatAmount(fila.monto_adeudado)}</td>
               {periodLabel && (
                 <td className="px-4 py-3 text-right whitespace-nowrap text-on-surface">
