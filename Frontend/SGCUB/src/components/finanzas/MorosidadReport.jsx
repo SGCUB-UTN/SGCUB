@@ -4,6 +4,7 @@ import { WIDTH_MOTION, grown } from '../shared/chartMotion'
 import { KpiGrid } from '../shared/Kpi'
 import { HeadingSkeleton, LineSkeletons, RingSkeleton, SkeletonBlock, SkeletonStatus, TableSkeletonRows } from '../shared/Skeleton'
 import SectionHeading from '../shared/SectionHeading'
+import LoadErrorBanner from '../shared/LoadErrorBanner'
 import { formatMoney, formatWholeMoney } from '../cuota/cuotaPeriod'
 import AffectedCategories from './AffectedCategories'
 import MorosidadTable from './MorosidadTable'
@@ -97,7 +98,7 @@ function ReportSkeleton() {
   )
 }
 
-function MorosidadReport({ reporte, isLoading, error }) {
+function MorosidadReport({ reporte, isLoading, error, onRetry }) {
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [notifyOpen, setNotifyOpen] = useState(false)
 
@@ -127,13 +128,8 @@ function MorosidadReport({ reporte, isLoading, error }) {
     })
   }
 
-  if (error) {
-    return <p className="p-4 bg-error-container/40 border border-error/20 rounded-md text-sm text-on-error-container" role="alert">{error}</p>
-  }
-  if (!reporte) {
-    if (isLoading) return <ReportSkeleton />
-    return <p className="py-12 text-center text-on-surface-variant">Elegí los filtros para generar el reporte.</p>
-  }
+  if (error) return <LoadErrorBanner message={error} onRetry={onRetry} />
+  if (!reporte) return <ReportSkeleton />
 
   const scopeLabel = reporte.alcance_codigo === 'categoria' || reporte.alcance_codigo === 'genero'
     ? reporte.alcance

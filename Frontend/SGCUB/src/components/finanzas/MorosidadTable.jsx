@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import DataTable from '../shared/DataTable'
 import SortableHeader from '../shared/SortableHeader'
 import TableMessageRow from '../shared/TableMessageRow'
@@ -13,9 +13,10 @@ import { profilePath } from './delinquencyFilters'
 import SelectionBar from '../shared/SelectionBar'
 import InactiveTag from '../shared/InactiveTag'
 import { PrimaryButton } from '../personas/tabs/parts'
+import { ROW_LINK_CLASS, stopRowClick } from '../shared/rowLink'
 
 const HEADER_CLASS = 'px-4 py-3 normal-case tracking-normal font-semibold'
-const CHECKBOX_CLASS = 'w-4 h-4 accent-primary cursor-pointer'
+const CHECKBOX_CLASS = 'w-5 h-5 accent-primary cursor-pointer'
 
 const SORT_VALUES = {
   name: (fila) => `${fila.apellido}, ${fila.nombre}`,
@@ -57,7 +58,6 @@ function MorosidadTable({
   onNotify,
   onClearSelection,
 }) {
-  const navigate = useNavigate()
   const [search, setSearch] = useState('')
 
   const matching = useMemo(() => {
@@ -124,24 +124,10 @@ function MorosidadTable({
           return (
             <tr
               key={fila.socio_id}
-              onClick={() => navigate(profilePath(fila))}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  navigate(profilePath(fila))
-                }
-              }}
-              tabIndex={0}
-              role="button"
-              title={`Ver estado financiero de ${fila.apellido}, ${fila.nombre}`}
-              className={`cursor-pointer transition-colors focus:outline-none focus-visible:bg-surface-container-low ${
-                selected ? 'bg-primary/5' : 'hover:bg-surface-container-low/70'
-              }`}
+              onClick={() => onToggleRow?.(fila.socio_id)}
+              className={`cursor-pointer transition-colors ${selected ? 'bg-primary/5' : 'hover:bg-surface-container-low/70'}`}
             >
-              <td
-                className="py-3 pl-4 sm:pl-5 pr-2 w-10"
-                onClick={(event) => event.stopPropagation()}
-              >
+              <td className="py-3 pl-4 sm:pl-5 pr-2 w-10" onClick={stopRowClick}>
                 <input
                   type="checkbox"
                   className={CHECKBOX_CLASS}
@@ -152,7 +138,14 @@ function MorosidadTable({
               </td>
               <td className="px-4 py-3">
                 <span className="flex items-center gap-2">
-                  <span className="font-semibold text-on-surface">{fila.apellido}, {fila.nombre}</span>
+                  <Link
+                    to={profilePath(fila)}
+                    onClick={stopRowClick}
+                    className={`font-semibold text-on-surface ${ROW_LINK_CLASS}`}
+                    title={`Ver el estado financiero de ${fila.apellido}, ${fila.nombre}`}
+                  >
+                    {fila.apellido}, {fila.nombre}
+                  </Link>
                   {fila.socio_activo === false && <InactiveTag>De baja</InactiveTag>}
                   <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${TYPE_BADGES[fila.tipo] ?? TYPE_BADGES.Socio}`}>
                     {fila.tipo}
