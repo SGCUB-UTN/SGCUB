@@ -96,6 +96,15 @@ function MorosidadFilters({ filters, onChange, categorias }) {
             onChange={handleCategoryChange}
           />
         )}
+        <label className="inline-flex items-center gap-2 h-10 px-1 text-base font-medium text-on-surface cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={filters.incluirBajas}
+            onChange={(event) => onChange({ incluirBajas: event.target.checked })}
+            className="w-5 h-5 accent-primary cursor-pointer"
+          />
+          Incluir socios de baja
+        </label>
       </div>
     </div>
   )

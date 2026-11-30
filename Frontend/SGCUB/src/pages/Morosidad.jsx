@@ -12,7 +12,7 @@ const PANEL_CLASS = 'min-w-0 bg-surface-container-lowest border border-outline-v
 const HEADING_CLASS = 'px-4 sm:px-5 border-b'
 const SECTION_CLASS = 'p-4 sm:p-5'
 
-const INITIAL_FILTERS = { periodo: ALL_PERIODS, referencia: '', tipo: 'todos', categoriaId: '' }
+const INITIAL_FILTERS = { periodo: ALL_PERIODS, referencia: '', tipo: 'todos', categoriaId: '', incluirBajas: false }
 
 function Morosidad() {
   const { categorias } = useCategorias()
