@@ -119,7 +119,7 @@ export default function PadronReportTable({ people }) {
               <td className={`${CELL_CLASS} pl-4 sm:pl-5`}>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-on-surface text-base">{fullName(row)}</span>
-                  {!row.active && <StatusBadge badge={{ label: 'Inactivo', tono: 'neutro' }} />}
+                  {!row.active && <StatusBadge badge={{ label: 'Inactivo', tono: 'neutro' }} size="md" />}
                 </div>
               </td>
               <td className={`${CELL_CLASS} text-on-surface-variant whitespace-nowrap`}>{formatDni(row.dni)}</td>
@@ -127,17 +127,17 @@ export default function PadronReportTable({ people }) {
               <td className={`${CELL_CLASS} text-right`}>{row.age ?? muted('—')}</td>
               <td className={CELL_CLASS}>{row.locality ?? muted('Sin datos')}</td>
               <td className={CELL_CLASS}>
-                {row.vaccination ? <StatusBadge badge={VACCINATION_BADGES[row.vaccination]} /> : muted(NOT_APPLICABLE)}
+                {row.vaccination ? <StatusBadge badge={VACCINATION_BADGES[row.vaccination]} size="md" /> : muted(NOT_APPLICABLE)}
               </td>
               <td className={CELL_CLASS}>{healthInsurance === null ? muted(NOT_APPLICABLE) : healthInsurance}</td>
               <td className={`${CELL_CLASS} pr-4 sm:pr-5 text-right`}>
                 <Link
                   to={row.profile_url}
                   onClick={(event) => event.stopPropagation()}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-sm font-semibold text-primary whitespace-nowrap hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                  className="inline-flex items-center gap-1 h-10 px-2 rounded-md text-base font-semibold text-primary whitespace-nowrap hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                 >
                   Ver perfil
-                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span>
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">chevron_right</span>
                 </Link>
               </td>
             </tr>

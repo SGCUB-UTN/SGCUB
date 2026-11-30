@@ -25,11 +25,6 @@ const SORT_VALUES = {
   debt: (fila) => Number(fila.monto_adeudado),
 }
 
-const TYPE_BADGES = {
-  Jugador: 'bg-primary/10 text-primary border-primary/20',
-  Socio: 'bg-surface-container-high text-on-surface-variant border-outline-variant/40',
-}
-
 const sumDebt = (rows) => rows.reduce((total, row) => total + Number(row.monto_adeudado ?? 0), 0)
 
 function SelectAllCheckbox({ rows, selectedIds, onChange }) {
@@ -147,14 +142,11 @@ function MorosidadTable({
                     {fila.apellido}, {fila.nombre}
                   </Link>
                   {fila.socio_activo === false && <InactiveTag>De baja</InactiveTag>}
-                  <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold border ${TYPE_BADGES[fila.tipo] ?? TYPE_BADGES.Socio}`}>
-                    {fila.tipo}
-                  </span>
                 </span>
-                <span className="block text-sm text-on-surface-variant">DNI {formatDni(fila.dni)}</span>
+                <span className="block text-sm text-on-surface-variant">{fila.tipo} · DNI {formatDni(fila.dni)}</span>
               </td>
               <td className="px-4 py-3 text-on-surface-variant">{fila.tipo === 'Jugador' ? fila.categoria_deportiva : '—'}</td>
-              <td className="px-4 py-3 text-on-surface">{fila.cuotas_vencidas}</td>
+              <td className="px-4 py-3 text-on-surface tabular-nums">{fila.cuotas_vencidas}</td>
               <td className="px-4 py-3 text-right whitespace-nowrap font-semibold text-error">{formatAmount(fila.monto_adeudado)}</td>
             </tr>
           )
