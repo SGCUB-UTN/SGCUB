@@ -2520,6 +2520,22 @@ class PadronReportTests(APITestCase):
         self.assertEqual(0, genders["sin_datos"])
         self.assertEqual(Genero.objects.count() + 1, len(genders))
 
+    def test_kpis_count_people_with_missing_data(self):
+        complete = self.player(vaccination=True, age=10)
+        complete.nivel_educacion = "primario_completo"
+        complete.save()
+        self.player(vaccination=None, age=11)
+        no_birth_date = self.member(age=40)
+        no_birth_date.persona.fecha_nacimiento = None
+        no_birth_date.persona.save()
+
+        kpis = self.report()["kpis"]
+
+        self.assertEqual(2, kpis["incomplete"])
+        self.assertEqual(1, kpis["missing"]["birth_date"])
+        self.assertEqual(1, kpis["missing"]["vaccination"])
+        self.assertEqual(1, kpis["missing"]["education"])
+
     def test_kpis_count_members_up_to_date_with_their_fees(self):
         from finanzas.models import CuentaCorriente, Cuota, EstadoCuotaChoices, ItemCuota, MovimientoCuenta
 

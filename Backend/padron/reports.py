@@ -497,6 +497,21 @@ def fee_kpis(rows):
     }
 
 
+MISSING_CHECKS = {
+    "birth_date": lambda row: row["age"] is None,
+    "gender": lambda row: row["gender_id"] is None,
+    "locality": lambda row: row["locality_id"] is None,
+    "education": lambda row: row["education"] == NO_DATA,
+    "vaccination": lambda row: row["vaccination"] == NO_DATA,
+}
+
+
+def missing_data_kpis(rows):
+    missing = {key: sum(1 for row in rows if check(row)) for key, check in MISSING_CHECKS.items()}
+    incomplete = sum(1 for row in rows if any(check(row) for check in MISSING_CHECKS.values()))
+    return {"incomplete": incomplete, "missing": missing}
+
+
 def year_movement(rows, today):
     return {
         "year": today.year,
@@ -523,6 +538,7 @@ def build_report(filters, today=None):
         "kpis": {
             **summary_kpis(selected),
             **fee_kpis(selected),
+            **missing_data_kpis(selected),
             **year_movement(history, today),
             "base_total": base_total,
             "base_share": percentage(len(selected), base_total),
