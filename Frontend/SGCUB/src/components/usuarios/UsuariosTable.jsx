@@ -8,7 +8,7 @@ import TablePagination from '../shared/TablePagination'
 import TableSearchInput from '../shared/TableSearchInput'
 import useOrdenTabla from '../../hooks/useOrdenTabla'
 import usePagination from '../../hooks/usePagination'
-import { formatDni, getRoleStyle } from './usuarioFormat'
+import { formatDni } from './usuarioFormat'
 import { matchesSearch } from '../shared/search'
 
 const filterClass = 'bg-surface-container-low border border-outline-variant/40 rounded text-on-surface font-body-sm text-sm focus:outline-none focus:border-primary cursor-pointer'
@@ -17,15 +17,13 @@ const iconButtonClass = 'inline-flex items-center justify-center p-2 rounded-lg 
 const SORT_VALUES = {
   dni: (usuario) => Number(usuario.dni) || null,
   name: (usuario) => `${usuario.first_name ?? ''} ${usuario.last_name ?? ''}`.trim(),
-  role: (usuario) => usuario.role,
   status: (usuario) => (usuario.is_active ? 0 : 1),
 }
 const INITIAL_SORT = { columna: 'name', direccion: 'asc' }
-const COLUMN_COUNT = 6
+const COLUMN_COUNT = 5
 
-function UsuariosTable({ data, roles, isLoading, error, currentUserId, canEdit, onEdit, onResetPassword, onDeactivate, onActivate }) {
+function UsuariosTable({ data, isLoading, error, currentUserId, onEdit, onResetPassword, onDeactivate, onActivate }) {
   const [search, setSearch] = useState('')
-  const [role, setRole] = useState('todos')
   const [status, setStatus] = useState('activo')
 
   const usuarios = useMemo(() => data ?? [], [data])
@@ -36,12 +34,11 @@ function UsuariosTable({ data, roles, isLoading, error, currentUserId, canEdit, 
     return usuarios.filter((usuario) => {
       if (status === 'activo' && !usuario.is_active) return false
       if (status === 'baja' && usuario.is_active) return false
-      if (role !== 'todos' && usuario.role !== role) return false
       if (!text) return true
       return matchesSearch(text, [usuario.first_name, usuario.last_name, usuario.full_name, usuario.email])
         || (textDigits !== '' && usuario.dni.includes(textDigits))
     })
-  }, [usuarios, search, status, role])
+  }, [usuarios, search, status])
 
   const { ordenadas: sorted, orden: sort, ordenarPor: sortBy } = useOrdenTabla(filtered, SORT_VALUES, INITIAL_SORT)
 
@@ -50,7 +47,6 @@ function UsuariosTable({ data, roles, isLoading, error, currentUserId, canEdit, 
 
   const resetFilters = () => {
     setSearch('')
-    setRole('todos')
     setStatus('activo')
     resetPage()
   }
@@ -66,17 +62,6 @@ function UsuariosTable({ data, roles, isLoading, error, currentUserId, canEdit, 
             label="Filtrar usuarios"
           />
           <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
-            <FilterSelect
-              className={filterClass}
-              value={role}
-              onChange={(event) => withPageReset(setRole)(event.target.value)}
-              aria-label="Filtrar por rol"
-            >
-              <option value="todos">Rol: Todos</option>
-              {roles.map((roleName) => (
-                <option key={roleName} value={roleName}>{roleName}</option>
-              ))}
-            </FilterSelect>
             <FilterSelect
               className={filterClass}
               value={status}
@@ -106,9 +91,8 @@ function UsuariosTable({ data, roles, isLoading, error, currentUserId, canEdit, 
             <SortableHeader className="py-3 px-4 pl-6 w-32 whitespace-nowrap" etiqueta="DNI" columna="dni" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className="py-3 px-4" etiqueta="Nombre y Apellido" columna="name" orden={sort} onOrdenar={sortAndReset} />
             <th className="py-3 px-4" scope="col">Correo</th>
-            <SortableHeader className="py-3 px-4" etiqueta="Rol" columna="role" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className="py-3 px-4" etiqueta="Estado" columna="status" orden={sort} onOrdenar={sortAndReset} />
-            {canEdit && <th className="py-3 px-4 pr-6 text-right" scope="col">Acciones</th>}
+            <th className="py-3 px-4 pr-6 text-right" scope="col">Acciones</th>
           </>
         )}
       >
@@ -123,14 +107,12 @@ function UsuariosTable({ data, roles, isLoading, error, currentUserId, canEdit, 
         />
 
         {!isLoading && visibleRows.map((usuario) => {
-          const roleStyle = getRoleStyle(usuario.role)
           const isSelf = usuario.id === currentUserId
           return (
             <tr key={usuario.id} className="hover:bg-surface-container-low/80 transition-colors">
               <td className="py-3 px-4 pl-6 font-semibold text-on-surface text-base whitespace-nowrap">{formatDni(usuario.dni)}</td>
               <td className="py-3 px-4">
                 <div className="flex items-center gap-2.5">
-                  
                   <span className="font-medium text-on-surface text-base whitespace-nowrap">
                     {usuario.full_name}
                     {isSelf && <span className="ml-2 text-sm font-normal text-on-surface-variant">(vos)</span>}
@@ -139,21 +121,11 @@ function UsuariosTable({ data, roles, isLoading, error, currentUserId, canEdit, 
               </td>
               <td className="py-3 px-4 text-on-surface-variant">{usuario.email || '—'}</td>
               <td className="py-3 px-4">
-                {usuario.role ? (
-                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-semibold ${roleStyle.badge}`}>
-                    {usuario.role}
-                  </span>
-                ) : (
-                  <span className="text-on-surface-variant">Sin rol</span>
-                )}
-              </td>
-              <td className="py-3 px-4">
                 <ActiveStatusBadge isActive={usuario.is_active} label={usuario.is_active ? 'Activo' : 'Dado de baja'} />
               </td>
-              {canEdit && (
-                <td className="py-3 px-4 pr-6">
-                  <div className="flex items-center justify-end gap-1">
-                    <button type="button" className={iconButtonClass} onClick={() => onEdit(usuario)} title="Editar datos y rol" aria-label={`Editar a ${usuario.full_name}`}>
+              <td className="py-3 px-4 pr-6">
+                <div className="flex items-center justify-end gap-1">
+                  <button type="button" className={iconButtonClass} onClick={() => onEdit(usuario)} title="Editar datos" aria-label={`Editar a ${usuario.full_name}`}>
                       <span className="material-symbols-outlined text-[20px]" aria-hidden="true">edit</span>
                     </button>
                     <button type="button" className={iconButtonClass} onClick={() => onResetPassword(usuario)} title="Resetear contraseña" aria-label={`Resetear la contraseña de ${usuario.full_name}`}>
@@ -179,9 +151,8 @@ function UsuariosTable({ data, roles, isLoading, error, currentUserId, canEdit, 
                         Reactivar
                       </button>
                     )}
-                  </div>
-                </td>
-              )}
+                </div>
+              </td>
             </tr>
           )
         })}

@@ -2,26 +2,21 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   activateUsuario,
   deactivateUsuario,
-  getRoles,
   getUsuarios,
   patchUsuario,
   postUsuario,
   resetUsuarioPassword,
 } from '../api/usuarios'
 
-const fetchData = () => Promise.all([getUsuarios(), getRoles()])
-
 function useUsuarios() {
   const [usuarios, setUsuarios] = useState([])
-  const [roles, setRoles] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
 
   const fetchUsuarios = useCallback(async () => {
     try {
-      const [receivedUsuarios, receivedRoles] = await fetchData()
+      const receivedUsuarios = await getUsuarios()
       setUsuarios(receivedUsuarios)
-      setRoles(receivedRoles)
       setError(null)
     } catch (requestError) {
       setError(requestError)
@@ -43,11 +38,10 @@ function useUsuarios() {
 
   useEffect(() => {
     let cancelled = false
-    fetchData()
-      .then(([receivedUsuarios, receivedRoles]) => {
+    getUsuarios()
+      .then((receivedUsuarios) => {
         if (cancelled) return
         setUsuarios(receivedUsuarios)
-        setRoles(receivedRoles)
       })
       .catch((requestError) => {
         if (!cancelled) setError(requestError)
@@ -63,7 +57,6 @@ function useUsuarios() {
 
   return {
     usuarios,
-    roles,
     isLoading,
     error,
     reloadUsuarios,

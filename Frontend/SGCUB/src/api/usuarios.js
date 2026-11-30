@@ -12,12 +12,7 @@ export const getAutorizantes = async () => {
   return response.data
 }
 
-export const getRoles = async () => {
-  const response = await api.get(`${usuariosEndpoint}roles/`)
-  return response.data
-}
-
-// usuario: { dni, first_name, last_name, email, role }. La contraseña inicial es el DNI.
+// usuario: { dni, first_name, last_name, email }. La contraseña inicial es el DNI.
 export const postUsuario = async (usuario) => {
   const response = await api.post(usuariosEndpoint, usuario)
   return response.data

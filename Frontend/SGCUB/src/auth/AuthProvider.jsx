@@ -49,15 +49,9 @@ export default function AuthProvider({ children }) {
     await logoutRequest()
   }, [])
 
-  // Recibe un código "<app_label>.<codename>", el mismo formato que ROLE_PERMISSIONS del backend
-  const hasPermission = useCallback(
-    (code) => Boolean(user && (user.is_superuser || user.permissions.includes(code))),
-    [user],
-  )
-
   const value = useMemo(
-    () => ({ user, isLoading, login, logout, refreshUser, hasPermission }),
-    [user, isLoading, login, logout, refreshUser, hasPermission],
+    () => ({ user, isLoading, login, logout, refreshUser }),
+    [user, isLoading, login, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

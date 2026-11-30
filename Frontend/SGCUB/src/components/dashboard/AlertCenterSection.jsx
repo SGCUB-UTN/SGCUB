@@ -1,6 +1,4 @@
 import { Link } from 'react-router-dom'
-import { PERMISSIONS } from '../../auth/permissions'
-import { useAuth } from '../../auth/useAuth'
 import { formatCount, formatDateTime } from '../cuota/cuotaPeriod'
 import { PANEL_CLASS, PANEL_HEADING_CLASS as HEADING_CLASS } from '../shared/panel'
 import { formatPeriod } from '../shared/periodFormat'
@@ -24,7 +22,7 @@ const summaryTone = (rows) => {
 }
 
 const NEEDS_ACTION = new Set(['error', 'warning'])
-const AUTOMATIONS = { to: '/automatizaciones', permission: PERMISSIONS.manageAutomations }
+const AUTOMATIONS = { to: '/automatizaciones' }
 
 function categoriesRow(updated, year) {
   if (updated) return null
@@ -57,7 +55,6 @@ function recategorizationRow(recategorization, year) {
       tone: 'warning',
       status: 'Por revisar',
       to: '/automatizaciones/recategorizacion',
-      permission: PERMISSIONS.manageAutomations,
     }
   }
   if (recategorization.status === 'en_curso') {
@@ -176,7 +173,6 @@ function AlertCenterSkeleton() {
 }
 
 export default function AlertCenterSection({ isLoading, alerts }) {
-  const { hasPermission } = useAuth()
   if (isLoading) return <AlertCenterSkeleton />
 
   const rows = alerts ? buildRows(alerts, new Date().getFullYear()) : []
@@ -202,7 +198,7 @@ export default function AlertCenterSection({ isLoading, alerts }) {
             <AlertRow
               key={row.key}
               row={row}
-              canOpen={Boolean(row.to) && (!row.permission || hasPermission(row.permission))}
+              canOpen={Boolean(row.to)}
             />
           ))}
         </ul>

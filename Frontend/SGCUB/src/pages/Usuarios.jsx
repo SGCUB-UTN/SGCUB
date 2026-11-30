@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { PERMISSIONS } from '../auth/permissions'
 import { useAuth } from '../auth/useAuth'
 import PageHeader from '../components/shared/PageHeader'
 import StatCard from '../components/shared/StatCard'
@@ -12,10 +11,9 @@ import useUsuarios from '../hooks/useUsuarios'
 const format = (value) => value.toLocaleString('es-AR')
 
 export default function Usuarios() {
-  const { user, hasPermission } = useAuth()
+  const { user } = useAuth()
   const {
     usuarios,
-    roles,
     isLoading,
     error,
     createUsuario,
@@ -33,10 +31,8 @@ export default function Usuarios() {
 
   const totals = useMemo(() => {
     const active = usuarios.filter((usuario) => usuario.is_active)
-    const assignedRoles = new Set(active.map((usuario) => usuario.role).filter(Boolean))
     return {
       active: format(active.length),
-      assignedRoles: format(assignedRoles.size),
       inactive: format(usuarios.length - active.length),
     }
   }, [usuarios])
@@ -81,7 +77,7 @@ export default function Usuarios() {
       <PageHeader
         breadcrumb={[{ label: 'Administración' }, { label: 'Usuarios' }]}
         title="Usuarios"
-        actions={hasPermission(PERMISSIONS.createUsers) && (
+        actions={(
           <button
             type="button"
             onClick={() => openForm()}
@@ -95,7 +91,6 @@ export default function Usuarios() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 xl:gap-10">
         <StatCard label="Usuarios activos" value={totals.active} icon="badge" tone="positive" />
-        <StatCard label="Roles asignados" value={totals.assignedRoles} icon="manage_accounts" tone="neutral" />
         <StatCard label="Dados de baja" value={totals.inactive} icon="person_off" tone="muted" />
       </div>
 
@@ -117,11 +112,9 @@ export default function Usuarios() {
       <section aria-label="Usuarios">
         <UsuariosTable
           data={usuarios}
-          roles={roles}
           isLoading={isLoading}
           error={error}
           currentUserId={user.id}
-          canEdit={hasPermission(PERMISSIONS.editUsers)}
           onEdit={openForm}
           onResetPassword={openConfirmation('resetPassword')}
           onDeactivate={openConfirmation('deactivate')}
@@ -135,8 +128,6 @@ export default function Usuarios() {
         onClose={() => setForm((current) => ({ ...current, opened: false }))}
         onSubmit={handleSubmitForm}
         usuario={form.usuario}
-        roles={roles}
-        isSelf={form.usuario?.id === user.id}
       />
 
       <ConfirmUsuarioModal
