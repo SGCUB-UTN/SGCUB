@@ -1,9 +1,8 @@
 import useEntered from '../../hooks/useEntered'
 import { formatCount, formatPercentage } from '../cuota/cuotaPeriod'
 import { WIDTH_MOTION, grown } from '../shared/chartMotion'
-import { KpiColumn, KpiGrid } from '../shared/Kpi'
+import { KpiGrid } from '../shared/Kpi'
 import { PANEL_CLASS } from '../shared/panel'
-import { NO_DATA_KEY, formatDecimal } from './reportCharts'
 
 const BASE_NOUNS = { '': ['personas', 'activas', 'inactivas'], socios: ['socios', 'activos', 'inactivos'], jugadores: ['jugadores', 'activos', 'inactivos'], docentes: ['docentes', 'activos', 'inactivos'] }
 
@@ -34,6 +33,44 @@ function TotalKpi({ kpis, filters }) {
   )
 }
 
+const MISSING_LABELS = {
+  birth_date: 'sin fecha de nacimiento',
+  gender: 'sin género',
+  locality: 'sin localidad',
+  education: 'sin nivel educativo',
+  vaccination: 'sin datos de vacunación',
+}
+
+function IncompleteKpi({ kpis }) {
+  const details = Object.entries(MISSING_LABELS)
+    .map(([key, label]) => ({ count: kpis.missing?.[key] ?? 0, label }))
+    .filter((item) => item.count > 0)
+    .sort((first, second) => second.count - first.count)
+  return (
+    <div className="min-w-0 h-full flex flex-col">
+      <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">Datos incompletos</h3>
+      <p className="mt-1 flex items-center gap-2 text-2xl font-bold tabular-nums leading-tight text-on-surface">
+        <span
+          className={`material-symbols-outlined ${kpis.incomplete ? 'text-amber-600' : 'text-emerald-600'}`}
+          style={{ fontSize: 24 }}
+          aria-hidden="true"
+        >
+          {kpis.incomplete ? 'error' : 'check_circle'}
+        </span>
+        {formatCount(kpis.incomplete)}
+      </p>
+      {details.length ? (
+        <ul className="mt-auto pt-1 text-sm text-on-surface-variant">
+          {details.slice(0, 3).map((item) => <li key={item.label}>{formatCount(item.count)} {item.label}</li>)}
+          {details.length > 3 && <li>y otros datos faltantes</li>}
+        </ul>
+      ) : (
+        <p className="mt-auto pt-1 text-sm text-on-surface-variant">Todas las fichas están completas</p>
+      )}
+    </div>
+  )
+}
+
 function FeesKpi({ kpis }) {
   const entered = useEntered()
   const share = kpis.fees_up_to_date_share
@@ -48,7 +85,7 @@ function FeesKpi({ kpis }) {
       </div>
       <p className="mt-auto pt-1 text-sm text-on-surface-variant">
         {kpis.members
-          ? `${formatCount(kpis.fees_with_debt)} con cuotas vencidas, de ${formatCount(kpis.members)} ${kpis.members === 1 ? 'socio' : 'socios'}`
+          ? `${formatCount(kpis.fees_with_debt)} con cuotas vencidas de ${formatCount(kpis.members)}`
           : 'No hay socios en el resultado'}
       </p>
     </div>
@@ -76,17 +113,12 @@ function MovementKpi({ kpis }) {
   )
 }
 
-export default function ReportKpis({ kpis, ageRanges, filters }) {
-  const withoutBirthDate = ageRanges.find((item) => item.key === NO_DATA_KEY)?.count ?? 0
+export default function ReportKpis({ kpis, filters }) {
   return (
     <section className={`${PANEL_CLASS} p-4 sm:p-5`} aria-label="Resumen del reporte">
       <KpiGrid columns={4}>
         <TotalKpi kpis={kpis} filters={filters} />
-        <KpiColumn
-          label="Edad promedio"
-          value={kpis.average_age == null ? '—' : `${formatDecimal(kpis.average_age)} años`}
-          caption={withoutBirthDate ? `${formatCount(withoutBirthDate)} sin fecha de nacimiento` : 'Sobre todas las personas'}
-        />
+        <IncompleteKpi kpis={kpis} />
         <FeesKpi kpis={kpis} />
         <MovementKpi kpis={kpis} />
       </KpiGrid>
