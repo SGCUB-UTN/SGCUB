@@ -21,6 +21,7 @@ MAX_CELL_LENGTH = 300
 class ListExportSerializer(serializers.Serializer):
     titulo = serializers.CharField(max_length=120)
     archivo = serializers.RegexField(r"^[a-z0-9-]{1,60}$")
+    incluir_fecha = serializers.BooleanField(required=False, default=True)
     descripcion = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
     columnas = serializers.ListField(
         child=serializers.CharField(max_length=60), min_length=1, max_length=MAX_COLUMNS
@@ -37,8 +38,8 @@ class ListExportSerializer(serializers.Serializer):
         return attrs
 
 
-def list_filename(name, generated_at):
-    return f"{name}-{generated_at:%Y-%m-%d}.pdf"
+def list_filename(name, generated_at, include_date=True):
+    return f"{name}-{generated_at:%Y-%m-%d}.pdf" if include_date else f"{name}.pdf"
 
 
 def render_list_pdf(data, generated_at):

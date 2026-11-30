@@ -338,6 +338,7 @@ export default function PeriodCuotasTable({
           <ExportMenu
             title={`Cuotas de ${formatPeriod(period)}`}
             filename={`cuotas-${period}`}
+            includeDate={false}
             columns={CUOTAS_EXPORT_COLUMNS}
             items={sorted}
             filters={[
@@ -379,6 +380,7 @@ export default function PeriodCuotasTable({
           <ExportMenu
             title={`Cuotas de ${formatPeriod(period)}: selección`}
             filename={`cuotas-${period}-seleccion`}
+            includeDate={false}
             columns={CUOTAS_EXPORT_COLUMNS}
             items={selectedRows}
           />

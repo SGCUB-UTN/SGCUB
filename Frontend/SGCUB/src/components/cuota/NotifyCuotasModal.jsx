@@ -22,9 +22,6 @@ const defaultMessage = (period) => [
   'Hola,',
   '',
   `Te escribimos para recordarte la cuota de ${formatPeriod(period)}. Si ya la abonaste, por favor desestimá este mensaje.`,
-  '',
-  'Saludos,',
-  'Tesorería del club',
 ].join('\n')
 
 function uniqueRecipients(rows) {
