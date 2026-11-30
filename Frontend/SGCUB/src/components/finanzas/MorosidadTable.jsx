@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react'
-import { FILTER_CLASS } from '../shared/listFilters'
 import { useNavigate } from 'react-router-dom'
 import DataTable from '../shared/DataTable'
-import FilterSelect from '../shared/FilterSelect'
-import CategoryFilter from '../shared/CategoryFilter'
 import SortableHeader from '../shared/SortableHeader'
 import TableMessageRow from '../shared/TableMessageRow'
 import TablePagination from '../shared/TablePagination'
@@ -11,27 +8,14 @@ import TableSearchInput from '../shared/TableSearchInput'
 import useOrdenTabla from '../../hooks/useOrdenTabla'
 import usePagination from '../../hooks/usePagination'
 import { matchesSearch } from '../shared/search'
-import { ALL_CATEGORIES, categoryMatches, categoryOptions } from '../shared/categoryFilters'
 import { formatAmount, formatDni } from '../personas/format'
-import { formatCount } from '../cuota/cuotaPeriod'
 import { profilePath } from './delinquencyFilters'
-import { MOROSIDAD_EXPORT_COLUMNS, downloadMorosidadCsv } from './morosidadCsv'
-import ExportMenu from '../shared/ExportMenu'
 import SelectionBar from '../shared/SelectionBar'
 import InactiveTag from '../shared/InactiveTag'
+import { PrimaryButton } from '../personas/tabs/parts'
 
 const HEADER_CLASS = 'px-4 py-3 normal-case tracking-normal font-semibold'
-const EXPORT_BUTTON_CLASS = 'inline-flex items-center justify-center gap-1.5 h-10 px-3 w-full sm:w-auto shrink-0 bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/40 text-on-surface rounded text-sm font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
-const NOTIFY_BUTTON_CLASS = 'inline-flex items-center justify-center gap-1.5 h-10 px-3 w-full sm:w-auto shrink-0 bg-primary text-on-primary hover:bg-primary/90 rounded text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 disabled:opacity-40 disabled:cursor-not-allowed'
 const CHECKBOX_CLASS = 'w-4 h-4 accent-primary cursor-pointer'
-
-const ALL = 'all'
-
-const TYPE_FILTERS = [
-  { value: ALL, label: 'Tipo: Todos' },
-  { value: 'Socio', label: 'Socios' },
-  { value: 'Jugador', label: 'Jugadores' },
-]
 
 const SORT_VALUES = {
   name: (fila) => `${fila.apellido}, ${fila.nombre}`,
@@ -46,11 +30,6 @@ const TYPE_BADGES = {
 }
 
 const sumDebt = (rows) => rows.reduce((total, row) => total + Number(row.monto_adeudado ?? 0), 0)
-const countBy = (rows, key) => rows.reduce((acc, row) => {
-  const value = row[key]
-  if (value) acc[value] = (acc[value] ?? 0) + 1
-  return acc
-}, {})
 
 function SelectAllCheckbox({ rows, selectedIds, onChange }) {
   const selectedCount = rows.filter((row) => selectedIds.has(row.socio_id)).length
@@ -80,27 +59,12 @@ function MorosidadTable({
 }) {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
-  const [type, setType] = useState(ALL)
-  const [category, setCategory] = useState(ALL_CATEGORIES)
-
-  const typeCounts = useMemo(() => ({ ...countBy(filas, 'tipo'), [ALL]: filas.length }), [filas])
-  const categories = useMemo(() => categoryOptions(filas), [filas])
-  const hasUncategorized = filas.some((row) => row.tipo === 'Jugador' && !row.categoria_id)
-  const categoryLocked = type === 'Socio'
-
-  const changeType = (nextType) => {
-    setType(nextType)
-    if (nextType === 'Socio') setCategory(ALL_CATEGORIES)
-  }
 
   const matching = useMemo(() => {
     const text = search.trim()
-    return filas.filter((row) => {
-      if (type !== ALL && row.tipo !== type) return false
-      if (!categoryMatches(row, category)) return false
-      return !text || matchesSearch(text, [row.apellido, row.nombre, row.dni, row.numero_socio])
-    })
-  }, [filas, search, type, category])
+    if (!text) return filas
+    return filas.filter((row) => matchesSearch(text, [row.apellido, row.nombre, row.dni, row.numero_socio]))
+  }, [filas, search])
 
   const { ordenadas: sorted, orden: sort, ordenarPor: sortBy } = useOrdenTabla(matching, SORT_VALUES)
   const { visibleRows, withPageReset, paginationProps } = usePagination(sorted)
@@ -110,58 +74,16 @@ function MorosidadTable({
 
   return (
     <div className="min-w-0">
-      <div className="px-4 sm:px-5 py-4 border-b border-outline-variant/20 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
-        <div className="flex flex-1 min-w-0 flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
-          <TableSearchInput
-            value={search}
-            onChange={withPageReset(setSearch)}
-            placeholder="Nombre, DNI o N° de socio"
-            label="Buscar morosos"
-          />
-          <FilterSelect
-            className={FILTER_CLASS}
-            value={type}
-            onChange={(event) => withPageReset(changeType)(event.target.value)}
-            aria-label="Filtrar por tipo"
-          >
-            {TYPE_FILTERS.map((filter) => (
-              <option key={filter.value} value={filter.value}>
-                {`${filter.label} (${formatCount(typeCounts[filter.value] ?? 0)})`}
-              </option>
-            ))}
-          </FilterSelect>
-          <CategoryFilter
-            value={category}
-            categories={categories}
-            hasUncategorized={hasUncategorized}
-            onChange={withPageReset(setCategory)}
-            disabled={categoryLocked}
-            disabledReason="Los socios no tienen categoría"
-          />
-        </div>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 xl:shrink-0">
-          <button
-            type="button"
-            onClick={onNotify}
-            disabled={selectedRows.length === 0}
-            className={NOTIFY_BUTTON_CLASS}
-            title={selectedRows.length === 0 ? 'Seleccioná los socios a notificar' : 'Notifica por email a los socios seleccionados'}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">notifications</span>
-            Notificar
-            {selectedRows.length > 0 && <span className="tabular-nums">({formatCount(selectedRows.length)})</span>}
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadMorosidadCsv(sorted)}
-            disabled={sorted.length === 0}
-            className={EXPORT_BUTTON_CLASS}
-            title="Exporta los socios morosos que se ven con la búsqueda y el filtro actuales"
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">file_download</span>
-            Exportar listado
-          </button>
-        </div>
+      <div className="px-4 sm:px-5 py-4 border-b border-outline-variant/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <TableSearchInput
+          value={search}
+          onChange={withPageReset(setSearch)}
+          placeholder="Nombre, DNI o N° de socio"
+          label="Buscar morosos"
+        />
+        {selectedRows.length === 0 && (
+          <p className="text-base text-on-surface-variant">Marcá socios en la lista para notificarlos por email.</p>
+        )}
       </div>
 
       {selectedRows.length > 0 && (
@@ -172,12 +94,7 @@ function MorosidadTable({
           detail={<>Deuda total <strong className="font-semibold text-on-surface tabular-nums">{formatAmount(sumDebt(selectedRows))}</strong></>}
           onClear={onClearSelection}
         >
-          <ExportMenu
-            title="Morosidad: socios seleccionados"
-            filename="morosos-seleccionados"
-            columns={MOROSIDAD_EXPORT_COLUMNS}
-            items={selectedRows}
-          />
+          <PrimaryButton icon="notifications" onClick={onNotify}>Notificar por email</PrimaryButton>
         </SelectionBar>
       )}
 
@@ -199,7 +116,7 @@ function MorosidadTable({
           colSpan={5}
           isLoading={false}
           isEmpty={visibleRows.length === 0}
-          emptyText={matching.length === 0 ? 'Ningún socio moroso coincide con la búsqueda o los filtros.' : 'No hay socios con deuda vencida.'}
+          emptyText={matching.length === 0 ? 'Ningún socio moroso coincide con la búsqueda.' : 'No hay socios con deuda vencida.'}
         />
 
         {visibleRows.map((fila) => {

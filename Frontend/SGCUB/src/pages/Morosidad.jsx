@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { downloadDelinquencyPdf, getReporteMorosidad } from '../api/morosidad'
+import { downloadReporteMorosidad, getReporteMorosidad } from '../api/morosidad'
 import MorosidadFilters from '../components/finanzas/MorosidadFilters'
 import MorosidadReport from '../components/finanzas/MorosidadReport'
 import { ALL_PERIODS, defaultReference } from '../components/finanzas/delinquencyFilters'
 import PageHeader from '../components/shared/PageHeader'
 import SectionHeading from '../components/shared/SectionHeading'
-import { SecondaryButton } from '../components/personas/tabs/parts'
+import ReportExportMenu from '../components/shared/ReportExportMenu'
 import useCategorias from '../hooks/useCategorias'
 
 const PANEL_CLASS = 'min-w-0 bg-surface-container-lowest border border-outline-variant/30 rounded-lg shadow-sm overflow-hidden'
@@ -18,8 +18,6 @@ function Morosidad() {
   const { categorias } = useCategorias()
   const [filters, setFilters] = useState(INITIAL_FILTERS)
   const [result, setResult] = useState({ key: null, reporte: null, error: '' })
-  const [isExporting, setIsExporting] = useState(false)
-  const [exportError, setExportError] = useState('')
 
   const requestKey = JSON.stringify(filters)
   const isLoading = result.key !== requestKey
@@ -38,24 +36,11 @@ function Morosidad() {
   }, [filters])
 
   const changeFilters = (changes) => {
-    setExportError('')
     setFilters((current) => {
       const next = { ...current, ...changes }
       if (changes.periodo && changes.periodo !== current.periodo) next.referencia = defaultReference(changes.periodo)
       return next
     })
-  }
-
-  const exportPdf = async () => {
-    setExportError('')
-    setIsExporting(true)
-    try {
-      await downloadDelinquencyPdf(filters)
-    } catch (requestError) {
-      setExportError(requestError.response?.data?.detail || 'No se pudo generar el PDF del reporte.')
-    } finally {
-      setIsExporting(false)
-    }
   }
 
   return (
@@ -64,16 +49,12 @@ function Morosidad() {
         breadcrumb={[{ label: 'Finanzas' }, { label: 'Reporte de morosidad' }]}
         title="Reporte de morosidad"
         actions={(
-          <SecondaryButton
-            icon={isExporting ? 'progress_activity' : 'picture_as_pdf'}
-            onClick={exportPdf}
-            disabled={isLoading || isExporting || !result.reporte}
-          >
-            {isExporting ? 'Generando PDF...' : 'Exportar PDF'}
-          </SecondaryButton>
+          <ReportExportMenu
+            onExport={(format) => downloadReporteMorosidad(filters, format)}
+            disabled={isLoading || !result.reporte}
+          />
         )}
       />
-      {exportError && <p className="text-sm text-error" role="alert">{exportError}</p>}
 
       <section className={PANEL_CLASS} aria-labelledby="morosidad-filters-title">
         <SectionHeading id="morosidad-filters-title" icon="filter_alt" title="Filtros" className={HEADING_CLASS} />

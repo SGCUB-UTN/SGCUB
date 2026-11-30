@@ -1,5 +1,5 @@
 import { api } from './conf'
-import { errorDetailFrom, savePdfResponse } from './download'
+import { errorDetailFrom, saveFileResponse } from './download'
 import { ALL_PERIODS } from '../components/finanzas/delinquencyFilters'
 
 const reportEndpoint = 'finanzas/morosidad/'
@@ -21,12 +21,17 @@ export const getReporteMorosidad = async (filters) => {
   return response.data
 }
 
-export const downloadDelinquencyPdf = async (filters) => {
+const FILE_TYPES = {
+  pdf: { type: 'application/pdf', fallback: 'reporte-morosidad.pdf' },
+  csv: { type: 'text/csv', fallback: 'reporte-morosidad.csv' },
+}
+
+export const downloadReporteMorosidad = async (filters, format) => {
   let response
   try {
-    response = await api.get(`${reportEndpoint}pdf/`, { params: buildReportParams(filters), responseType: 'blob' })
+    response = await api.get(`${reportEndpoint}${format}/`, { params: buildReportParams(filters), responseType: 'blob' })
   } catch (requestError) {
     throw await errorDetailFrom(requestError)
   }
-  savePdfResponse(response, 'reporte-morosidad.pdf')
+  saveFileResponse(response, FILE_TYPES[format].fallback, FILE_TYPES[format].type)
 }
