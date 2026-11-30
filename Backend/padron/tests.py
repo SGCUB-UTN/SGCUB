@@ -2564,6 +2564,9 @@ class PadronReportTests(APITestCase):
         self.assertEqual(1, kpis["fees_up_to_date"])
         self.assertEqual(1, kpis["fees_with_debt"])
         self.assertEqual(50.0, kpis["fees_up_to_date_share"])
+        people = {row["dni"]: row for row in self.report()["people"]}
+        self.assertEqual(Decimal("1000.00"), Decimal(str(people[debtor.persona.dni]["debt"])))
+        self.assertEqual(0, len([row for row in people.values() if row["debt"] is None and "socio" in row["profiles"]]))
         self.assertEqual(self.today.year, kpis["year"])
         self.assertIn("joins_year", kpis)
         self.assertIn("leaves_year", kpis)

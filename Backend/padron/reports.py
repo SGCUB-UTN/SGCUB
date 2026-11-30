@@ -4,7 +4,7 @@ from statistics import mean
 from django.db.models import Q
 from django.utils import timezone
 
-from documental.services import build_padron_documental
+from documental.services import build_padron_documental, family_contacts, is_minor
 from finanzas.models import OVERDUE_CUOTA_STATES, Cuota
 from finanzas.services import pending_amounts
 
@@ -65,6 +65,7 @@ WITHOUT_COVERAGE = "sin"
 COVERAGE_LABELS = {WITH_COVERAGE: "Con obra social", WITHOUT_COVERAGE: "Sin obra social"}
 NO_COVERAGE_LABEL = "Sin obra social"
 NO_LEAGUE_LABEL = "Sin liga"
+REPORT_VIEWS = ("gender", "localities", "education", "health_insurance", "vaccination", "documentation", "seniority", "leagues")
 
 ENABLED = "habilitado"
 DISABLED = "inhabilitado"
@@ -211,6 +212,10 @@ def build_row(persona, documentation, today):
         "education": None if player is None else (player.nivel_educacion or NO_DATA),
         "categories": categories_of(player, teacher),
         "leagues": leagues_of(player),
+        "phone": persona.telefono or "",
+        "minor": player is not None and is_minor(persona),
+        "contacts": family_contacts(player) if player is not None and is_minor(persona) else [],
+        "debt": None,
         "documentation": documentation.get(persona.persona_id) if active else None,
         "join_date": join_date_of(member, teacher),
         "leave_date": None if active else leave_date_of(member, teacher),
@@ -230,7 +235,7 @@ def report_people():
             "socio__jugador__categoria_secundaria",
             "docente__estado",
         )
-        .prefetch_related("docente__categorias_docente__categoria", "socio__jugador__ligas")
+        .prefetch_related("docente__categorias_docente__categoria", "socio__jugador__ligas", "socio__jugador__vinculos_familiares__persona")
         .order_by("apellido", "nombre", "pk")
     )
 
@@ -300,6 +305,7 @@ def parse_report_filters(params):
         "vaccination": _choices(params, "vaccination", VACCINATION_LABELS),
         "documentation": _choices(params, "documentation", DOCUMENTATION_LABELS),
     }
+    filters["view"] = params.get("view") if params.get("view") in REPORT_VIEWS else None
     if filters["age_min"] is not None and filters["age_max"] is not None and filters["age_min"] > filters["age_max"]:
         raise ReportFilterError("La edad mínima no puede ser mayor que la edad máxima.")
     return filters
@@ -482,12 +488,19 @@ def debtors_among(persona_ids):
         .prefetch_related("items")
     )
     pending = pending_amounts(cuotas)
-    return {cuota.movimiento.cuenta_corriente.socio.persona_id for cuota in cuotas if pending[cuota.pk] > 0}
+    debts = Counter()
+    for cuota in cuotas:
+        if pending[cuota.pk] > 0:
+            debts[cuota.movimiento.cuenta_corriente.socio.persona_id] += pending[cuota.pk]
+    return debts
 
 
 def fee_kpis(rows):
     members = [row["persona_id"] for row in rows if MEMBER_PROFILE in row["profiles"]]
     debtors = debtors_among(members)
+    for row in rows:
+        if MEMBER_PROFILE in row["profiles"]:
+            row["debt"] = debtors.get(row["persona_id"], 0)
     up_to_date = len(members) - len(debtors)
     return {
         "members": len(members),
