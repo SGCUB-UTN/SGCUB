@@ -7,17 +7,19 @@ const TONES = {
   danger: 'border-error/30 text-error hover:bg-error-container/40',
 }
 
-export default function RowIconButton({ tone = 'neutral', label, disabledReason, busy = false, onClick, children }) {
+export default function RowIconButton({ tone = 'neutral', label, disabledReason, busy = false, onClick, children, ref, ...rest }) {
   const disabled = Boolean(disabledReason) || busy
   return (
     <button
+      {...rest}
+      ref={ref}
       type="button"
       aria-label={disabledReason ? `${label}: ${disabledReason}` : label}
       aria-disabled={disabled || undefined}
       title={disabledReason || label}
       onClick={(event) => {
         event.stopPropagation()
-        if (!disabled) onClick()
+        if (!disabled) onClick?.(event)
       }}
       onKeyDown={(event) => event.stopPropagation()}
       className={`${BASE_CLASS} ${TONES[tone]}`}
