@@ -10,11 +10,12 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from configuracion.services import club_name
 
+from .pdf_header import report_header
 from .pdf_utils import format_amount, table
 
 PAGE_SIZE = landscape(A4)
 MARGIN = 15 * mm
-COLUMN_SHARES = (0.26, 0.10, 0.09, 0.17, 0.11, 0.13, 0.14)
+COLUMN_SHARES = (0.24, 0.09, 0.08, 0.18, 0.13, 0.14, 0.14)
 HEADERS = ["Socio / Jugador", "DNI", "Tipo", "Categoría", "Cuotas adeudadas", "Recargos por mora", "Monto deuda"]
 
 
@@ -67,12 +68,11 @@ def summary_text(report):
 
 def render_delinquency_pdf(report):
     styles = getSampleStyleSheet()
-    title = ParagraphStyle("Titulo", parent=styles["Title"], alignment=0, spaceAfter=2)
     subtitle = ParagraphStyle("Subtitulo", parent=styles["Normal"], textColor=colors.HexColor("#5f6368"))
 
     width = PAGE_SIZE[0] - 2 * MARGIN
     rows = report["filas"]
-    tipo = report.get("tipo", "Todos los socios")
+    tipo = report.get("tipo", "Socios y jugadores")
     periodo = report.get("periodo", "Todos los períodos")
     header_parts = [
         f"Generado el {report['fecha']:%d/%m/%Y %H:%M}",
@@ -85,10 +85,8 @@ def render_delinquency_pdf(report):
         header_parts.append("Incluye socios de baja")
 
     story = [
-        Paragraph(escape(club_name()), subtitle),
-        Paragraph("Reporte de morosidad", title),
-        Paragraph(escape(" · ".join(header_parts)), subtitle),
-        Spacer(1, 2 * mm),
+        *report_header("Reporte de morosidad", [" · ".join(header_parts)], width),
+        Spacer(1, 3 * mm),
         Paragraph(escape(summary_text(report)), styles["Normal"]),
         Spacer(1, 6 * mm),
     ]

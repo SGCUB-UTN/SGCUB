@@ -2,13 +2,13 @@ import csv
 from io import BytesIO, StringIO
 from xml.sax.saxutils import escape
 
-from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from configuracion.services import club_name
+from finanzas.pdf_header import report_header
 from finanzas.pdf_utils import table
 
 from .models import Categoria, Genero, Localidad
@@ -240,16 +240,11 @@ def people_table(people, width, styles):
 
 def render_report_pdf(report, filters, generated_at):
     styles = getSampleStyleSheet()
-    title = ParagraphStyle("Titulo", parent=styles["Title"], alignment=0, spaceAfter=2)
-    subtitle = ParagraphStyle("Subtitulo", parent=styles["Normal"], textColor=colors.HexColor("#5f6368"))
     heading = ParagraphStyle("Seccion", parent=styles["Heading3"], spaceBefore=4, spaceAfter=4)
     width = PAGE_SIZE[0] - 2 * MARGIN
 
     story = [
-        Paragraph(escape(club_name()), subtitle),
-        Paragraph("Reporte del padrón", title),
-        Paragraph(escape(f"Generado el {generated_at:%d/%m/%Y %H:%M}"), subtitle),
-        Paragraph(escape(" · ".join(filter_parts(filters))), subtitle),
+        *report_header("Reporte del padrón", [f"Generado el {generated_at:%d/%m/%Y %H:%M}", " · ".join(filter_parts(filters))], width),
         Spacer(1, 3 * mm),
         Paragraph(escape(kpi_text(report["kpis"])), styles["Normal"]),
         Spacer(1, 4 * mm),

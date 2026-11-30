@@ -18,7 +18,7 @@ GENDER_LABELS = {
     "F": "Todas las femeninas",
 }
 AFFILIATION_LABELS = {
-    "todos": "Todos los socios",
+    "todos": "Socios y jugadores",
     "socios": "Solo socios",
     "jugadores": "Solo jugadores",
 }

@@ -2,23 +2,20 @@ import csv
 from io import BytesIO, StringIO
 from xml.sax.saxutils import escape
 
-from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from configuracion.services import club_name
 
 from .delinquency import PLAYER_TYPE
 from .pdf_utils import format_amount, table
-from .receipts import get_club_logo_flowable
+from .pdf_header import report_header
 from .scholarship_report import MODE_LABELS, SCHEDULED
 
 PAGE_SIZE = landscape(A4)
 MARGIN = 15 * mm
-LOGO_COLUMN = 30 * mm
-MUTED = colors.HexColor("#5f6368")
 COLUMN_SHARES = (0.24, 0.09, 0.20, 0.10, 0.17, 0.20)
 CANCELLED_COLUMN_SHARES = (0.18, 0.07, 0.15, 0.08, 0.14, 0.16, 0.22)
 CANCELLED = "Cancelada"
@@ -98,30 +95,6 @@ def summary_text(report):
     ])
 
 
-def header_block(report, styles, width):
-    club_style = ParagraphStyle("Club", parent=styles["Normal"], textColor=MUTED)
-    title_style = ParagraphStyle("Titulo", parent=styles["Title"], alignment=0, spaceBefore=0, spaceAfter=2)
-    meta_style = ParagraphStyle("Meta", parent=styles["Normal"], textColor=MUTED)
-    meta = [f"Generado el {report['fecha']:%d/%m/%Y %H:%M}", *filter_parts(report)]
-    text = [
-        Paragraph(escape(club_name()), club_style),
-        Paragraph("Reporte de becados", title_style),
-        Paragraph(escape(" · ".join(meta)), meta_style),
-    ]
-    logo = get_club_logo_flowable(max_width=24 * mm, max_height=24 * mm)
-    if logo is None:
-        return text
-    block = Table([[logo, text]], colWidths=[LOGO_COLUMN, width - LOGO_COLUMN], hAlign="LEFT")
-    block.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-    ]))
-    return [block]
-
-
 def format_date(value):
     return f"{value:%d/%m/%Y}" if value else ""
 
@@ -168,7 +141,7 @@ def render_scholarship_pdf(report):
     shares = CANCELLED_COLUMN_SHARES if with_cancellation else COLUMN_SHARES
 
     story = [
-        *header_block(report, styles, width),
+        *report_header("Reporte de becados", [" · ".join([f"Generado el {report['fecha']:%d/%m/%Y %H:%M}", *filter_parts(report)])], width),
         Spacer(1, 3 * mm),
         Paragraph(escape(summary_text(report)), styles["Normal"]),
         Spacer(1, 6 * mm),

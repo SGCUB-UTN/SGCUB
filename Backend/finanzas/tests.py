@@ -3726,7 +3726,7 @@ class ReporteMorosidadPdfTests(APITestCase):
 		self.assertIn(b"Mora, Rosa", response.content)
 		self.assertIn(b"78901240", response.content)
 		self.assertIn(b"$ 1.000,00", response.content)
-		self.assertIn(b"Tipo: Todos los socios", response.content)
+		self.assertIn(b"Tipo: Socios y jugadores", response.content)
 		self.assertNotIn(b"Alcance:", response.content)
 		self.assertNotIn(b"Paz, Luis", response.content)
 
