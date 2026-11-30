@@ -1,18 +1,19 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { downloadReportePadron } from '../api/reportesPadron'
 import PadronReportCharts from '../components/reportes/PadronReportCharts'
 import PadronReportFilters from '../components/reportes/PadronReportFilters'
 import PadronReportTable from '../components/reportes/PadronReportTable'
-import { INITIAL_FILTERS, activeFilterCount, sameFilters } from '../components/reportes/reportFilters'
-import { EmptyState, SecondaryButton } from '../components/personas/tabs/parts'
+import { INITIAL_FILTERS, activeFilterCount, filtersFromParams, paramsFromFilters, sameFilters } from '../components/reportes/reportFilters'
+import { EmptyState } from '../components/personas/tabs/parts'
+import LoadErrorBanner from '../components/shared/LoadErrorBanner'
 import PageHeader from '../components/shared/PageHeader'
+import ReportExportMenu from '../components/shared/ReportExportMenu'
 import SectionHeading from '../components/shared/SectionHeading'
 import { SkeletonBlock, SkeletonStatus } from '../components/shared/Skeleton'
 import { PANEL_BODY_CLASS, PANEL_CLASS, PANEL_HEADING_CLASS } from '../components/shared/panel'
 import { TEXT_BUTTON_CLASS } from '../components/shared/textButton'
 import useReportePadron from '../hooks/useReportePadron'
-
-const EXPORT_LABELS = { pdf: 'PDF', csv: 'CSV' }
 
 function FilterCountBadge({ count }) {
   if (!count) return null
@@ -38,50 +39,25 @@ function ReportSkeleton() {
 }
 
 function ReportesPadron() {
-  const [draft, setDraft] = useState(INITIAL_FILTERS)
-  const [applied, setApplied] = useState(INITIAL_FILTERS)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const applied = useMemo(() => filtersFromParams(searchParams), [searchParams])
+  const appliedKey = JSON.stringify(applied)
+  const [draftState, setDraftState] = useState({ base: null, value: INITIAL_FILTERS })
   const [filtersOpen, setFiltersOpen] = useState(true)
-  const [exporting, setExporting] = useState(null)
-  const [exportError, setExportError] = useState('')
-  const { report, error, isLoading } = useReportePadron(applied)
+  const { report, error, isLoading, retry } = useReportePadron(applied)
 
+  const draft = draftState.base === appliedKey ? draftState.value : applied
   const pendingChanges = !sameFilters(draft, applied)
   const canClear = !sameFilters(draft, INITIAL_FILTERS) || !sameFilters(applied, INITIAL_FILTERS)
 
-  const changeDraft = (changes) => setDraft((current) => ({ ...current, ...changes }))
+  const changeDraft = (changes) => setDraftState({ base: appliedKey, value: { ...draft, ...changes } })
 
-  const apply = () => {
-    setExportError('')
-    setApplied(draft)
-  }
+  const apply = () => setSearchParams(paramsFromFilters(draft), { replace: true })
 
   const clear = () => {
-    setExportError('')
-    setDraft(INITIAL_FILTERS)
-    setApplied(INITIAL_FILTERS)
+    setDraftState({ base: null, value: INITIAL_FILTERS })
+    setSearchParams({}, { replace: true })
   }
-
-  const exportReport = async (format) => {
-    setExportError('')
-    setExporting(format)
-    try {
-      await downloadReportePadron(applied, format)
-    } catch (requestError) {
-      setExportError(requestError.response?.data?.detail || `No se pudo generar el ${EXPORT_LABELS[format]} del reporte.`)
-    } finally {
-      setExporting(null)
-    }
-  }
-
-  const exportButton = (format, icon) => (
-    <SecondaryButton
-      icon={exporting === format ? 'progress_activity' : icon}
-      onClick={() => exportReport(format)}
-      disabled={isLoading || exporting !== null || !report}
-    >
-      {exporting === format ? `Generando ${EXPORT_LABELS[format]}...` : `Exportar ${EXPORT_LABELS[format]}`}
-    </SecondaryButton>
-  )
 
   return (
     <div className="w-full flex flex-col gap-5 pb-8">
@@ -90,12 +66,14 @@ function ReportesPadron() {
         title="Reportes del padrón"
         actions={(
           <>
-            {exportButton('pdf', 'picture_as_pdf')}
-            {exportButton('csv', 'table_view')}
+            {pendingChanges && <p className="text-base text-on-surface-variant">Aplicá los filtros para exportar.</p>}
+            <ReportExportMenu
+              onExport={(format) => downloadReportePadron(applied, format)}
+              disabled={isLoading || !report || pendingChanges}
+            />
           </>
         )}
       />
-      {exportError && <p className="text-sm text-error" role="alert">{exportError}</p>}
 
       <section className={PANEL_CLASS} aria-labelledby="padron-report-filters-title">
         <SectionHeading
@@ -137,7 +115,7 @@ function ReportesPadron() {
       </section>
 
       {error ? (
-        <p className="text-sm text-error" role="alert">{error}</p>
+        <LoadErrorBanner message={error} onRetry={retry} />
       ) : !report ? (
         <ReportSkeleton />
       ) : (
@@ -147,7 +125,7 @@ function ReportesPadron() {
           ) : (
             <div className="flex flex-col gap-4">
               <PadronReportCharts report={report} />
-              <PadronReportTable key={JSON.stringify(applied)} people={report.people} />
+              <PadronReportTable key={appliedKey} people={report.people} />
             </div>
           )}
         </div>

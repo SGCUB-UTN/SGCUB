@@ -95,3 +95,38 @@ export const selectionSummary = (value, options, allLabel) => {
 }
 
 export const toggled = (value, item) => (value.includes(item) ? value.filter((current) => current !== item) : [...value, item])
+
+const LIST_FILTERS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'education', 'coverage', 'health_insurance', 'vaccination', 'documentation']
+
+const AGE_PATTERN = /^\d{1,3}$/
+
+export const filtersFromParams = (params) => {
+  const entity = params.get('entity') ?? ''
+  const status = params.get('status') ?? INITIAL_FILTERS.status
+  const ageMin = params.get('age_min') ?? ''
+  const ageMax = params.get('age_max') ?? ''
+  const filters = {
+    ...INITIAL_FILTERS,
+    entity: ENTITY_OPTIONS.some((option) => option.value === entity) ? entity : INITIAL_FILTERS.entity,
+    status: STATUS_OPTIONS.some((option) => option.value === status) ? status : INITIAL_FILTERS.status,
+    age_min: AGE_PATTERN.test(ageMin) ? ageMin : '',
+    age_max: AGE_PATTERN.test(ageMax) ? ageMax : '',
+  }
+  LIST_FILTERS.forEach((name) => {
+    const value = params.get(name)
+    filters[name] = value ? value.split(',').filter(Boolean) : []
+  })
+  return filters
+}
+
+export const paramsFromFilters = (filters) => {
+  const params = {}
+  if (filters.entity !== INITIAL_FILTERS.entity) params.entity = filters.entity
+  if (filters.status !== INITIAL_FILTERS.status) params.status = filters.status
+  if (filters.age_min !== '') params.age_min = filters.age_min
+  if (filters.age_max !== '') params.age_max = filters.age_max
+  LIST_FILTERS.forEach((name) => {
+    if (filters[name].length) params[name] = filters[name].join(',')
+  })
+  return params
+}
