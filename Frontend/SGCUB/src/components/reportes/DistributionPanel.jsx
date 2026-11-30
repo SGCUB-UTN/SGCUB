@@ -51,12 +51,12 @@ function DistributionRows({ items, total, colors }) {
   )
 }
 
-export default function DistributionPanel({ charts, total, value, onChange }) {
+export default function DistributionPanel({ charts, total, players, value, onChange }) {
   const [expanded, setExpanded] = useState(false)
   const dimension = dimensionOf(value)
   const allItems = charts[dimension.value] ?? []
   const items = dimension.hideEmpty ? allItems.filter((item) => item.count > 0) : allItems
-  const base = dimension.overTotal ? total : countOf(items)
+  const base = dimension.overTotal ? total : dimension.overPlayers ? players : countOf(items)
   const visible = expanded ? items : items.slice(0, VISIBLE_LIMIT)
   const hidden = items.length - visible.length
 

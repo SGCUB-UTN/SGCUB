@@ -45,7 +45,7 @@ function Morosidad() {
   return (
     <div className="w-full flex flex-col gap-5 pb-8">
       <PageHeader
-        breadcrumb={[{ label: 'Finanzas' }, { label: 'Reporte de morosidad' }]}
+        breadcrumb={[{ label: 'Reportes' }, { label: 'Morosidad' }]}
         title="Reporte de morosidad"
         actions={(
           <ReportExportMenu

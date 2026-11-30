@@ -8,7 +8,7 @@ const EXPORT_FORMATS = {
   csv: { path: 'csv/', type: 'text/csv;charset=utf-8', fallbackName: 'reporte-padron.csv' },
 }
 
-const LIST_PARAMS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'education', 'coverage', 'health_insurance', 'vaccination', 'documentation']
+const LIST_PARAMS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'league', 'education', 'coverage', 'health_insurance', 'vaccination', 'documentation']
 
 export const buildReportParams = (filters) => {
   const params = { status: filters.status }

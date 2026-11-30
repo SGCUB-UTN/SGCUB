@@ -9,6 +9,7 @@ export const DIMENSIONS = [
   { value: 'seniority', label: 'Antigüedad como socio', caption: 'Solo socios.', empty: 'No hay socios en el resultado.' },
   { value: 'localities', label: 'Localidad' },
   { value: 'categories', label: 'Categoría', caption: 'Una persona puede estar en más de una categoría, por eso los porcentajes pueden sumar más de 100 %.', overTotal: true, empty: 'Nadie del resultado tiene categoría asignada.' },
+  { value: 'leagues', label: 'Liga', caption: 'Solo jugadores. Un jugador puede estar en más de una liga, por eso los porcentajes pueden sumar más de 100 %.', overPlayers: true, empty: 'No hay jugadores en el resultado.' },
   { value: 'education', label: 'Nivel educativo', caption: PLAYERS_ONLY, hideEmpty: true, empty: 'No hay jugadores en el resultado.' },
   { value: 'health_insurance', label: 'Obra social', caption: PLAYERS_ONLY, empty: 'No hay jugadores en el resultado.' },
   { value: 'vaccination', label: 'Vacunación', caption: PLAYERS_ONLY, colors: STATUS_COLORS.vaccination, empty: 'No hay jugadores en el resultado.' },

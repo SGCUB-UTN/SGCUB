@@ -7,7 +7,9 @@ import MembershipEvolutionChart from '../components/reportes/MembershipEvolution
 import ReportKpis from '../components/reportes/ReportKpis'
 import PadronReportFilters from '../components/reportes/PadronReportFilters'
 import PadronReportTable from '../components/reportes/PadronReportTable'
-import { INITIAL_FILTERS, activeFilterCount, filtersFromParams, paramsFromFilters, sameFilters } from '../components/reportes/reportFilters'
+import { INITIAL_FILTERS, filtersFromParams, paramsFromFilters, sameFilters } from '../components/reportes/reportFilters'
+import AppliedFilterChips from '../components/reportes/AppliedFilterChips'
+import useFilterOptions from '../components/reportes/useFilterOptions'
 import { EmptyState } from '../components/personas/tabs/parts'
 import LoadErrorBanner from '../components/shared/LoadErrorBanner'
 import PageHeader from '../components/shared/PageHeader'
@@ -15,17 +17,7 @@ import ReportExportMenu from '../components/shared/ReportExportMenu'
 import SectionHeading from '../components/shared/SectionHeading'
 import { SkeletonBlock, SkeletonStatus } from '../components/shared/Skeleton'
 import { PANEL_BODY_CLASS, PANEL_CLASS, PANEL_HEADING_CLASS } from '../components/shared/panel'
-import { TEXT_BUTTON_CLASS } from '../components/shared/textButton'
 import useReportePadron from '../hooks/useReportePadron'
-
-function FilterCountBadge({ count }) {
-  if (!count) return null
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-semibold tabular-nums">
-      {count} {count === 1 ? 'filtro activo' : 'filtros activos'}
-    </span>
-  )
-}
 
 const VIEW_PARAM = 'ver'
 
@@ -48,7 +40,7 @@ function ReportesPadron() {
   const applied = useMemo(() => filtersFromParams(searchParams), [searchParams])
   const appliedKey = JSON.stringify(applied)
   const [draftState, setDraftState] = useState({ base: null, value: INITIAL_FILTERS })
-  const [filtersOpen, setFiltersOpen] = useState(true)
+  const filterOptions = useFilterOptions()
   const { report, error, isLoading, retry } = useReportePadron(applied)
 
   const draft = draftState.base === appliedKey ? draftState.value : applied
@@ -67,13 +59,18 @@ function ReportesPadron() {
     setSearchParams(withView({}), { replace: true })
   }
 
+  const removeFilter = (reset) => {
+    setDraftState({ base: null, value: INITIAL_FILTERS })
+    setSearchParams(withView(paramsFromFilters({ ...applied, ...reset })), { replace: true })
+  }
+
   const changeView = (nextView) => setSearchParams(withView(paramsFromFilters(applied), nextView), { replace: true })
 
   return (
     <div className="w-full flex flex-col gap-5 pb-8">
       <PageHeader
-        breadcrumb={[{ label: 'Personas' }, { label: 'Reportes' }]}
-        title="Reportes del padrón"
+        breadcrumb={[{ label: 'Reportes' }, { label: 'Padrón' }]}
+        title="Reporte del padrón"
         actions={(
           <>
             {pendingChanges && <p className="text-base text-on-surface-variant">Aplicá los filtros para exportar.</p>}
@@ -91,37 +88,21 @@ function ReportesPadron() {
           icon="filter_alt"
           title="Filtros"
           className={PANEL_HEADING_CLASS}
-          actions={(
-            <>
-              {pendingChanges && <span className="text-sm text-on-surface-variant">Hay cambios sin aplicar</span>}
-              <FilterCountBadge count={activeFilterCount(applied)} />
-              <button
-                type="button"
-                onClick={() => setFiltersOpen((current) => !current)}
-                aria-expanded={filtersOpen}
-                aria-controls="padron-report-filters"
-                className={`${TEXT_BUTTON_CLASS} text-sm`}
-              >
-                {filtersOpen ? 'Ocultar' : 'Mostrar'}
-                <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
-                  {filtersOpen ? 'expand_less' : 'expand_more'}
-                </span>
-              </button>
-            </>
-          )}
+          actions={pendingChanges && <span className="text-base text-on-surface-variant">Hay cambios sin aplicar</span>}
         />
-        {filtersOpen && (
-          <div id="padron-report-filters" className={PANEL_BODY_CLASS}>
-            <PadronReportFilters
-              filters={draft}
-              onChange={changeDraft}
-              onApply={apply}
-              onClear={clear}
-              canApply={pendingChanges}
-              canClear={canClear}
-            />
-          </div>
-        )}
+        <div className={`${PANEL_BODY_CLASS} flex flex-col gap-4`}>
+          <AppliedFilterChips filters={applied} options={filterOptions} onRemove={removeFilter} />
+          <PadronReportFilters
+            key={appliedKey}
+            filters={draft}
+            options={filterOptions}
+            onChange={changeDraft}
+            onApply={apply}
+            onClear={clear}
+            canApply={pendingChanges}
+            canClear={canClear}
+          />
+        </div>
       </section>
 
       {error ? (
@@ -135,7 +116,7 @@ function ReportesPadron() {
           ) : (
             <div className="flex flex-col gap-4">
               <ReportKpis kpis={report.kpis} ageRanges={report.charts.age_ranges} filters={applied} />
-              <DistributionPanel charts={report.charts} total={report.kpis.total} value={view} onChange={changeView} />
+              <DistributionPanel charts={report.charts} total={report.kpis.total} players={report.kpis.players} value={view} onChange={changeView} />
               <PadronReportTable key={appliedKey} people={report.people} />
               <MembershipEvolutionChart evolution={report.evolution} />
             </div>

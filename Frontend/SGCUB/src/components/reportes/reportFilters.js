@@ -69,6 +69,7 @@ export const INITIAL_FILTERS = {
   gender: [],
   locality: [],
   category: [],
+  league: [],
   education: [],
   coverage: [],
   health_insurance: [],
@@ -76,7 +77,9 @@ export const INITIAL_FILTERS = {
   documentation: [],
 }
 
-const DETAIL_FILTERS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'education', 'vaccination', 'documentation']
+const DETAIL_FILTERS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'league', 'education', 'vaccination', 'documentation']
+
+const EXTRA_FILTERS = ['seniority', 'gender', 'locality', 'category', 'league', 'education', 'vaccination', 'documentation']
 
 export const activeFilterCount = (filters) => (
   DETAIL_FILTERS.filter((name) => filters[name].length).length
@@ -84,6 +87,11 @@ export const activeFilterCount = (filters) => (
   + Number(filters.coverage.length > 0 || filters.health_insurance.length > 0)
   + Number(filters.entity !== INITIAL_FILTERS.entity)
   + Number(filters.status !== INITIAL_FILTERS.status)
+)
+
+export const extraFilterCount = (filters) => (
+  EXTRA_FILTERS.filter((name) => filters[name].length).length
+  + Number(filters.coverage.length > 0 || filters.health_insurance.length > 0)
 )
 
 export const sameFilters = (first, second) => JSON.stringify(first) === JSON.stringify(second)
@@ -96,7 +104,7 @@ export const selectionSummary = (value, options, allLabel) => {
 
 export const toggled = (value, item) => (value.includes(item) ? value.filter((current) => current !== item) : [...value, item])
 
-const LIST_FILTERS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'education', 'coverage', 'health_insurance', 'vaccination', 'documentation']
+const LIST_FILTERS = ['age_range', 'seniority', 'gender', 'locality', 'category', 'league', 'education', 'coverage', 'health_insurance', 'vaccination', 'documentation']
 
 const AGE_PATTERN = /^\d{1,3}$/
 
