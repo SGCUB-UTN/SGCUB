@@ -2519,6 +2519,25 @@ class PadronReportTests(APITestCase):
         self.assertEqual(0, genders["sin_datos"])
         self.assertEqual(Genero.objects.count() + 1, len(genders))
 
+    def test_filters_and_distributes_players_by_league(self):
+        first = Liga.objects.create(nombre="Liga Amateur Platense", abreviatura="LAP")
+        second = Liga.objects.create(nombre="Liga Berissense", abreviatura="LB")
+        both = self.player(age=10)
+        both.ligas.set([first, second])
+        only_first = self.player(age=11)
+        only_first.ligas.set([first])
+        self.player(age=12)
+        self.member(age=40)
+
+        data = self.report(league=str(second.liga_id))
+
+        self.assertEqual(1, data["kpis"]["total"])
+        self.assertEqual(both.socio.persona.dni, data["people"][0]["dni"])
+        self.assertEqual(["Liga Amateur Platense", "Liga Berissense"], [league["name"] for league in data["people"][0]["leagues"]])
+        leagues = {item["label"]: item["count"] for item in self.report()["charts"]["leagues"]}
+        self.assertEqual({"Liga Amateur Platense": 2, "Liga Berissense": 1, "Sin liga": 1}, leagues)
+        self.assertEqual(status.HTTP_400_BAD_REQUEST, self.client.get(self.URL, {"league": "x"}).status_code)
+
     def test_share_is_computed_over_the_entity_and_status_without_other_filters(self):
         self.member(age=40)
         self.player(vaccination=False, age=10)

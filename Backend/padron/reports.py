@@ -62,6 +62,7 @@ WITH_COVERAGE = "con"
 WITHOUT_COVERAGE = "sin"
 COVERAGE_LABELS = {WITH_COVERAGE: "Con obra social", WITHOUT_COVERAGE: "Sin obra social"}
 NO_COVERAGE_LABEL = "Sin obra social"
+NO_LEAGUE_LABEL = "Sin liga"
 
 ENABLED = "habilitado"
 DISABLED = "inhabilitado"
@@ -134,6 +135,12 @@ def categories_of(player, teacher):
     return sorted((category_item(category) for category in unique.values()), key=lambda item: item["name"])
 
 
+def leagues_of(player):
+    if player is None:
+        return None
+    return sorted(({"id": league.liga_id, "name": league.nombre} for league in player.ligas.all()), key=lambda item: item["name"])
+
+
 def profile_url(member, player, teacher):
     if player is not None:
         return f"/padron/jugadores/{player.jugador_id}"
@@ -201,6 +208,7 @@ def build_row(persona, documentation, today):
         "health_insurance": health_insurance or None,
         "education": None if player is None else (player.nivel_educacion or NO_DATA),
         "categories": categories_of(player, teacher),
+        "leagues": leagues_of(player),
         "documentation": documentation.get(persona.persona_id) if active else None,
         "join_date": join_date_of(member, teacher),
         "leave_date": None if active else leave_date_of(member, teacher),
@@ -220,7 +228,7 @@ def report_people():
             "socio__jugador__categoria_secundaria",
             "docente__estado",
         )
-        .prefetch_related("docente__categorias_docente__categoria")
+        .prefetch_related("docente__categorias_docente__categoria", "socio__jugador__ligas")
         .order_by("apellido", "nombre", "pk")
     )
 
@@ -283,6 +291,7 @@ def parse_report_filters(params):
         "gender": _ids(params, "gender"),
         "locality": _ids(params, "locality"),
         "category": _categories(params),
+        "league": _ids(params, "league"),
         "education": _choices(params, "education", EDUCATION_LABELS),
         "coverage": _choices(params, "coverage", COVERAGE_LABELS),
         "health_insurance": {value.strip().lower() for value in params.get("health_insurance", "").split(",") if value.strip()},
@@ -310,6 +319,12 @@ def _insured(row, coverage, names):
     return row["coverage"] in coverage or (row["health_insurance"] or "").lower() in names
 
 
+def _in_leagues(leagues, selected):
+    if not selected:
+        return True
+    return leagues is not None and any(league["id"] in selected for league in leagues)
+
+
 def category_matches(categories, values):
     return not values or any(_matches_category(categories, value) for value in values)
 
@@ -333,6 +348,7 @@ def matches(row, filters):
         and _selected(row["gender_id"], filters["gender"])
         and _selected(row["locality_id"], filters["locality"])
         and category_matches(row["categories"], filters["category"])
+        and _in_leagues(row["leagues"], filters["league"])
         and _selected(row["education"], filters["education"])
         and _insured(row, filters["coverage"], filters["health_insurance"])
         and _selected(row["vaccination"], filters["vaccination"])
@@ -392,6 +408,22 @@ def category_distribution(rows):
     ]
 
 
+def league_distribution(rows):
+    players = [row for row in rows if row["leagues"] is not None]
+    counts = Counter()
+    labels = {}
+    for row in players:
+        for league in row["leagues"]:
+            counts[league["id"]] += 1
+            labels[league["id"]] = league["name"]
+    items = [
+        {"key": league_id, "label": labels[league_id], "count": count}
+        for league_id, count in sorted(counts.items(), key=lambda item: (-item[1], labels[item[0]]))
+    ]
+    without = sum(1 for row in players if not row["leagues"])
+    return items + ([{"key": NO_DATA, "label": NO_LEAGUE_LABEL, "count": without}] if without else [])
+
+
 def summary_charts(rows):
     players = [row for row in rows if row["coverage"] is not None]
     return {
@@ -405,6 +437,7 @@ def summary_charts(rows):
         "localities": ranked_distribution(row["locality"] for row in rows),
         "health_insurance": ranked_distribution((row["health_insurance"] for row in players), NO_COVERAGE_LABEL),
         "categories": category_distribution(rows),
+        "leagues": league_distribution(rows),
     }
 
 

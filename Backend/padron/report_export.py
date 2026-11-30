@@ -11,7 +11,7 @@ from configuracion.services import club_name
 from finanzas.pdf_header import report_header
 from finanzas.pdf_utils import table
 
-from .models import Categoria, Genero, Localidad
+from .models import Categoria, Genero, Liga, Localidad
 from .reports import (
     ACTIVE,
     CATEGORY_GENDER_PREFIX,
@@ -164,6 +164,8 @@ def filter_parts(filters):
         parts.append(f"Localidad: {names_of(Localidad, filters['locality'])}")
     if filters["category"]:
         parts.append(f"Categoría: {', '.join(sorted(category_filter_label(value) for value in filters['category']))}")
+    if filters["league"]:
+        parts.append(f"Liga: {names_of(Liga, filters['league'])}")
     if filters["education"]:
         parts.append(f"Nivel educativo: {chosen(filters['education'], EDUCATION_LABELS)}")
     if filters["coverage"]:
