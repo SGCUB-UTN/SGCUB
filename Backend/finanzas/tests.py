@@ -3513,6 +3513,37 @@ class ReporteMorosidadTests(APITestCase):
 		self.assertEqual(anual["periodo"], "Anual · 2026")
 		self.assertEqual(self.reporte(periodo="anual", referencia="2025")["filas"], [])
 
+	def test_sin_periodo_incluye_deudas_de_anios_anteriores(self):
+		crear_cuota_con_cargo(
+			self.cuenta, "2024-05", "700.00", EstadoCuotaChoices.VENCIDA_2,
+			venc1=self.hoy - timedelta(days=900), venc2=self.hoy - timedelta(days=890),
+		)
+
+		data = self.reporte()
+
+		self.assertEqual(self.fila(data)["monto_adeudado"], Decimal("1700.00"))
+		self.assertEqual(data["periodo"], "Todos los períodos")
+
+	def test_incluye_socios_de_baja_con_deuda_sin_contarlos_en_el_padron(self):
+		baja = crear_socio("78901238", socio_inactivo=True)
+		crear_cuota_con_cargo(
+			account_for(baja), "2026-08", "800.00", EstadoCuotaChoices.VENCIDA_1,
+			venc1=self.hoy - timedelta(days=5), venc2=self.hoy + timedelta(days=5),
+		)
+		crear_socio("78901239", socio_inactivo=True)
+
+		data = self.reporte()
+		fila = next(fila for fila in data["filas"] if fila["socio_id"] == baja.pk)
+
+		self.assertFalse(fila["socio_activo"])
+		self.assertTrue(self.fila(data)["socio_activo"])
+		self.assertEqual(len(data["filas"]), 2)
+		self.assertEqual(data["padron"], 1)
+		self.assertEqual(data["morosos_activos"], 1)
+		self.assertEqual(data["morosos_de_baja"], 1)
+		self.assertEqual(data["porcentaje_morosidad"], Decimal("100.0"))
+		self.assertEqual(data["monto_total"], Decimal("1800.00"))
+
 	def test_rechaza_filtros_invalidos(self):
 		for params in (
 			{"tipo": "otros"},

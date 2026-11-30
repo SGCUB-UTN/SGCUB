@@ -104,13 +104,17 @@ def parse_delinquency_params(query_params):
     return params
 
 
+def is_active(socio):
+    return socio.estado_administrativo.nombre.lower() == ESTADO_ADMINISTRATIVO_ACTIVO.lower()
+
+
 def filter_socios(scope, category_id=None, affiliation="todos", genero=None):
     socios = Socio.objects.select_related(
         "persona",
         "estado_administrativo",
         "jugador__categoria",
         "cuenta_corriente",
-    ).filter(estado_administrativo__nombre__iexact=ESTADO_ADMINISTRATIVO_ACTIVO)
+    )
 
     if scope == "categoria":
         socios = socios.filter(jugador__categoria_id=category_id)
@@ -168,6 +172,7 @@ def report_row(socio, cuotas, pending, today):
         "dni": socio.persona.dni,
         "email": socio.persona.email or "",
         "tipo": PLAYER_TYPE if player else SOCIO_TYPE,
+        "socio_activo": is_active(socio),
         "categoria_id": player.categoria_id if player and player.categoria_id else None,
         "categoria": player.categoria.nombre if player and player.categoria else None,
         "categoria_genero": player.categoria.genero if player and player.categoria else None,
@@ -218,14 +223,18 @@ def delinquency_report(scope, period=None, **filters):
 
     rows = []
     without_account = 0
+    roster = 0
     for socio in socios:
+        active = is_active(socio)
+        roster += active
         account = getattr(socio, "cuenta_corriente", None)
         if account is None:
-            without_account += 1
+            without_account += active
             continue
         cuotas = cuotas_by_account.get(account.pk)
-        if cuotas and len(cuotas) >= threshold:
+        if cuotas and (len(cuotas) >= threshold or not active):
             rows.append(report_row(socio, cuotas, pending, today))
+    active_rows = [row for row in rows if row["socio_activo"]]
 
     return {
         "filas": rows,
@@ -236,8 +245,10 @@ def delinquency_report(scope, period=None, **filters):
         "periodo": period["label"] if period else "Todos los períodos",
         "sin_cuenta": without_account,
         "cuotas_vencidas_minimas": threshold,
-        "padron": len(socios),
+        "padron": roster,
+        "morosos_activos": len(active_rows),
+        "morosos_de_baja": len(rows) - len(active_rows),
         "monto_total": sum((row["monto_adeudado"] for row in rows), Decimal("0.00")),
-        "porcentaje_morosidad": delinquency_percentage(len(rows), len(socios)),
+        "porcentaje_morosidad": delinquency_percentage(len(active_rows), roster),
         "categorias_afectadas": affected_categories(rows) if scope != "categoria" else [],
     }

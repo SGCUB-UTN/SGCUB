@@ -28,7 +28,7 @@ def report_rows(rows, styles):
 
     return [
         [
-            cell(f"{row['apellido']}, {row['nombre']}"),
+            cell(f"{row['apellido']}, {row['nombre']}{'' if row.get('socio_activo', True) else ' (de baja)'}"),
             row["dni"],
             row["tipo"],
             cell(row["categoria_deportiva"]) if row["tipo"] == "Jugador" else "—",
@@ -54,9 +54,11 @@ def summary_text(report):
     categorias = report.get("categorias_afectadas", [])
     parts = [
         f"Monto total adeudado: {format_amount(monto_total)}",
-        f"Morosos: {len(report.get('filas', []))} de {padron}",
+        f"Morosos: {report.get('morosos_activos', len(report.get('filas', [])))} de {padron} socios activos",
         f"Morosidad: {porcentaje}%".replace(".", ","),
     ]
+    if report.get("morosos_de_baja"):
+        parts.append(f"Socios de baja con deuda: {report['morosos_de_baja']}")
     if categorias:
         category = categorias[0]
         parts.append(f"Categoría más afectada: {category['nombre']} ({format_amount(category['monto'])})")
