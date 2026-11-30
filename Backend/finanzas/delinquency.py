@@ -117,11 +117,12 @@ def filter_socios(scope, category_id=None, affiliation="todos", genero=None):
         "persona",
         "estado_administrativo",
         "jugador__categoria",
+        "jugador__categoria_secundaria",
         "cuenta_corriente",
     )
 
     if scope == "categoria":
-        socios = socios.filter(jugador__categoria_id=category_id)
+        socios = socios.filter(Q(jugador__categoria_id=category_id) | Q(jugador__categoria_secundaria_id=category_id))
     if genero:
         socios = socios.filter(jugador__categoria__genero=genero)
 
@@ -160,6 +161,17 @@ def format_category_label(category):
     return category.nombre
 
 
+def short_category_label(category):
+    if not category:
+        return None
+    return f"{category.nombre} ({category.genero})" if category.genero else category.nombre
+
+
+def player_categories_text(player):
+    labels = [short_category_label(category) for category in (player.categoria, player.categoria_secundaria)]
+    return ", ".join(label for label in labels if label) or NO_CATEGORY
+
+
 def report_row(socio, cuotas, pending, today):
     player = getattr(socio, "jugador", None)
     debt = sum((pending[cuota.pk] for cuota in cuotas), Decimal("0.00"))
@@ -181,6 +193,7 @@ def report_row(socio, cuotas, pending, today):
         "categoria": player.categoria.nombre if player and player.categoria else None,
         "categoria_genero": player.categoria.genero if player and player.categoria else None,
         "categoria_deportiva": format_category_label(player.categoria) if player else NO_CATEGORY,
+        "categorias": player_categories_text(player) if player else NO_CATEGORY,
         "monto_adeudado": debt,
         "capital": debt - late_fees,
         "recargos": late_fees,

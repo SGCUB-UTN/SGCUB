@@ -3513,6 +3513,16 @@ class ReporteMorosidadTests(APITestCase):
 		self.assertEqual(anual["periodo"], "Anual · 2026")
 		self.assertEqual(self.reporte(periodo="anual", referencia="2025")["filas"], [])
 
+	def test_muestra_categoria_principal_y_secundaria(self):
+		principal = Categoria.objects.create(nombre="Sexta", anio_vigente=2026, edad_maxima=17, genero="M")
+		secundaria = Categoria.objects.create(nombre="Reserva", anio_vigente=2026, edad_maxima=30, genero="M")
+		Jugador.objects.create(socio=self.socio, categoria=principal, categoria_secundaria=secundaria)
+
+		fila = self.fila(self.reporte())
+
+		self.assertEqual(fila["categorias"], "Sexta (M), Reserva (M)")
+		self.assertEqual(self.fila(self.reporte(alcance="categoria", categoria_id=secundaria.pk))["socio_id"], self.socio.pk)
+
 	def test_sin_periodo_incluye_deudas_de_anios_anteriores(self):
 		crear_cuota_con_cargo(
 			self.cuenta, "2024-05", "700.00", EstadoCuotaChoices.VENCIDA_2,

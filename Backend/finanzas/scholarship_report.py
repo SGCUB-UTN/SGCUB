@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Categoria, Socio
 
-from .delinquency import AFFILIATION_LABELS, NO_CATEGORY, PLAYER_TYPE, SOCIO_TYPE
+from .delinquency import AFFILIATION_LABELS, NO_CATEGORY, PLAYER_TYPE, SOCIO_TYPE, short_category_label
 from .models import Beca, EstadoBecaChoices, ItemCuota
 
 STATE_LABELS = {
@@ -98,12 +98,6 @@ def scope_filter(prefix, affiliation, category_id):
     if category_id:
         condition &= Q(**{f"{prefix}jugador__categoria_id": category_id}) | Q(**{f"{prefix}jugador__categoria_secundaria_id": category_id})
     return condition
-
-
-def short_category_label(category):
-    if not category:
-        return None
-    return f"{category.nombre} ({category.genero})" if category.genero else category.nombre
 
 
 def player_categories(player):

@@ -32,7 +32,7 @@ def report_rows(rows, styles):
             cell(f"{row['apellido']}, {row['nombre']}{'' if row.get('socio_activo', True) else ' (de baja)'}"),
             row["dni"],
             row["tipo"],
-            cell(row["categoria_deportiva"]) if row["tipo"] == "Jugador" else "—",
+            cell(row["categorias"]) if row["tipo"] == "Jugador" else "—",
             str(row["cuotas_vencidas"]),
             format_amount(row["recargos"]),
             format_amount(row["monto_adeudado"]),

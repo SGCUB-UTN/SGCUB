@@ -23,7 +23,7 @@ def render_delinquency_csv(report):
     for row in report["filas"]:
         writer.writerow([
             f"{row['apellido']}, {row['nombre']}", row["dni"], row["numero_socio"] or "", row["tipo"],
-            row["categoria_deportiva"] if row["tipo"] == "Jugador" else "",
+            row["categorias"] if row["tipo"] == "Jugador" else "",
             "Activo" if row["socio_activo"] else "De baja", row["email"],
             row["cuotas_vencidas"], csv_amount(row["monto_adeudado"]), csv_amount(row["capital"]),
             csv_amount(row["recargos"]), row["dias_mora"],
