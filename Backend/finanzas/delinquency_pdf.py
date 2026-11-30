@@ -16,14 +16,21 @@ from .pdf_utils import format_amount, table
 PAGE_SIZE = landscape(A4)
 MARGIN = 15 * mm
 COLUMN_SHARES = (0.24, 0.09, 0.08, 0.18, 0.13, 0.14, 0.14)
+PERIOD_COLUMN_SHARES = (0.21, 0.08, 0.07, 0.17, 0.11, 0.12, 0.12, 0.12)
 HEADERS = ["Socio / Jugador", "DNI", "Tipo", "Categoría", "Cuotas adeudadas", "Recargos por mora", "Monto deuda"]
+
+
+def headers_for(report):
+    if not report.get("periodo_corto"):
+        return HEADERS
+    return [*HEADERS, f"Deuda de {report['periodo_corto']}"]
 
 
 def delinquency_filename(report):
     return f"reporte-morosidad-{report['fecha']:%Y%m%d-%H%M}.pdf"
 
 
-def report_rows(rows, styles):
+def report_rows(rows, styles, with_period=False):
     def cell(text):
         return Paragraph(escape(str(text or "—")), styles["Normal"])
 
@@ -36,16 +43,20 @@ def report_rows(rows, styles):
             str(row["cuotas_vencidas"]),
             format_amount(row["recargos"]),
             format_amount(row["monto_adeudado"]),
+            *([format_amount(row["monto_periodo"])] if with_period else []),
         ]
         for row in rows
     ]
 
 
-def total_row(rows):
+def total_row(rows, with_period=False):
     total_debt = sum((row["monto_adeudado"] for row in rows), Decimal("0.00"))
     total_cuotas = sum(row["cuotas_vencidas"] for row in rows)
     total_fees = sum((row["recargos"] for row in rows), Decimal("0.00"))
-    return [f"Total: {len(rows)} morosos", "", "", "", str(total_cuotas), format_amount(total_fees), format_amount(total_debt)]
+    total = [f"Total: {len(rows)} morosos", "", "", "", str(total_cuotas), format_amount(total_fees), format_amount(total_debt)]
+    if with_period:
+        total.append(format_amount(sum((row["monto_periodo"] for row in rows), Decimal("0.00"))))
+    return total
 
 
 def summary_text(report):
@@ -53,8 +64,9 @@ def summary_text(report):
     padron = report.get("padron", len(report.get("filas", [])))
     porcentaje = report.get("porcentaje_morosidad", Decimal("0.00"))
     categorias = report.get("categorias_afectadas", [])
-    parts = [
-        f"Monto total adeudado: {format_amount(monto_total)}",
+    parts = [f"Deuda de {report['periodo_corto']}: {format_amount(report['monto_periodo'])}"] if report.get("periodo_corto") else []
+    parts += [
+        f"Deuda total de estos socios: {format_amount(monto_total)}" if report.get("periodo_corto") else f"Monto total adeudado: {format_amount(monto_total)}",
         f"Morosos: {report.get('morosos_activos', len(report.get('filas', [])))} de {padron} socios activos",
         f"Morosidad: {porcentaje}%".replace(".", ","),
     ]
@@ -92,9 +104,10 @@ def render_delinquency_pdf(report):
     ]
 
     if rows:
+        with_period = bool(report.get("periodo_corto"))
         content = table(
-            [HEADERS] + report_rows(rows, styles) + [total_row(rows)],
-            [width * share for share in COLUMN_SHARES],
+            [headers_for(report)] + report_rows(rows, styles, with_period) + [total_row(rows, with_period)],
+            [width * share for share in (PERIOD_COLUMN_SHARES if with_period else COLUMN_SHARES)],
             total_row=True,
             right_aligned_from=4,
         )

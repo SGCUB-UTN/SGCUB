@@ -3503,15 +3503,23 @@ class ReporteMorosidadTests(APITestCase):
 			venc1=self.hoy - timedelta(days=200), venc2=self.hoy - timedelta(days=190),
 		)
 
-		mensual = self.fila(self.reporte(periodo="mensual", referencia="2026-02"))
+		mensual = self.reporte(periodo="mensual", referencia="2026-02")
 		trimestral = self.fila(self.reporte(periodo="trimestral", referencia="2026-T3"))
 		anual = self.reporte(periodo="anual", referencia="2026")
 
-		self.assertEqual(mensual["monto_adeudado"], Decimal("500.00"))
-		self.assertEqual(trimestral["monto_adeudado"], Decimal("1000.00"))
-		self.assertEqual(self.fila(anual)["monto_adeudado"], Decimal("1500.00"))
+		self.assertEqual(self.fila(mensual)["monto_periodo"], Decimal("500.00"))
+		self.assertEqual(self.fila(mensual)["cuotas_periodo"], 1)
+		self.assertEqual(self.fila(mensual)["monto_adeudado"], Decimal("1500.00"))
+		self.assertEqual(self.fila(mensual)["cuotas_vencidas"], 2)
+		self.assertEqual(mensual["monto_periodo"], Decimal("500.00"))
+		self.assertEqual(mensual["monto_total"], Decimal("1500.00"))
+		self.assertEqual(mensual["periodo_corto"], "febrero 2026")
+		self.assertEqual(trimestral["monto_periodo"], Decimal("1000.00"))
+		self.assertEqual(trimestral["monto_adeudado"], Decimal("1500.00"))
+		self.assertEqual(self.fila(anual)["monto_periodo"], Decimal("1500.00"))
 		self.assertEqual(anual["periodo"], "Anual · 2026")
 		self.assertEqual(self.reporte(periodo="anual", referencia="2025")["filas"], [])
+		self.assertEqual(self.reporte(periodo="mensual", referencia="2026-03")["filas"], [])
 
 	def test_muestra_categoria_principal_y_secundaria(self):
 		principal = Categoria.objects.create(nombre="Sexta", anio_vigente=2026, edad_maxima=17, genero="M")
@@ -3759,6 +3767,7 @@ class ReporteMorosidadPdfTests(APITestCase):
 		self.assertIn(b"Alcance: Categor", response.content)
 		self.assertTrue(response.content.index(b"Tipo: Solo jugadores") < response.content.index(b"Alcance: Categor"))
 		self.assertIn(b"Anual", response.content)
+		self.assertIn(b"Deuda de 2026", response.content)
 
 	def test_csv_con_el_mismo_alcance_que_el_pdf(self):
 		response = self.client.get(reverse("reporte-morosidad-csv"))
