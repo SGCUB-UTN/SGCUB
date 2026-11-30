@@ -1,0 +1,21 @@
+:8080 {
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle /admin/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle_path /static/* {
+		root * C:\sgcub\Backend\staticfiles
+		file_server
+	}
+	handle_path /media/* {
+		root * C:\documentacion-padron
+		file_server
+	}
+	handle {
+		root * C:\sgcub\Frontend\SGCUB\dist
+		try_files {path} /index.html
+		file_server
+	}
+}
