@@ -6,7 +6,7 @@ export default function ReportCard({ title, caption, actions, className = '', ch
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">{title}</h3>
-          {caption && <p className="mt-0.5 text-xs text-on-surface-variant">{caption}</p>}
+          {caption && <p className="mt-0.5 text-sm text-on-surface-variant">{caption}</p>}
         </div>
         {actions}
       </div>

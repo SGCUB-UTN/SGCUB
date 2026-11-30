@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { downloadReportePadron } from '../api/reportesPadron'
-import PadronReportCharts from '../components/reportes/PadronReportCharts'
+import DistributionPanel from '../components/reportes/DistributionPanel'
+import { DEFAULT_DIMENSION, dimensionOf } from '../components/reportes/distributionDimensions'
+import MembershipEvolutionChart from '../components/reportes/MembershipEvolutionChart'
+import ReportKpis from '../components/reportes/ReportKpis'
 import PadronReportFilters from '../components/reportes/PadronReportFilters'
 import PadronReportTable from '../components/reportes/PadronReportTable'
 import { INITIAL_FILTERS, activeFilterCount, filtersFromParams, paramsFromFilters, sameFilters } from '../components/reportes/reportFilters'
@@ -23,6 +26,8 @@ function FilterCountBadge({ count }) {
     </span>
   )
 }
+
+const VIEW_PARAM = 'ver'
 
 function ReportSkeleton() {
   return (
@@ -52,12 +57,17 @@ function ReportesPadron() {
 
   const changeDraft = (changes) => setDraftState({ base: appliedKey, value: { ...draft, ...changes } })
 
-  const apply = () => setSearchParams(paramsFromFilters(draft), { replace: true })
+  const view = dimensionOf(searchParams.get(VIEW_PARAM)).value
+  const withView = (params, nextView = view) => (nextView === DEFAULT_DIMENSION ? params : { ...params, [VIEW_PARAM]: nextView })
+
+  const apply = () => setSearchParams(withView(paramsFromFilters(draft)), { replace: true })
 
   const clear = () => {
     setDraftState({ base: null, value: INITIAL_FILTERS })
-    setSearchParams({}, { replace: true })
+    setSearchParams(withView({}), { replace: true })
   }
+
+  const changeView = (nextView) => setSearchParams(withView(paramsFromFilters(applied), nextView), { replace: true })
 
   return (
     <div className="w-full flex flex-col gap-5 pb-8">
@@ -124,8 +134,10 @@ function ReportesPadron() {
             <EmptyState icon="person_search" title="Sin resultados" description="No hay personas que cumplan con los filtros aplicados." />
           ) : (
             <div className="flex flex-col gap-4">
-              <PadronReportCharts report={report} />
+              <ReportKpis kpis={report.kpis} ageRanges={report.charts.age_ranges} filters={applied} />
+              <DistributionPanel charts={report.charts} total={report.kpis.total} value={view} onChange={changeView} />
               <PadronReportTable key={appliedKey} people={report.people} />
+              <MembershipEvolutionChart evolution={report.evolution} />
             </div>
           )}
         </div>
