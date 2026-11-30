@@ -34,20 +34,44 @@ function TotalKpi({ kpis, filters }) {
   )
 }
 
-const playersCaption = (players) => (players === 1 ? 'Sobre 1 jugador' : `Sobre ${formatCount(players)} jugadores`)
-
-function PercentKpi({ label, value, players }) {
+function FeesKpi({ kpis }) {
   const entered = useEntered()
+  const share = kpis.fees_up_to_date_share
   return (
     <div className="min-w-0 h-full flex flex-col">
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">{label}</h3>
-      <p className="mt-1 text-2xl font-bold tabular-nums leading-tight text-on-surface">{value == null ? '—' : formatPercentage(value)}</p>
-      <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value ?? 0} aria-label={label} className="pt-2">
-        <div className="h-2 rounded bg-primary-fixed overflow-hidden">
-          <div className={`h-full rounded bg-primary ${WIDTH_MOTION}`} style={{ width: grown(entered, `${Math.min(value ?? 0, 100)}%`) }} />
+      <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">Al día con la cuota</h3>
+      <p className="mt-1 text-2xl font-bold tabular-nums leading-tight text-on-surface">{share == null ? '—' : formatPercentage(share)}</p>
+      <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share ?? 0} aria-label="Socios al día con la cuota" className="pt-2">
+        <div className="h-2 rounded bg-error/25 overflow-hidden">
+          <div className={`h-full rounded bg-emerald-600 ${WIDTH_MOTION}`} style={{ width: grown(entered, `${Math.min(share ?? 0, 100)}%`) }} />
         </div>
       </div>
-      <p className="mt-auto pt-1 text-sm text-on-surface-variant">{players ? playersCaption(players) : 'No hay jugadores en el reporte'}</p>
+      <p className="mt-auto pt-1 text-sm text-on-surface-variant">
+        {kpis.members
+          ? `${formatCount(kpis.fees_with_debt)} con cuotas vencidas, de ${formatCount(kpis.members)} ${kpis.members === 1 ? 'socio' : 'socios'}`
+          : 'No hay socios en el resultado'}
+      </p>
+    </div>
+  )
+}
+
+function MovementKpi({ kpis }) {
+  return (
+    <div className="min-w-0 h-full flex flex-col">
+      <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">Altas y bajas {kpis.year}</h3>
+      <p className="mt-1 flex items-baseline gap-4 text-2xl font-bold tabular-nums leading-tight text-on-surface">
+        <span className="inline-flex items-center gap-1">
+          <span className="material-symbols-outlined text-emerald-600" style={{ fontSize: 22 }} aria-hidden="true">arrow_upward</span>
+          {formatCount(kpis.joins_year)}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="material-symbols-outlined text-error" style={{ fontSize: 22 }} aria-hidden="true">arrow_downward</span>
+          {formatCount(kpis.leaves_year)}
+        </span>
+      </p>
+      <p className="mt-auto pt-1 text-sm text-on-surface-variant">
+        {formatCount(kpis.joins_year)} {kpis.joins_year === 1 ? 'alta' : 'altas'} y {formatCount(kpis.leaves_year)} {kpis.leaves_year === 1 ? 'baja' : 'bajas'} en el año
+      </p>
     </div>
   )
 }
@@ -63,8 +87,8 @@ export default function ReportKpis({ kpis, ageRanges, filters }) {
           value={kpis.average_age == null ? '—' : `${formatDecimal(kpis.average_age)} años`}
           caption={withoutBirthDate ? `${formatCount(withoutBirthDate)} sin fecha de nacimiento` : 'Sobre todas las personas'}
         />
-        <PercentKpi label="Vacunación al día" value={kpis.vaccination_up_to_date} players={kpis.players} />
-        <PercentKpi label="Con obra social" value={kpis.with_health_insurance} players={kpis.players} />
+        <FeesKpi kpis={kpis} />
+        <MovementKpi kpis={kpis} />
       </KpiGrid>
     </section>
   )
