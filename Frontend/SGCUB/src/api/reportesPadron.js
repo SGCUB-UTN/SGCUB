@@ -26,11 +26,12 @@ export const getReportePadron = async (filters) => {
   return response.data
 }
 
-export const downloadReportePadron = async (filters, format) => {
+export const downloadReportePadron = async (filters, format, view) => {
   const { path, type, fallbackName } = EXPORT_FORMATS[format]
   let response
   try {
-    response = await api.get(`${reportEndpoint}${path}`, { params: buildReportParams(filters), responseType: 'blob' })
+    const params = { ...buildReportParams(filters), ...(view ? { view } : {}) }
+    response = await api.get(`${reportEndpoint}${path}`, { params, responseType: 'blob' })
   } catch (requestError) {
     throw await errorDetailFrom(requestError)
   }

@@ -75,7 +75,7 @@ function ReportesPadron() {
           <>
             {pendingChanges && <p className="text-base text-on-surface-variant">Aplicá los filtros para exportar.</p>}
             <ReportExportMenu
-              onExport={(format) => downloadReportePadron(applied, format)}
+              onExport={(format) => downloadReportePadron(applied, format, view)}
               disabled={isLoading || !report || pendingChanges}
             />
           </>
@@ -117,7 +117,7 @@ function ReportesPadron() {
             <div className="flex flex-col gap-4">
               <ReportKpis kpis={report.kpis} filters={applied} />
               <DistributionPanel charts={report.charts} total={report.kpis.total} players={report.kpis.players} value={view} onChange={changeView} />
-              <PadronReportTable key={appliedKey} people={report.people} />
+              <PadronReportTable key={appliedKey} people={report.people} view={view} />
               <MembershipEvolutionChart evolution={report.evolution} />
             </div>
           )}
