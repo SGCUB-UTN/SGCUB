@@ -5,6 +5,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 from documental.services import build_padron_documental
+from finanzas.models import OVERDUE_CUOTA_STATES, Cuota
+from finanzas.services import pending_amounts
 
 from .models import Categoria, Genero, Jugador, Persona, age_from
 
@@ -470,6 +472,39 @@ def evolution(rows, today):
     }
 
 
+def debtors_among(persona_ids):
+    cuotas = list(
+        Cuota.objects.filter(
+            estado_cuota__in=OVERDUE_CUOTA_STATES,
+            movimiento__cuenta_corriente__socio__persona_id__in=persona_ids,
+        )
+        .select_related("movimiento__cuenta_corriente__socio")
+        .prefetch_related("items")
+    )
+    pending = pending_amounts(cuotas)
+    return {cuota.movimiento.cuenta_corriente.socio.persona_id for cuota in cuotas if pending[cuota.pk] > 0}
+
+
+def fee_kpis(rows):
+    members = [row["persona_id"] for row in rows if MEMBER_PROFILE in row["profiles"]]
+    debtors = debtors_among(members)
+    up_to_date = len(members) - len(debtors)
+    return {
+        "members": len(members),
+        "fees_up_to_date": up_to_date,
+        "fees_with_debt": len(debtors),
+        "fees_up_to_date_share": percentage(up_to_date, len(members)),
+    }
+
+
+def year_movement(rows, today):
+    return {
+        "year": today.year,
+        "joins_year": sum(1 for row in rows if row["join_date"] and row["join_date"].year == today.year),
+        "leaves_year": sum(1 for row in rows if row["leave_date"] and row["leave_date"].year == today.year),
+    }
+
+
 BASE_FILTER_KEYS = ("entity", "status")
 
 
@@ -485,7 +520,13 @@ def build_report(filters, today=None):
     history = filter_rows(rows, {**filters, "status": ALL})
     base_total = len(filter_rows(rows, base_filters(filters)))
     return {
-        "kpis": {**summary_kpis(selected), "base_total": base_total, "base_share": percentage(len(selected), base_total)},
+        "kpis": {
+            **summary_kpis(selected),
+            **fee_kpis(selected),
+            **year_movement(history, today),
+            "base_total": base_total,
+            "base_share": percentage(len(selected), base_total),
+        },
         "charts": summary_charts(selected),
         "evolution": evolution(history, today),
         "people": selected,

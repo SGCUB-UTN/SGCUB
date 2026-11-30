@@ -183,8 +183,8 @@ def kpi_text(kpis):
     return " · ".join([
         f"Total: {kpis['total']} de {kpis['base_total']} ({format_percentage(kpis['base_share'])})",
         f"Edad promedio: {format_number(kpis['average_age'])}",
-        f"Vacunación al día: {format_percentage(kpis['vaccination_up_to_date'])}",
-        f"Con obra social: {format_percentage(kpis['with_health_insurance'])}",
+        f"Al día con la cuota: {format_percentage(kpis['fees_up_to_date_share'])} ({kpis['fees_with_debt']} con deuda)",
+        f"Altas {kpis['year']}: {kpis['joins_year']} · Bajas {kpis['year']}: {kpis['leaves_year']}",
     ])
 
 

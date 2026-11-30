@@ -17,6 +17,7 @@ from padron.serializers import (
 
 import csv
 from datetime import date, timedelta
+from decimal import Decimal
 from io import StringIO
 from unittest.mock import Mock, patch
 
@@ -2518,6 +2519,38 @@ class PadronReportTests(APITestCase):
         self.assertEqual(4, genders[self.male.genero_id])
         self.assertEqual(0, genders["sin_datos"])
         self.assertEqual(Genero.objects.count() + 1, len(genders))
+
+    def test_kpis_count_members_up_to_date_with_their_fees(self):
+        from finanzas.models import CuentaCorriente, Cuota, EstadoCuotaChoices, ItemCuota, MovimientoCuenta
+
+        debtor = self.member(age=40)
+        self.member(age=41)
+        self.teacher()
+        cuota = Cuota.objects.create(
+            estado_cuota=EstadoCuotaChoices.VENCIDA_1,
+            fecha_venc1=self.today - timedelta(days=5),
+            fecha_venc2=self.today + timedelta(days=5),
+            periodo=self.today.strftime("%Y-%m"),
+        )
+        ItemCuota.objects.create(cuota=cuota, concepto="CuotaSocial", fecha_aplicacion=self.today, monto=Decimal("1000.00"))
+        MovimientoCuenta.objects.create(
+            cuenta_corriente=CuentaCorriente.objects.get(socio=debtor),
+            cuota=cuota,
+            tipo_movimiento="Cargo",
+            fecha=timezone.now(),
+            monto=Decimal("1000.00"),
+            concepto="Cuota",
+        )
+
+        kpis = self.report()["kpis"]
+
+        self.assertEqual(2, kpis["members"])
+        self.assertEqual(1, kpis["fees_up_to_date"])
+        self.assertEqual(1, kpis["fees_with_debt"])
+        self.assertEqual(50.0, kpis["fees_up_to_date_share"])
+        self.assertEqual(self.today.year, kpis["year"])
+        self.assertIn("joins_year", kpis)
+        self.assertIn("leaves_year", kpis)
 
     def test_filters_and_distributes_players_by_league(self):
         first = Liga.objects.create(nombre="Liga Amateur Platense", abreviatura="LAP")
