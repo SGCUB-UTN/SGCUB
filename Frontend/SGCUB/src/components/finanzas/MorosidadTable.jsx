@@ -26,6 +26,7 @@ const SORT_VALUES = {
   category: (fila) => (fila.tipo === 'Jugador' ? fila.categorias : ''),
   cuotas: (fila) => fila.cuotas_vencidas,
   debt: (fila) => Number(fila.monto_adeudado),
+  period: (fila) => Number(fila.monto_periodo),
 }
 
 const sumDebt = (rows) => rows.reduce((total, row) => total + Number(row.monto_adeudado ?? 0), 0)
@@ -56,6 +57,7 @@ function MorosidadTable({
   onNotify,
   onClearSelection,
   onPaid,
+  periodLabel,
 }) {
   const { openPayment } = useRegisterPayment()
   const [search, setSearch] = useState('')
@@ -107,13 +109,16 @@ function MorosidadTable({
             <SortableHeader className={HEADER_CLASS} etiqueta="Socio / Jugador" columna="name" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className={`${HEADER_CLASS} max-md:hidden`} etiqueta="Categoría" columna="category" orden={sort} onOrdenar={sortAndReset} />
             <SortableHeader className={`${HEADER_CLASS} max-sm:hidden`} etiqueta="Cuotas adeudadas" columna="cuotas" orden={sort} onOrdenar={sortAndReset} />
-            <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta="Monto deuda" columna="debt" orden={sort} onOrdenar={sortAndReset} />
+            <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta={periodLabel ? 'Deuda total' : 'Monto deuda'} columna="debt" orden={sort} onOrdenar={sortAndReset} />
+            {periodLabel && (
+              <SortableHeader className={`${HEADER_CLASS} text-right`} etiqueta={`Deuda de ${periodLabel}`} columna="period" orden={sort} onOrdenar={sortAndReset} />
+            )}
             <th className="py-3 pl-2 pr-4 sm:pr-5" scope="col"><span className="sr-only">Registrar pago</span></th>
           </>
         )}
       >
         <TableMessageRow
-          colSpan={6}
+          colSpan={periodLabel ? 7 : 6}
           isLoading={false}
           isEmpty={visibleRows.length === 0}
           emptyText={matching.length === 0 ? 'Ningún socio moroso coincide con la búsqueda.' : 'No hay socios con deuda vencida.'}
@@ -153,6 +158,14 @@ function MorosidadTable({
               <td className="px-4 py-3 text-on-surface-variant max-md:hidden">{fila.tipo === 'Jugador' ? fila.categorias : '—'}</td>
               <td className="px-4 py-3 text-on-surface tabular-nums max-sm:hidden">{fila.cuotas_vencidas}</td>
               <td className="px-4 py-3 text-right whitespace-nowrap font-semibold text-error">{formatAmount(fila.monto_adeudado)}</td>
+              {periodLabel && (
+                <td className="px-4 py-3 text-right whitespace-nowrap text-on-surface">
+                  {formatAmount(fila.monto_periodo)}
+                  <span className="block text-sm text-on-surface-variant tabular-nums">
+                    {fila.cuotas_periodo} {fila.cuotas_periodo === 1 ? 'cuota' : 'cuotas'}
+                  </span>
+                </td>
+              )}
               <td className="py-3 pl-2 pr-4 sm:pr-5 text-right" onClick={stopRowClick}>
                 <PayButton
                   onPay={() => openPayment({

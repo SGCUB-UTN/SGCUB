@@ -25,17 +25,30 @@ function BreakdownItem({ swatchClass, label, amount, tone }) {
   )
 }
 
-function DebtKpi({ rows, total }) {
+function DebtKpi({ rows, total, periodLabel, periodAmount }) {
   const entered = useEntered()
   const capital = sumBy(rows, 'capital')
   const surcharges = sumBy(rows, 'recargos')
   const capitalShare = total > 0 ? (capital / total) * 100 : 0
   return (
     <div className="min-w-0 h-full flex flex-col">
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">Monto total adeudado</h3>
-      <p className={`mt-1 text-2xl font-bold tabular-nums leading-tight ${total > 0 ? 'text-error' : 'text-on-surface'}`} title={formatMoney(total)}>
-        {formatWholeMoney(total)}
-      </p>
+      <h3 className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">
+        {periodLabel ? `Deuda de ${periodLabel}` : 'Monto total adeudado'}
+      </h3>
+      {periodLabel ? (
+        <>
+          <p className={`mt-1 text-2xl font-bold tabular-nums leading-tight ${periodAmount > 0 ? 'text-error' : 'text-on-surface'}`} title={formatMoney(periodAmount)}>
+            {formatWholeMoney(periodAmount)}
+          </p>
+          <p className="mt-2 text-base text-on-surface-variant">
+            Deuda total de estos socios: <strong className="font-semibold text-on-surface tabular-nums" title={formatMoney(total)}>{formatWholeMoney(total)}</strong>
+          </p>
+        </>
+      ) : (
+        <p className={`mt-1 text-2xl font-bold tabular-nums leading-tight ${total > 0 ? 'text-error' : 'text-on-surface'}`} title={formatMoney(total)}>
+          {formatWholeMoney(total)}
+        </p>
+      )}
       {total > 0 && (
         <>
           <div className="mt-3 flex h-2 gap-0.5" aria-hidden="true">
@@ -58,7 +71,7 @@ function MorosidadKpis({ reporte }) {
   return (
     <div className={showCategories ? '' : 'max-w-3xl'}>
       <KpiGrid columns={showCategories ? 3 : 2}>
-        <DebtKpi rows={reporte.filas} total={Number(reporte.monto_total)} />
+        <DebtKpi rows={reporte.filas} total={Number(reporte.monto_total)} periodLabel={reporte.periodo_corto} periodAmount={Number(reporte.monto_periodo)} />
         <PadronStatusChart delinquent={delinquent} roster={reporte.padron} percentage={reporte.porcentaje_morosidad} />
         {showCategories && <AffectedCategories categories={reporte.categorias_afectadas ?? []} />}
       </KpiGrid>
@@ -173,6 +186,7 @@ function MorosidadReport({ reporte, isLoading, error, onRetry, onPaid }) {
             onNotify={() => setNotifyOpen(true)}
             onClearSelection={() => setSelectedIds(new Set())}
             onPaid={onPaid}
+            periodLabel={reporte.periodo_corto}
           />
         )}
       </section>
