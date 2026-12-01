@@ -42,15 +42,4 @@ if ($changedFiles -match "^Backend/") {
     Restart-Service sgcub-backend, sgcub-qcluster
 }
 
-# ¿Cambió algo del Frontend?
-if ($changedFiles -match "^Frontend/SGCUB/") {
-    Set-Location "C:\sgcub\Frontend\SGCUB"
-    if ($changedFiles -match "^Frontend/SGCUB/package(-lock)?\.json$") {
-        Log "Instalando dependencias de Node..."
-        npm ci
-    }
-    Log "Compilando frontend..."
-    npm run build
-}
-
 Log "Actualización completada."

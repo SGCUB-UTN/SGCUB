@@ -1,3 +1,9 @@
+{
+	servers {
+		trusted_proxies static 127.0.0.1 ::1
+	}
+}
+
 :8080 {
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8000
@@ -11,11 +17,6 @@
 	}
 	handle_path /media/* {
 		root * C:\documentacion-padron
-		file_server
-	}
-	handle {
-		root * C:\sgcub\Frontend\SGCUB\dist
-		try_files {path} /index.html
 		file_server
 	}
 }
