@@ -98,11 +98,15 @@ export const getAlertasCount = async () => {
 }
 
 export const downloadZip = async (personaId, alcance) => {
-  const response = await api.get(`documental/zip/${personaId}/`, {
-    params: alcance ? { alcance } : undefined,
-    responseType: 'blob',
-  })
-  return response.data
+  try {
+    const response = await api.get(`documental/zip/${personaId}/`, {
+      params: alcance ? { alcance } : undefined,
+      responseType: 'blob',
+    })
+    return response.data
+  } catch (error) {
+    throw await errorDetailFrom(error)
+  }
 }
 
 export const getPadronDocumental = async () => {

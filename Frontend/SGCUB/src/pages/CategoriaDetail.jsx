@@ -139,30 +139,32 @@ function CategoriaDetail() {
             description={`Total asignado a esta categoría: ${jugadores?.length ?? 0}`}
             actions={(
               <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => downloadPlanillas(categoria)}
-                  disabled={downloadingPlanillas || !jugadores?.length}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium border border-outline-variant/40 hover:bg-surface-container-low text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                  title="Descargar planillas de los jugadores con apto vigente"
-                >
-                  <span className={`material-symbols-outlined text-[18px] ${downloadingPlanillas ? 'animate-spin' : ''}`}>
-                    {downloadingPlanillas ? 'progress_activity' : 'description'}
-                  </span>
-                  <span>{downloadingPlanillas ? 'Descargando...' : 'Planillas de jugadores'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => downloadDocumentacionZip(categoria)}
-                  disabled={downloadingZip || !jugadores?.length || !categoria?.tiene_documentacion}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium border border-outline-variant/40 hover:bg-surface-container-low text-on-surface-variant transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                  title={!categoria?.tiene_documentacion ? 'No hay documentos ni fotos cargadas en esta categoría' : 'Descargar documentación de los jugadores en ZIP'}
-                >
-                  <span className={`material-symbols-outlined text-[18px] ${downloadingZip ? 'animate-spin' : ''}`}>
-                    {downloadingZip ? 'progress_activity' : 'folder_zip'}
-                  </span>
-                  <span>{downloadingZip ? 'Descargando...' : 'Documentación (ZIP)'}</span>
-                </button>
+                <span className="inline-flex" title={!jugadores?.length ? 'No hay jugadores en esta categoría' : 'Descargar planillas de los jugadores con apto vigente'}>
+                  <button
+                    type="button"
+                    onClick={() => downloadPlanillas(categoria)}
+                    disabled={downloadingPlanillas || !jugadores?.length}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium border border-outline-variant/40 hover:bg-surface-container-low text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <span className={`material-symbols-outlined text-[18px] ${downloadingPlanillas ? 'animate-spin' : ''}`}>
+                      {downloadingPlanillas ? 'progress_activity' : 'description'}
+                    </span>
+                    <span>{downloadingPlanillas ? 'Descargando...' : 'Planillas de jugadores'}</span>
+                  </button>
+                </span>
+                <span className="inline-flex" title={!jugadores?.length || !categoria?.tiene_documentacion ? 'No hay documentos ni fotos cargadas en esta categoría' : 'Descargar documentación de los jugadores en ZIP'}>
+                  <button
+                    type="button"
+                    onClick={() => downloadDocumentacionZip(categoria)}
+                    disabled={downloadingZip || !jugadores?.length || !categoria?.tiene_documentacion}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium border border-outline-variant/40 hover:bg-surface-container-low text-on-surface-variant transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <span className={`material-symbols-outlined text-[18px] ${downloadingZip ? 'animate-spin' : ''}`}>
+                      {downloadingZip ? 'progress_activity' : 'folder_zip'}
+                    </span>
+                    <span>{downloadingZip ? 'Descargando...' : 'Documentación (ZIP)'}</span>
+                  </button>
+                </span>
               </div>
             )}
           />
