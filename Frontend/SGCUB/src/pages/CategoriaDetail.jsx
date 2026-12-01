@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getCategoria } from '../api/categorias'
-import { downloadPlanillasCategoria } from '../api/comet'
+import { downloadPlanillasCategoria } from '../api/planillas'
 import { downloadCategoriaDocumentosZip } from '../api/documentacion'
 import { deleteDocenteCategoria, docenteCategoriaByCategoria } from '../api/docenteCategoria'
 import { getCargosDocente } from '../api/docentes'
@@ -46,26 +46,26 @@ function CategoriaDetail() {
   const [modalKey, setModalKey] = useState(0)
   const [isAssignOpen, setIsAssignOpen] = useState(false)
   const [removal, setRemoval] = useState({ opened: false, docenteCategoria: null })
-  const [downloadingComet, setDownloadingComet] = useState(false)
+  const [downloadingPlanillas, setDownloadingPlanillas] = useState(false)
   const [downloadingZip, setDownloadingZip] = useState(false)
   const [actionFeedback, setActionFeedback] = useState(null)
 
   const handleDownloadPlanillas = async () => {
     if (!categoria?.categoria_id) return
-    setDownloadingComet(true)
+    setDownloadingPlanillas(true)
     setActionFeedback(null)
     try {
       const res = await downloadPlanillasCategoria(categoria.categoria_id, categoria.nombre)
-      let msg = `Planillas COMET de ${categoria.nombre} descargadas.`
+      let msg = `Planillas de jugadores de ${categoria.nombre} descargadas.`
       if (res?.totalExcluidos && Number(res.totalExcluidos) > 0) {
         msg += ` (${res.totalExcluidos} jugador${Number(res.totalExcluidos) > 1 ? 'es' : ''} omitido${Number(res.totalExcluidos) > 1 ? 's' : ''} por no poseer apto físico vigente).`
       }
       setActionFeedback({ tone: 'success', message: msg })
     } catch (err) {
-      const msg = err.response?.data?.detail || 'No se pudieron descargar las planillas COMET.'
+      const msg = err.response?.data?.detail || 'No se pudieron descargar las planillas de jugadores.'
       setActionFeedback({ tone: 'error', message: msg })
     } finally {
-      setDownloadingComet(false)
+      setDownloadingPlanillas(false)
     }
   }
 
@@ -172,14 +172,14 @@ function CategoriaDetail() {
                 <button
                   type="button"
                   onClick={handleDownloadPlanillas}
-                  disabled={downloadingComet || !jugadores?.length}
+                  disabled={downloadingPlanillas || !jugadores?.length}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium border border-outline-variant/40 hover:bg-surface-container-low text-primary transition-colors disabled:opacity-50 cursor-pointer"
-                  title="Descargar planillas COMET de los jugadores con apto vigente"
+                  title="Descargar planillas de los jugadores con apto vigente"
                 >
                   <span className="material-symbols-outlined text-[18px]">
-                    {downloadingComet ? 'progress_activity' : 'description'}
+                    {downloadingPlanillas ? 'progress_activity' : 'description'}
                   </span>
-                  <span>{downloadingComet ? 'Descargando...' : 'Planillas COMET'}</span>
+                  <span>{downloadingPlanillas ? 'Descargando...' : 'Planillas de jugadores'}</span>
                 </button>
                 <button
                   type="button"
