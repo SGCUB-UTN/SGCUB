@@ -1,5 +1,5 @@
 from django.db import models as django_models, transaction
-from django.db.models import Count, Exists, OuterRef, Prefetch, ProtectedError, Q
+from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, OuterRef, Prefetch, ProtectedError, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -8,6 +8,7 @@ from rest_framework.decorators import api_view, parser_classes
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, inline_serializer
 from configuracion.services import Seccion, record_change
+from documental.models import Documento
 from documental.services import PERFIL_DOCENTE, PERFIL_JUGADOR, documentation_statuses
 from finanzas.services import account_debt_summaries, sports_leave_period, stop_sports_charge
 from .list_export import ListExportSerializer, list_filename, render_list_pdf
@@ -345,16 +346,31 @@ def format_names(names, limit=3):
     return f"{', '.join(names[:limit])} y {len(names) - limit} más"
 
 
+def _categories_with_counts():
+    has_photo = Jugador.objects.filter(
+        categoria=OuterRef("pk"),
+        estado__nombre=ESTADO_DEPORTIVO_ACTIVO,
+        socio__persona__foto__isnull=False,
+    ).exclude(socio__persona__foto="")
+    has_doc = Documento.objects.filter(
+        persona__socio__jugador__categoria=OuterRef("pk"),
+        persona__socio__jugador__estado__nombre=ESTADO_DEPORTIVO_ACTIVO,
+        estado_documento__nombre="Vigente",
+        archivoUrl__isnull=False,
+    ).exclude(archivoUrl="")
+    return Categoria.objects.annotate(
+        main_players_count=Count("jugadores", distinct=True),
+        secondary_players_count=Count("jugadores_secundarios", distinct=True),
+        cantidad_docentes=Count("docentes_categoria", distinct=True),
+        tiene_documentacion=ExpressionWrapper(Exists(has_photo) | Exists(has_doc), output_field=BooleanField()),
+    )
+
+
 @extend_schema(tags=["Padron / Categoria"], request=CategoriaSerializer, responses=CategoriaListSerializer)
 @api_view(["GET", "POST"])
 def categoria_list_create(request):
     if request.method == "GET":
-        categories = Categoria.objects.annotate(
-            main_players_count=Count("jugadores", distinct=True),
-            secondary_players_count=Count("jugadores_secundarios", distinct=True),
-            cantidad_docentes=Count("docentes_categoria", distinct=True),
-        )
-        serializer = CategoriaListSerializer(categories, many=True)
+        serializer = CategoriaListSerializer(_categories_with_counts(), many=True)
         return Response(serializer.data)
 
     serializer = CategoriaSerializer(data=request.data)
@@ -364,14 +380,14 @@ def categoria_list_create(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-@extend_schema(tags=["Padron / Categoria"], request=CategoriaSerializer, responses=CategoriaSerializer)
+@extend_schema(tags=["Padron / Categoria"], request=CategoriaSerializer, responses=CategoriaListSerializer)
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
 def categoria_detail(request, pk):
-    category = get_object_or_404(Categoria, pk=pk)
-
     if request.method == "GET":
-        serializer = CategoriaSerializer(category)
-        return Response(serializer.data)
+        category = get_object_or_404(_categories_with_counts(), pk=pk)
+        return Response(CategoriaListSerializer(category).data)
+
+    category = get_object_or_404(Categoria, pk=pk)
 
     if request.method == "PUT":
         serializer = CategoriaSerializer(category, data=request.data, partial=True)
