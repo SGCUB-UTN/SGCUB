@@ -59,18 +59,34 @@ export const updatePlantillaDocumento = async (tipoId, plantilla) => {
 
 const templatePersonaEndpoint = (tipoId, personaId) => `documental/tipos/${tipoId}/plantilla/personas/${personaId}/`
 
-export const getPlantillaPdfBlob = async (tipoId, personaId, alcance) => {
-  const { data } = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}pdf/`, { params: { alcance }, responseType: 'blob' })
+const templateParams = (alcance, responsables) => {
+  const params = {}
+  if (alcance) params.alcance = alcance
+  if (responsables?.length) params.responsables = responsables.join(',')
+  return params
+}
+
+export const getPlantillaPdfBlob = async (tipoId, personaId, alcance, responsables) => {
+  const { data } = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}pdf/`, {
+    params: templateParams(alcance, responsables),
+    responseType: 'blob',
+  })
   return data
 }
 
-export const downloadPlantillaPdf = async (tipoId, personaId, alcance) => {
-  const response = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}pdf/`, { params: { alcance }, responseType: 'blob' })
+export const downloadPlantillaPdf = async (tipoId, personaId, alcance, responsables) => {
+  const response = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}pdf/`, {
+    params: templateParams(alcance, responsables),
+    responseType: 'blob',
+  })
   savePdfResponse(response, 'documento.pdf')
 }
 
-export const getPlantillaImagenBlob = async (tipoId, personaId) => {
-  const { data } = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}imagen/`, { responseType: 'blob' })
+export const getPlantillaImagenBlob = async (tipoId, personaId, responsables) => {
+  const { data } = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}imagen/`, {
+    params: templateParams(undefined, responsables),
+    responseType: 'blob',
+  })
   return data
 }
 

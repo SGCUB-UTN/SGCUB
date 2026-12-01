@@ -85,9 +85,65 @@ function RecipientLine({ recipients }) {
   )
 }
 
+function SignersSelector({ guardians, selectedIds, onChange, disabled }) {
+  if (guardians.length < 2) return null
+  const allSelected = selectedIds.length === guardians.length
+
+  const toggle = (id) => {
+    const isSelected = selectedIds.includes(id)
+    if (isSelected && selectedIds.length <= 1) return
+    const next = isSelected
+      ? selectedIds.filter((item) => item !== id)
+      : guardians.map((g) => g.id).filter((gId) => gId === id || selectedIds.includes(gId))
+    onChange(next)
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-outline-variant/30 bg-surface-container-low/60 px-3 py-2">
+      <span className="text-sm font-medium text-on-surface-variant">Firman:</span>
+      {guardians.map((guardian) => {
+        const checked = selectedIds.includes(guardian.id)
+        const onlyOneLeft = checked && selectedIds.length === 1
+        return (
+          <label
+            key={guardian.id}
+            title={onlyOneLeft ? 'Debe firmar al menos un responsable legal' : undefined}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm font-medium transition-colors select-none ${
+              checked
+                ? 'border-primary/40 bg-primary/10 text-primary'
+                : 'border-outline-variant/40 bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container'
+            } ${disabled || onlyOneLeft ? 'cursor-default' : 'cursor-pointer'}`}
+          >
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={disabled || onlyOneLeft}
+              onChange={() => toggle(guardian.id)}
+              className="accent-primary cursor-pointer disabled:cursor-default"
+            />
+            <span>{guardian.nombre}</span>
+            {guardian.relacion && <span className="text-xs opacity-75">({guardian.relacion})</span>}
+          </label>
+        )
+      })}
+      {!allSelected && (
+        <button
+          type="button"
+          onClick={() => onChange(guardians.map((g) => g.id))}
+          disabled={disabled}
+          className="ml-auto text-sm font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
+        >
+          Todos
+        </button>
+      )}
+    </div>
+  )
+}
+
 function TemplateDocumentView({ tipo, personaId, onUpload }) {
   const [pdf, setPdf] = useState(null)
   const [recipient, setRecipient] = useState(null)
+  const [selectedGuardianIds, setSelectedGuardianIds] = useState([])
   const [clubName, setClubName] = useState('')
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState('')
@@ -108,6 +164,7 @@ function TemplateDocumentView({ tipo, personaId, onUpload }) {
         url = URL.createObjectURL(blob)
         setPdf({ blob, url })
         setRecipient(destinatario)
+        setSelectedGuardianIds((destinatario?.responsables_legales ?? []).map((item) => item.id))
         setClubName(configuracion?.club_nombre ?? '')
       })
       .catch(async (requestError) => {
@@ -123,6 +180,27 @@ function TemplateDocumentView({ tipo, personaId, onUpload }) {
   if (loadError) return <p className={`rounded-lg border px-4 py-3 text-base ${NOTICE_CLASSES.error}`} role="alert">{loadError}</p>
   if (!pdf) return <p className="py-16 text-center text-sm text-on-surface-variant">Generando documento...</p>
 
+  const legalGuardians = recipient?.responsables_legales ?? []
+  const signersParam = legalGuardians.length >= 2 ? selectedGuardianIds : undefined
+
+  const handleSignersChange = async (nextIds) => {
+    setSelectedGuardianIds(nextIds)
+    setBusy('signers')
+    setNotice(null)
+    try {
+      const blob = await getPlantillaPdfBlob(tipoId, personaId, FULL, nextIds)
+      const nextUrl = URL.createObjectURL(blob)
+      setPdf((current) => {
+        if (current?.url) URL.revokeObjectURL(current.url)
+        return { blob, url: nextUrl }
+      })
+    } catch (requestError) {
+      setNotice({ tone: 'error', text: await readError(requestError, 'No se pudo actualizar el documento.') })
+    } finally {
+      setBusy('')
+    }
+  }
+
   const run = async (key, action, fallback) => {
     setBusy(key)
     setNotice(null)
@@ -136,15 +214,15 @@ function TemplateDocumentView({ tipo, personaId, onUpload }) {
   }
 
   const printFull = () => run('print-full', () => print(pdf.blob), 'No se pudo imprimir el documento.')
-  const printStub = () => run('print-stub', async () => print(await getPlantillaPdfBlob(tipoId, personaId, STUB)), 'No se pudo imprimir el talón.')
-  const download = () => run('download', () => downloadPlantillaPdf(tipoId, personaId, FULL), 'No se pudo descargar el documento.')
+  const printStub = () => run('print-stub', async () => print(await getPlantillaPdfBlob(tipoId, personaId, STUB, signersParam)), 'No se pudo imprimir el talón.')
+  const download = () => run('download', () => downloadPlantillaPdf(tipoId, personaId, FULL, signersParam), 'No se pudo descargar el documento.')
 
   const sendWhatsApp = (target) => run('whatsapp', async () => {
     try {
-      await copyReceiptBlobToClipboard(await getPlantillaImagenBlob(tipoId, personaId))
+      await copyReceiptBlobToClipboard(await getPlantillaImagenBlob(tipoId, personaId, signersParam))
       setNotice({ tone: 'success', text: 'Copiamos el documento como imagen. En WhatsApp presioná Ctrl + V para pegarlo en la conversación.' })
     } catch {
-      await downloadPlantillaPdf(tipoId, personaId, FULL)
+      await downloadPlantillaPdf(tipoId, personaId, FULL, signersParam)
       setNotice({ tone: 'info', text: 'Descargamos el PDF para que lo adjuntes en la conversación de WhatsApp.' })
     }
     openWhatsAppChat({ phone: target.phone, message: buildDocumentWhatsAppMessage({ clubNombre: clubName, documento: tipo.nombre }) })
@@ -177,6 +255,13 @@ function TemplateDocumentView({ tipo, personaId, onUpload }) {
         </div>
         <PrimaryButton icon="upload_file" onClick={() => onUpload(tipo)} disabled={Boolean(busy)}>Cargar firmado</PrimaryButton>
       </div>
+
+      <SignersSelector
+        guardians={legalGuardians}
+        selectedIds={selectedGuardianIds}
+        onChange={handleSignersChange}
+        disabled={Boolean(busy)}
+      />
 
       <RecipientLine recipients={recipients} />
       {notice && (
