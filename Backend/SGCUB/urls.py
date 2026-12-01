@@ -33,7 +33,6 @@ urlpatterns = [
     path("api/finanzas/", include("finanzas.urls")),
     path("api/documental/", include("documental.urls")),
     path("api/comunicaciones/", include("comunicaciones.urls")),
-    path("api/comet/", include("comet.urls")),
     path("api/configuracion/", include("configuracion.urls")),
     path("api/inicio/", include("inicio.urls")),
      ]
