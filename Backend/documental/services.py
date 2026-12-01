@@ -300,23 +300,41 @@ def default_template_legend(document_name):
     return f"Declaro haber recibido y leído {document_name}, y presto conformidad con su contenido."
 
 
-def template_subject(tipo, persona):
+def template_subject(tipo, persona, guardian_ids=None):
     jugador = getattr(getattr(persona, "socio", None), "jugador", None)
     if jugador and tipo.aplica_jugador:
         minor = is_minor(persona)
-        guardian = None
+        guardians = []
         if minor:
-            guardian = jugador.vinculos_familiares.filter(responsable_legal=True).select_related("persona").first()
+            guardians = list(
+                jugador.vinculos_familiares.filter(responsable_legal=True)
+                .select_related("persona")
+                .order_by("vinculo_familiar_id")
+            )
+            if guardian_ids is not None:
+                selected = [guardian for guardian in guardians if guardian.vinculo_familiar_id in guardian_ids]
+                if guardians and not selected:
+                    raise TemplateSubjectError("Seleccioná al menos un responsable legal para firmar.")
+                guardians = selected
         return {
             "persona": persona,
             "perfil": PERFIL_JUGADOR,
             "categoria": category_model_label(jugador.categoria),
             "menor": minor,
-            "responsable": guardian,
+            "responsable": guardians[0] if guardians else None,
+            "responsables": guardians,
             "contactos": family_contacts(jugador) if minor else [],
         }
     if getattr(persona, "docente", None) and tipo.aplica_docente:
-        return {"persona": persona, "perfil": PERFIL_DOCENTE, "categoria": None, "menor": False, "responsable": None, "contactos": []}
+        return {
+            "persona": persona,
+            "perfil": PERFIL_DOCENTE,
+            "categoria": None,
+            "menor": False,
+            "responsable": None,
+            "responsables": [],
+            "contactos": [],
+        }
     raise TemplateSubjectError(f'El documento "{tipo.nombre}" no se pide a esta persona.')
 
 
@@ -331,4 +349,13 @@ def template_recipient(subject):
         "telefono_propio": subject["persona"].telefono or "",
         "menor": subject["menor"],
         "contactos": subject["contactos"],
+        "responsables_legales": [
+            {
+                "id": item.vinculo_familiar_id,
+                "nombre": f"{item.persona.nombre} {item.persona.apellido}".strip(),
+                "dni": item.persona.dni,
+                "relacion": item.relacion or "",
+            }
+            for item in subject.get("responsables", [])
+        ],
     }

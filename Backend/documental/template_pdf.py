@@ -109,13 +109,16 @@ def fields_table(rows, underline=True):
 
 
 def signatures_table(labels):
+    gap = SIGNATURE_GAP if len(labels) <= 2 else 10 * mm
+    max_width = (CONTENT_WIDTH - gap * max(len(labels) - 1, 0)) / max(len(labels), 1)
+    signature_width = min(SIGNATURE_WIDTH, max_width)
     widths = []
     captions = []
     for index, label in enumerate(labels):
         if index:
-            widths.append(SIGNATURE_GAP)
+            widths.append(gap)
             captions.append("")
-        widths.append(SIGNATURE_WIDTH)
+        widths.append(signature_width)
         captions.append(Paragraph(escape(label), STYLES["signature"]))
     signature_columns = range(0, len(widths), 2)
     content = Table([[""] * len(widths), captions], colWidths=widths, rowHeights=[SIGNATURE_SPACE, None])
@@ -155,12 +158,23 @@ def stub_flowables(plantilla, subject):
         Spacer(1, 3 * mm),
         fields_table(person_rows(plantilla, subject)),
     ]
+    guardians = subject.get("responsables")
+    if guardians is None:
+        guardians = [subject["responsable"]] if subject.get("responsable") else []
+
     if subject["menor"]:
-        flowables += [
-            Spacer(1, 4 * mm),
-            Paragraph("RESPONSABLE LEGAL", STYLES["section"]),
-            fields_table(guardian_rows(subject["responsable"])),
-        ]
+        if len(guardians) <= 1:
+            flowables += [
+                Spacer(1, 4 * mm),
+                Paragraph("RESPONSABLE LEGAL", STYLES["section"]),
+                fields_table(guardian_rows(guardians[0] if guardians else None)),
+            ]
+        else:
+            flowables += [Spacer(1, 4 * mm), Paragraph("RESPONSABLES LEGALES", STYLES["section"])]
+            for index, guardian in enumerate(guardians):
+                if index:
+                    flowables.append(Spacer(1, 2 * mm))
+                flowables.append(fields_table(guardian_rows(guardian)))
     flowables += [
         Spacer(1, 4 * mm),
         Paragraph(inline_markdown(plantilla.talon_leyenda), STYLES["legend"]),
@@ -172,7 +186,12 @@ def stub_flowables(plantilla, subject):
     if not subject["menor"] or plantilla.firma_jugador_menor:
         signatures.append("Firma del jugador" if subject["perfil"] == PERFIL_JUGADOR else "Firma del docente")
     if subject["menor"]:
-        signatures.append("Firma del responsable legal")
+        if len(guardians) <= 1:
+            signatures.append("Firma del responsable legal")
+        else:
+            for guardian in guardians:
+                full_name = f"{guardian.persona.nombre} {guardian.persona.apellido}".strip()
+                signatures.append(f"Firma de {full_name}" if full_name else "Firma del responsable legal")
     flowables.append(signatures_table(signatures))
     return [KeepTogether(flowables)]
 

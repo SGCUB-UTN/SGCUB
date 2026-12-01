@@ -730,6 +730,38 @@ class PlantillaDocumentoTests(APITestCase):
         self.assertEqual(["Marta"], [contacto["nombre"] for contacto in menor_data["contactos"]])
         self.assertEqual([], mayor_data["contactos"])
 
+    def test_menor_con_multiples_responsables_permite_elegir_firmantes(self):
+        menor = self.jugador("50111225", edad=12)
+        madre = self.responsable(menor)
+        padre_persona = Persona.objects.create(nombre="Carlos", apellido="Gómez", dni="20111333", telefono="2214441111")
+        padre = VinculoFamiliar.objects.create(persona=padre_persona, jugador=menor, responsable_legal=True, relacion="Padre")
+
+        dest_data = self.client.get(self.url("plantilla_documento_destinatario", menor.socio.persona)).data
+        self.assertEqual(
+            [item["id"] for item in dest_data["responsables_legales"]],
+            [madre.vinculo_familiar_id, padre.vinculo_familiar_id],
+        )
+
+        # Por defecto incluye ambos responsables legales
+        texto_todos = self.texto_pdf(menor.socio.persona)
+        self.assertIn("Marta Gómez", texto_todos)
+        self.assertIn("Carlos Gómez", texto_todos)
+        self.assertIn("Firma de Marta Gómez", texto_todos)
+        self.assertIn("Firma de Carlos Gómez", texto_todos)
+
+        # Si se filtra por uno solo, solo aparece ese firmante
+        texto_uno = self.texto_pdf(menor.socio.persona, responsables=str(padre.vinculo_familiar_id))
+        self.assertIn("Carlos Gómez", texto_uno)
+        self.assertNotIn("Marta Gómez", texto_uno)
+        self.assertIn("Firma del responsable legal", texto_uno)
+
+        # Si pasa un ID inválido o ninguno válido, rechaza con 400
+        pdf_invalido = self.client.get(
+            self.url("plantilla_documento_pdf", menor.socio.persona),
+            {"responsables": "999999"},
+        )
+        self.assertEqual(pdf_invalido.status_code, 400)
+
 
 class AlertasDocumentalesTaskTest(APITestCase):
     def test_refresh_document_states_emite_alertas_preventivas_y_da_de_baja_con_renovacion(self):

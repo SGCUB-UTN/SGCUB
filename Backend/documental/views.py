@@ -168,10 +168,20 @@ def create_template(request, tipo_id):
     return Response(PlantillaDocumentoSerializer(plantilla).data, status=status.HTTP_201_CREATED)
 
 
-def template_with_subject(tipo_id, persona_id):
+def _parse_guardian_ids(request):
+    raw = request.query_params.get("responsables")
+    if raw is None or not raw.strip():
+        return None
+    try:
+        return {int(part.strip()) for part in raw.split(",") if part.strip()}
+    except ValueError:
+        raise TemplateSubjectError("Los responsables seleccionados no son válidos.")
+
+
+def template_with_subject(tipo_id, persona_id, guardian_ids=None):
     plantilla = template_for(tipo_id)
     persona = get_object_or_404(Persona.objects.select_related("socio__jugador__categoria", "docente"), pk=persona_id)
-    return plantilla, template_subject(plantilla.tipo_documento, persona)
+    return plantilla, template_subject(plantilla.tipo_documento, persona, guardian_ids=guardian_ids)
 
 
 @extend_schema(tags=["Documental / Plantillas"], request=PlantillaDocumentoSerializer, responses=PlantillaDocumentoSerializer)
@@ -212,7 +222,8 @@ def plantilla_documento_pdf(request, pk, persona_id):
     if scope not in SCOPES:
         return Response({"detail": "El alcance debe ser completo o talon."}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        plantilla, subject = template_with_subject(pk, persona_id)
+        guardian_ids = _parse_guardian_ids(request)
+        plantilla, subject = template_with_subject(pk, persona_id, guardian_ids=guardian_ids)
     except TemplateSubjectError as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     response = HttpResponse(render_template_pdf(plantilla, subject, scope), content_type="application/pdf")
@@ -224,7 +235,8 @@ def plantilla_documento_pdf(request, pk, persona_id):
 @api_view(["GET"])
 def plantilla_documento_imagen(request, pk, persona_id):
     try:
-        plantilla, subject = template_with_subject(pk, persona_id)
+        guardian_ids = _parse_guardian_ids(request)
+        plantilla, subject = template_with_subject(pk, persona_id, guardian_ids=guardian_ids)
     except TemplateSubjectError as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     response = HttpResponse(pdf_pages_to_png(render_template_pdf(plantilla, subject)), content_type="image/png")
