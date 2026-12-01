@@ -10,9 +10,7 @@ Se corre **de forma nativa en Windows** (sin Docker Desktop, para evitar el cons
 
 El **frontend** se aloja de forma gratuita en **Vercel** (`https://sgcub.clubuniversitariodeberisso.com` o `https://sgcub.vercel.app`), mientras que la **PC del club** corre únicamente el backend (Django + Waitress + `qcluster`), PostgreSQL y la carpeta de documentación (`C:\documentacion-padron`).
 
-Para exponer la API y los archivos desde la PC del club sin abrir puertos en el router ni depender de una IP pública fija, **Tailscale Funnel** expone el puerto `8080` de Caddy bajo HTTPS (`https://<nombre-pc>.<red>.ts.net`), y `Frontend/SGCUB/vercel.json` reenvía `/api/*` y `/media/*` hacia ese túnel.
-
-*(Si en `Frontend/SGCUB/vercel.json` alguna vez superan el límite de ~4,5 MB por subida de archivo en el proxy de Vercel, basta con quitar los rewrites de `/api/*` y apuntar `VITE_API_URL` directo a `https://<nombre-pc>.<red>.ts.net/api/`).*
+Para exponer la API y los archivos desde la PC del club sin abrir puertos en el router ni depender de una IP pública fija, **Tailscale Funnel** expone el puerto `8080` de Caddy bajo HTTPS (`https://<nombre-pc>.<red>.ts.net`), y la variable `VITE_API_URL` en Vercel apunta directamente a `https://<nombre-pc>.<red>.ts.net/api/` (sin doble salto por proxy ni límite de 4,5 MB en subidas).
 
 ---
 
@@ -109,7 +107,11 @@ Para exponer la API y los archivos desde la PC del club sin abrir puertos en el 
    *(Opcional: si están migrando datos desde un `respaldo\sgcub.dump` previo, restaurarlo antes de levantar los servicios con `pg_restore -h 127.0.0.1 -U sgcub_user -d sgcub_db --no-owner --no-acl C:\sgcub\respaldo\sgcub.dump`).*
 
 4. **Apuntar Vercel a la URL de Tailscale de la PC del club:**
-   El frontend se despliega en Vercel (no se compila ni corre en la PC del club). Actualizar `Frontend/SGCUB/vercel.json` en el repositorio con el hostname `<nombre-pc>.<red>.ts.net` que devolvió `tailscale funnel status` y desplegar en Vercel (`npx vercel --prod` o vía GitHub Actions).
+   El frontend se despliega en Vercel (no se compila ni corre en la PC del club). En el proyecto de Vercel (**Settings → Environment Variables**), configurar `VITE_API_URL` con el hostname que devolvió `tailscale funnel status`:
+   ```env
+   VITE_API_URL=https://<nombre-pc>.<red>.ts.net/api/
+   ```
+   Luego desplegar (`npx vercel --prod` o vía GitHub Actions).
 
 ---
 
