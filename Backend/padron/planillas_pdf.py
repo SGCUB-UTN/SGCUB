@@ -171,7 +171,7 @@ def header_block(jugador):
     foto = photo_carnet(persona, width=24 * mm, height=30 * mm)
 
     title_block = [
-        paragraph("PLANILLA DE DATOS DEL JUGADOR", "title"),
+        paragraph("PLANILLA DE DATOS", "title"),
         Spacer(1, 2),
         paragraph("FICHA DE JUGADOR", "subtitle"),
         Spacer(1, 2),
