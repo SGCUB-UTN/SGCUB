@@ -5,6 +5,7 @@
 }
 
 :8080 {
+	header Access-Control-Allow-Private-Network "true"
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8000
 	}
