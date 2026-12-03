@@ -171,9 +171,9 @@ def header_block(jugador):
     foto = photo_carnet(persona, width=24 * mm, height=30 * mm)
 
     title_block = [
-        paragraph("PLANILLA DE DATOS DEL JUGADOR", "title"),
+        paragraph("PLANILLA DE DATOS", "title"),
         Spacer(1, 2),
-        paragraph("FICHA PARA COMET / LIGA", "subtitle"),
+        paragraph("FICHA DE JUGADOR", "subtitle"),
         Spacer(1, 2),
         paragraph(f"Emisión: {timezone.localtime():%d/%m/%Y %H:%M}", "date"),
     ]
@@ -397,7 +397,7 @@ def generar_planilla_jugador_pdf(jugador) -> bytes:
     document = BaseDocTemplate(
         buffer,
         pagesize=A4,
-        title=f"Planilla COMET - {jugador.socio.persona.apellido}, {jugador.socio.persona.nombre}",
+        title=f"Planilla de jugador - {jugador.socio.persona.apellido}, {jugador.socio.persona.nombre}",
         author=club_name(),
         pageCompression=0,
     )
@@ -411,7 +411,7 @@ def generar_planillas_categoria_pdf(jugadores) -> bytes:
     document = BaseDocTemplate(
         buffer,
         pagesize=A4,
-        title="Planillas COMET - Categoría",
+        title="Planillas de jugadores - Categoría",
         author=club_name(),
         pageCompression=0,
     )

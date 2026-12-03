@@ -26,7 +26,7 @@ import { currentPeriod, formatPeriod, nextPeriod } from '../components/shared/pe
 import { formatMoney } from '../components/cuota/cuotaPeriod'
 import useSocioFinances from '../hooks/useSocioFinances'
 import useToast from '../hooks/useToast'
-import CometDescargarButton from '../components/comet/CometDescargarButton'
+import PlanillaDescargarButton from '../components/jugadores/PlanillaDescargarButton'
 import { getContactsPayload, getContactsPayloadWith } from '../components/jugadores/contacts'
 import { RECATEGORIZATION_REVIEW_PATH } from '../components/automatizaciones/automationCatalog'
 import { downloadImage, buildPhotoFilename } from '../utils/downloadImage'
@@ -296,7 +296,7 @@ function JugadorDetail() {
           }}
           localidades={localidades}
           onEdit={activo ? () => navigate(`/padron/jugadores/${jugador.jugador_id}/editar`) : undefined}
-          extraActions={<CometDescargarButton jugadorId={jugador.jugador_id} />}
+          extraActions={<PlanillaDescargarButton jugadorId={jugador.jugador_id} />}
           deportivo={{
             categoria: jugador.categoria?.nombre,
             categoria_secundaria: jugador.categoria_secundaria?.nombre,

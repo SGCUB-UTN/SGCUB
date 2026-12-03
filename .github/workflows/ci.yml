@@ -62,7 +62,6 @@ jobs:
       DB_PASSWORD: sgcub_password
       SECRET_KEY: ci-test-secret-key-do-not-use-in-production-12345
       DEBUG: 'True'
-      COMET_MODE: mock
 
     steps:
       - name: Checkout del repositorio

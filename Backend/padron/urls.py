@@ -37,6 +37,11 @@ from .views import (
 )
 
 from . import views
+from .planillas_views import (
+    estado_jugador_planilla_view,
+    exportar_planilla_jugador_view,
+    exportar_planillas_categoria_view,
+)
 
 urlpatterns = [
     path("persona/", persona_list_create, name="persona-list"),
@@ -77,5 +82,8 @@ urlpatterns = [
     path("reportes/pdf/", views.padron_report_pdf, name="padron-report-pdf"),
     path("listado/pdf/", views.padron_list_pdf, name="padron-list-pdf"),
     path("reportes/csv/", views.padron_report_csv, name="padron-report-csv"),
+    path("jugador/<int:pk>/planilla/estado/", estado_jugador_planilla_view, name="jugador-planilla-estado"),
+    path("jugador/<int:pk>/planilla/", exportar_planilla_jugador_view, name="jugador-planilla"),
+    path("categoria/<int:pk>/planillas/", exportar_planillas_categoria_view, name="categoria-planillas"),
 
 ]

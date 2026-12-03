@@ -1,5 +1,5 @@
 import { api } from './conf'
-import { savePdfResponse, saveZipResponse } from './download'
+import { errorDetailFrom, savePdfResponse, saveZipResponse } from './download'
 
 export const getDocumentos = async (personaId) => {
   const { data } = await api.get('documental/documentos/', { params: { persona_id: personaId } })
@@ -59,18 +59,34 @@ export const updatePlantillaDocumento = async (tipoId, plantilla) => {
 
 const templatePersonaEndpoint = (tipoId, personaId) => `documental/tipos/${tipoId}/plantilla/personas/${personaId}/`
 
-export const getPlantillaPdfBlob = async (tipoId, personaId, alcance) => {
-  const { data } = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}pdf/`, { params: { alcance }, responseType: 'blob' })
+const templateParams = (alcance, responsables) => {
+  const params = {}
+  if (alcance) params.alcance = alcance
+  if (responsables?.length) params.responsables = responsables.join(',')
+  return params
+}
+
+export const getPlantillaPdfBlob = async (tipoId, personaId, alcance, responsables) => {
+  const { data } = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}pdf/`, {
+    params: templateParams(alcance, responsables),
+    responseType: 'blob',
+  })
   return data
 }
 
-export const downloadPlantillaPdf = async (tipoId, personaId, alcance) => {
-  const response = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}pdf/`, { params: { alcance }, responseType: 'blob' })
+export const downloadPlantillaPdf = async (tipoId, personaId, alcance, responsables) => {
+  const response = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}pdf/`, {
+    params: templateParams(alcance, responsables),
+    responseType: 'blob',
+  })
   savePdfResponse(response, 'documento.pdf')
 }
 
-export const getPlantillaImagenBlob = async (tipoId, personaId) => {
-  const { data } = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}imagen/`, { responseType: 'blob' })
+export const getPlantillaImagenBlob = async (tipoId, personaId, responsables) => {
+  const { data } = await api.get(`${templatePersonaEndpoint(tipoId, personaId)}imagen/`, {
+    params: templateParams(undefined, responsables),
+    responseType: 'blob',
+  })
   return data
 }
 
@@ -98,11 +114,15 @@ export const getAlertasCount = async () => {
 }
 
 export const downloadZip = async (personaId, alcance) => {
-  const response = await api.get(`documental/zip/${personaId}/`, {
-    params: alcance ? { alcance } : undefined,
-    responseType: 'blob',
-  })
-  return response.data
+  try {
+    const response = await api.get(`documental/zip/${personaId}/`, {
+      params: alcance ? { alcance } : undefined,
+      responseType: 'blob',
+    })
+    return response.data
+  } catch (error) {
+    throw await errorDetailFrom(error)
+  }
 }
 
 export const getPadronDocumental = async () => {
@@ -116,13 +136,17 @@ export const downloadPadronDocumentalPdf = async (filters) => {
 }
 
 export const downloadCategoriaDocumentosZip = async (categoriaId, categoriaNombre = '') => {
-  const response = await api.get(`documental/zip/categoria/${categoriaId}/`, {
-    responseType: 'blob',
-  })
-  const fallback = categoriaNombre
-    ? `documentacion_categoria_${categoriaNombre.toLowerCase().replace(/\s+/g, '_')}.zip`
-    : `documentacion_categoria_${categoriaId}.zip`
-  saveZipResponse(response, fallback)
-  return response
+  try {
+    const response = await api.get(`documental/zip/categoria/${categoriaId}/`, {
+      responseType: 'blob',
+    })
+    const fallback = categoriaNombre
+      ? `documentacion_categoria_${categoriaNombre.toLowerCase().replace(/\s+/g, '_')}.zip`
+      : `documentacion_categoria_${categoriaId}.zip`
+    saveZipResponse(response, fallback)
+    return response
+  } catch (error) {
+    throw await errorDetailFrom(error)
+  }
 }
 
