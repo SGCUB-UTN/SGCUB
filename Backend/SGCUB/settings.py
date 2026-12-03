@@ -80,7 +80,6 @@ INSTALLED_APPS = [
     'drf_spectacular',
     'usuarios',
     'django_cleanup.apps.CleanupConfig',
-    'comet',
     'configuracion',
     'inicio',
 ]

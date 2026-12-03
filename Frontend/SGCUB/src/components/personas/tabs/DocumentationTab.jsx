@@ -93,7 +93,11 @@ export default function DocumentationTab({ documentation, personaId, personaType
       window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Error descargando ZIP:", err);
-      showToast({ tone: 'error', title: 'No se pudo descargar el ZIP', description: 'Probá de nuevo en unos minutos.' })
+      showToast({
+        tone: 'error',
+        title: 'No se pudo descargar el ZIP',
+        description: err.response?.data?.detail || 'Probá de nuevo en unos minutos.',
+      })
     }
   }
 
@@ -154,7 +158,21 @@ export default function DocumentationTab({ documentation, personaId, personaType
                 />
               )}
               <TableFooter>
-                <SecondaryButton icon="folder_zip" onClick={() => handleDownloadZip(ACTIVE)} disabled={documentosActivos.length === 0 && !personaInfo?.foto_url}>Descargar ZIP</SecondaryButton>
+                {(() => {
+                  const noActiveZip = !documentosActivos.some((doc) => doc.archivoUrl) && !personaInfo?.foto_url
+                  const title = noActiveZip ? 'No hay documentos ni foto carnet cargados para descargar' : 'Descargar documentación vigente en ZIP'
+                  return (
+                    <span className="inline-flex" title={title}>
+                      <SecondaryButton
+                        icon="folder_zip"
+                        onClick={() => handleDownloadZip(ACTIVE)}
+                        disabled={noActiveZip}
+                      >
+                        Descargar ZIP
+                      </SecondaryButton>
+                    </span>
+                  )
+                })()}
                 {!readOnly && (
                   <>
                     <GenerateDocumentMenu tipos={generableTipos} onSelect={setTemplateTipo} />
@@ -177,7 +195,21 @@ export default function DocumentationTab({ documentation, personaId, personaType
                 />
               )}
               <TableFooter>
-                <SecondaryButton icon="folder_zip" onClick={() => handleDownloadZip(HISTORY)} disabled={documentosHistoricos.length === 0}>Descargar ZIP</SecondaryButton>
+                {(() => {
+                  const noHistoryZip = !documentosHistoricos.some((doc) => doc.archivoUrl)
+                  const title = noHistoryZip ? 'No hay documentos históricos con archivos adjuntos' : 'Descargar historial de documentación en ZIP'
+                  return (
+                    <span className="inline-flex" title={title}>
+                      <SecondaryButton
+                        icon="folder_zip"
+                        onClick={() => handleDownloadZip(HISTORY)}
+                        disabled={noHistoryZip}
+                      >
+                        Descargar ZIP
+                      </SecondaryButton>
+                    </span>
+                  )
+                })()}
               </TableFooter>
             </>
           )}

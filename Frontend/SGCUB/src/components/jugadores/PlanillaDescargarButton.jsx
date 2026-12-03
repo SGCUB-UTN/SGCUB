@@ -1,8 +1,8 @@
-import { useCometJugadorEstado, useDownloadPlanillaJugador } from '../../hooks/useComet'
+import { usePlanillaJugadorEstado, useDownloadPlanillaJugador } from '../../hooks/usePlanillas'
 import useToast from '../../hooks/useToast'
 
-export default function CometDescargarButton({ jugadorId }) {
-  const { estado, isLoading } = useCometJugadorEstado(jugadorId)
+export default function PlanillaDescargarButton({ jugadorId }) {
+  const { estado, isLoading } = usePlanillaJugadorEstado(jugadorId)
   const { descargar, downloading } = useDownloadPlanillaJugador()
   const { showToast } = useToast()
 
@@ -19,7 +19,7 @@ export default function CometDescargarButton({ jugadorId }) {
   const tooltip = isLoading
     ? 'Verificando apto físico...'
     : aptoVigente
-      ? 'Descargar planilla con datos para COMET / Liga'
+      ? 'Descargar planilla del jugador'
       : (estado?.motivo || 'Bloqueado: El jugador no posee Apto Físico vigente. Debe cargar y validar el apto médico para habilitar la planilla.')
 
   return (
@@ -50,4 +50,3 @@ export default function CometDescargarButton({ jugadorId }) {
     </button>
   )
 }
-

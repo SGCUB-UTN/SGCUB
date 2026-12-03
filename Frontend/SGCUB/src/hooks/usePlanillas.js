@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getCometEstadoJugador, downloadPlanillaJugador } from '../api/comet'
+import { getPlanillaEstadoJugador, downloadPlanillaJugador } from '../api/planillas'
 
-export function useCometJugadorEstado(jugadorId) {
+export function usePlanillaJugadorEstado(jugadorId) {
   const [estado, setEstado] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -11,7 +11,7 @@ export function useCometJugadorEstado(jugadorId) {
     setIsLoading(true)
     setError(null)
     try {
-      setEstado(await getCometEstadoJugador(jugadorId))
+      setEstado(await getPlanillaEstadoJugador(jugadorId))
     } catch (requestError) {
       setError(requestError)
     } finally {

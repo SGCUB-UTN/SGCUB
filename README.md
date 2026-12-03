@@ -29,7 +29,7 @@ Desarrollar e implementar un sistema de información integral para la gestión d
 * **Gestión Documental y Cumplimiento:** Repositorio digital para seguimiento de documentación obligatoria de profesores (certificados de antecedentes penales, títulos habilitantes, CV).
 * **Automatización de Gestión Financiera:** Módulo financiero para procesar automáticamente la generación de deudas, registrar flujos de pagos y emitir reportes de morosidad en tiempo real.
 * **Arquitectura de Comunicación Segmentada:** Sistema de mensajería digital para difusión automatizada de novedades institucionales filtradas por rol, categoría o estado administrativo.
-* **Interoperabilidad Externa:** Análisis de factibilidad para una futura integración de datos con la plataforma analítica Comet.
+* **Emisión de Planillas:** Generación en PDF de planillas de jugadores (individuales y por categoría) con validación de apto físico vigente.
 
 ---
 
