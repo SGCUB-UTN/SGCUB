@@ -47,8 +47,8 @@ function LigaDetail() {
   }
 
   const reloadJugadores = async () => {
-    const jugadores = await getJugadoresByLiga(id)
-    setDetail((current) => ({ ...current, jugadores }))
+    const [liga, jugadores] = await Promise.all([getLiga(id), getJugadoresByLiga(id)])
+    setDetail((current) => ({ ...current, liga, jugadores }))
   }
 
   const openRemoval = (jugador) => {
@@ -97,7 +97,7 @@ function LigaDetail() {
         {jugadores.length === 0 ? (
           <CategoriaEmptyState icon="groups" title="Sin jugadores" description="Todavía no hay jugadores registrados en esta liga." />
         ) : (
-          <LigaJugadoresTable jugadores={jugadores} ligaNombre={liga.nombre} onRemove={openRemoval} />
+          <LigaJugadoresTable jugadores={jugadores} liga={liga} onRemove={openRemoval} />
         )}
       </div>
 

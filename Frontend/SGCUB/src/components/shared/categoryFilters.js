@@ -46,3 +46,24 @@ export function selectedCategory(value, categories) {
   const category = categories.find((option) => option.value === value)
   return { label: category?.name ?? value, gender: findGender(category?.gender)?.value ?? null }
 }
+
+export function jugadorCategoryMatches(jugador, value) {
+  if (value === ALL_CATEGORIES) return true
+  const category = jugador.categoria
+  if (value === NO_CATEGORY_VALUE) return !category?.categoria_id
+  if (value.startsWith(GENDER_PREFIX)) {
+    return Boolean(category?.categoria_id) && category.genero === value.slice(GENDER_PREFIX.length)
+  }
+  return String(category?.categoria_id) === value
+}
+
+export function categoryFilterDescription(value, options) {
+  if (value === ALL_CATEGORIES) return null
+  if (value === NO_CATEGORY_VALUE) return `Categoría: ${NO_CATEGORY}`
+  if (value.startsWith(GENDER_PREFIX)) {
+    const gender = findGender(value.slice(GENDER_PREFIX.length))
+    return `Categoría: ${gender?.label ?? value}`
+  }
+  const option = options.find((item) => item.value === value)
+  return option ? `Categoría: ${option.name}` : null
+}

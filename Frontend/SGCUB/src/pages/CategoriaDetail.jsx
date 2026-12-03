@@ -46,13 +46,13 @@ function CategoriaDetail() {
   const [isAssignOpen, setIsAssignOpen] = useState(false)
   const [removal, setRemoval] = useState({ opened: false, docenteCategoria: null })
   const {
-    downloadingPlanillasId,
-    downloadingZipId,
+    isDownloadingPlanillas,
+    isDownloadingDocumentacion,
     downloadPlanillas,
-    downloadDocumentacionZip,
+    downloadDocumentacion,
   } = useCategoriaDownloads()
-  const downloadingPlanillas = downloadingPlanillasId === categoria?.categoria_id
-  const downloadingZip = downloadingZipId === categoria?.categoria_id
+  const downloadingPlanillas = isDownloadingPlanillas(categoria)
+  const downloadingZip = isDownloadingDocumentacion(categoria)
 
   useEffect(() => {
     let active = true
@@ -155,7 +155,7 @@ function CategoriaDetail() {
                 <span className="inline-flex" title={!jugadores?.length || !categoria?.tiene_documentacion ? 'No hay documentos ni fotos cargadas en esta categoría' : 'Descargar documentación de los jugadores en ZIP'}>
                   <button
                     type="button"
-                    onClick={() => downloadDocumentacionZip(categoria)}
+                    onClick={() => downloadDocumentacion(categoria)}
                     disabled={downloadingZip || !jugadores?.length || !categoria?.tiene_documentacion}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium border border-outline-variant/40 hover:bg-surface-container-low text-on-surface-variant transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
