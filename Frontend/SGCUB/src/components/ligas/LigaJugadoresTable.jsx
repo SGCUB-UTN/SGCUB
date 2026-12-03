@@ -31,12 +31,13 @@ import { formatDni, isActiveStatus } from '../personas/format'
 const COLUMN_COUNT = 8
 
 const fullName = (jugador) => `${jugador.socio?.apellido ?? ''}, ${jugador.socio?.nombre ?? ''}`
+const categoryNames = (jugador) => [jugador.categoria?.nombre, jugador.categoria_secundaria?.nombre].filter(Boolean).join(', ')
 const stateLabel = (jugador) => (isActiveStatus(jugador.estado?.nombre) ? jugador.estado?.nombre : 'Baja parcial')
 
 const SORT_VALUES = {
   number: (jugador) => Number(jugador.socio?.numero_socio ?? 0),
   name: fullName,
-  category: (jugador) => jugador.categoria?.nombre ?? '',
+  category: categoryNames,
   documentation: (jugador) => documentationSeverity(jugador.documentacion),
   account: (jugador) => accountDebt(jugador.socio?.cuenta),
   state: (jugador) => jugador.estado?.nombre ?? '',
@@ -47,7 +48,7 @@ const EXPORT_COLUMNS = [
   { header: 'N° socio', value: (jugador) => jugador.socio?.numero_socio },
   { header: 'Apellido y nombre', value: fullName },
   { header: 'DNI', value: (jugador) => formatDni(jugador.socio?.dni) },
-  { header: 'Categoría', value: (jugador) => jugador.categoria?.nombre },
+  { header: 'Categoría', value: categoryNames },
   { header: 'Documentación', value: (jugador) => DOCUMENTATION_LABELS[jugador.documentacion?.estado] },
   { header: 'Deuda', value: (jugador) => formatExportAmount(accountDebt(jugador.socio?.cuenta)) },
   { header: 'Cuotas vencidas', value: (jugador) => jugador.socio?.cuenta?.cuotas_vencidas ?? 0 },
@@ -213,7 +214,7 @@ function LigaJugadoresTable({ jugadores, liga, onRemove }) {
               </td>
               <td className="py-3 px-4 font-medium text-base">{fullName(jugador)}</td>
               <td className="py-3 px-4 text-on-surface-variant">{formatDni(jugador.socio?.dni)}</td>
-              <td className="py-3 px-4 text-on-surface-variant">{jugador.categoria?.nombre ?? '—'}</td>
+              <td className="py-3 px-4 text-on-surface-variant">{categoryNames(jugador) || '—'}</td>
               <td className="py-3 px-4"><DocumentationStatus documentacion={jugador.documentacion} /></td>
               <td className="py-3 px-4 text-right whitespace-nowrap"><AccountStatus cuenta={jugador.socio?.cuenta} /></td>
               <td className="py-3 px-4">
