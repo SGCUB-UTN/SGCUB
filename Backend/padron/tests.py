@@ -1029,7 +1029,7 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_204_NO_CONTENT, self.client.delete(f"/api/padron/liga/{liga_id}/").status_code)
         self.assertEqual(3, HistorialConfiguracion.objects.filter(seccion="Personas", campo__startswith="Liga").count())
 
-    def test_liga_cuenta_y_lista_activos_y_baja_parcial_sin_baja_completa(self):
+    def test_liga_cuenta_activos_y_baja_parcial_y_lista_todos(self):
         liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
         activo = self.crear_jugador_orm()
         parcial = self.crear_jugador_orm(categoria=activo.categoria)
@@ -1042,8 +1042,11 @@ class PadronViewTests(APITestCase):
         response = self.client.get("/api/padron/liga/")
         self.assertEqual([(liga.pk, 2, True)], [(row["liga_id"], row["cantidad_jugadores"], row["en_uso"]) for row in response.data])
 
-        response = self.client.get("/api/padron/jugador/", {"liga": liga.pk})
-        self.assertEqual({activo.pk, parcial.pk}, {row["jugador_id"] for row in response.data})
+        response = self.client.get("/api/padron/jugador/", {"liga": liga.pk, "vista": "listado"})
+        self.assertEqual(
+            {(activo.pk, None), (parcial.pk, "parcial"), (completa.pk, "completa")},
+            {(row["jugador_id"], row["tipo_baja"]) for row in response.data},
+        )
 
     def test_jugador_post_socio_inexistente(self):
         categoria = self.crear_categoria_orm()

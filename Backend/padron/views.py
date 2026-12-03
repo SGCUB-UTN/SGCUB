@@ -516,7 +516,7 @@ def jugador_list_create(request):
         if league_id:
             if not league_id.isdigit():
                 return Response({"liga": "Debe ser un número."}, status=status.HTTP_400_BAD_REQUEST)
-            players = players.filter(ligas=league_id, socio__estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_ACTIVO)
+            players = players.filter(ligas=league_id)
         if view == LIST_VIEW:
             players = list(players)
             context = {
