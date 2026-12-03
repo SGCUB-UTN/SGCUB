@@ -10,10 +10,10 @@ function CategoriaDocenteTable({ docenteCategorias, onRemove }) {
       headerCase="title"
       headers={(
         <>
-          <th className="py-3 px-4 pl-6 w-28 whitespace-nowrap" scope="col">N° Legajo</th>
-          <th className="py-3 px-4" scope="col">Nombre y Apellido</th>
-          <th className="py-3 px-4" scope="col">Cargo</th>
-          <th className="py-3 px-4 pr-6 text-right" scope="col">Acciones</th>
+          <th className="hidden md:table-cell py-3 px-4 pl-6 w-28 whitespace-nowrap" scope="col">N° Legajo</th>
+          <th className="py-3 px-4 pl-6 md:pl-4" scope="col">Nombre y Apellido</th>
+          <th className="py-3 px-4 pr-6 md:pr-4" scope="col">Cargo</th>
+          <th className="hidden md:table-cell py-3 px-4 pr-6 text-right" scope="col">Acciones</th>
         </>
       )}
     >
@@ -27,11 +27,11 @@ function CategoriaDocenteTable({ docenteCategorias, onRemove }) {
             onClick={() => navigate(`/padron/docentes/${docente.docente_id}`)}
             className="hover:bg-surface-container-low/80 transition-colors cursor-pointer"
           >
-            <td className="py-3 px-4 pl-6 font-bold text-primary text-base">
+            <td className="hidden md:table-cell py-3 px-4 pl-6 font-bold text-primary text-base">
               {docente?.legajo ? `#${docente.legajo}` : '—'}
             </td>
-            <td className="py-3 px-4 font-medium text-base">{fullName}</td>
-            <td className="py-3 px-4">
+            <td className="py-3 px-4 pl-6 md:pl-4 font-medium text-base">{fullName}</td>
+            <td className="py-3 px-4 pr-6 md:pr-4">
               {docenteCategoria.cargo?.nombre ? (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-semibold bg-primary-fixed/30 text-primary">
                   {docenteCategoria.cargo.nombre}
@@ -40,7 +40,7 @@ function CategoriaDocenteTable({ docenteCategorias, onRemove }) {
                 <span className="text-on-surface-variant">Sin cargo</span>
               )}
             </td>
-            <td className="py-3 px-4 pr-6">
+            <td className="hidden md:table-cell py-3 px-4 pr-6">
               <div className="flex items-center justify-end">
                 <button
                   type="button"
