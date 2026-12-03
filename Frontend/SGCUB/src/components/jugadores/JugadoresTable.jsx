@@ -16,7 +16,7 @@ import TableMessageRow from '../shared/TableMessageRow'
 import TablePagination from '../shared/TablePagination'
 import TableSearchInput from '../shared/TableSearchInput'
 import CategoryFilter from '../shared/CategoryFilter'
-import { ALL_CATEGORIES, NO_CATEGORY_VALUE } from '../shared/categoryFilters'
+import { ALL_CATEGORIES, categoryFilterDescription, jugadorCategoryMatches } from '../shared/categoryFilters'
 import { formatExportAmount } from '../shared/listExport'
 import {
   ACCOUNT_FILTERS,
@@ -36,8 +36,6 @@ import { formatDni, isActiveStatus } from '../personas/format'
 import { matchesSearch } from '../shared/search'
 
 const COLUMN_COUNT = 7
-const GENDER_PREFIX = 'gender:'
-const GENDER_LABELS = { M: 'Masculino', F: 'Femenino' }
 
 const STATUS_FILTERS = [
   { value: 'activo', label: 'Activos' },
@@ -45,16 +43,6 @@ const STATUS_FILTERS = [
   { value: 'baja', label: 'De baja' },
   { value: 'baja_parcial', label: 'Baja parcial' },
 ]
-
-const matchesCategory = (jugador, value) => {
-  if (value === ALL_CATEGORIES) return true
-  const cat = jugador.categoria
-  if (value === NO_CATEGORY_VALUE) return !cat?.categoria_id
-  if (value.startsWith(GENDER_PREFIX)) {
-    return Boolean(cat?.categoria_id) && cat.genero === value.slice(GENDER_PREFIX.length)
-  }
-  return String(cat?.categoria_id) === value
-}
 
 const isActive = (jugador) => {
   const estado = (jugador.estado?.nombre ?? '').toLowerCase()
@@ -93,14 +81,6 @@ const SORT_VALUES = {
 }
 const INITIAL_SORT = { columna: 'numero', direccion: 'desc' }
 
-const categoryDescription = (value, options) => {
-  if (value === ALL_CATEGORIES) return null
-  if (value === NO_CATEGORY_VALUE) return 'Categoría: Sin categoría'
-  if (value.startsWith(GENDER_PREFIX)) return `Categoría: ${GENDER_LABELS[value.slice(GENDER_PREFIX.length)] ?? value}`
-  const option = options.find((item) => item.value === value)
-  return option ? `Categoría: ${option.name}` : null
-}
-
 function JugadoresTable({ data, categorias = [], isLoading, error, status, onRetry }) {
   const navigate = useNavigate()
   const { openPayment } = useRegisterPayment()
@@ -130,7 +110,7 @@ function JugadoresTable({ data, categorias = [], isLoading, error, status, onRet
   const filtered = useMemo(() => {
     const text = search.trim()
     return jugadores.filter((jugador) => {
-      if (!matchesCategory(jugador, category)) return false
+      if (!jugadorCategoryMatches(jugador, category)) return false
       if (status === 'activo' && !isActive(jugador)) return false
       if (status === 'baja' && jugador.tipo_baja !== 'completa') return false
       if (status === 'baja_parcial' && jugador.tipo_baja !== 'parcial') return false
@@ -206,7 +186,7 @@ function JugadoresTable({ data, categorias = [], isLoading, error, status, onRet
           items={sorted}
           filters={[
             filterLabel(STATUS_FILTERS, status, 'Estado'),
-            categoryDescription(category, categoryOptions),
+            categoryFilterDescription(category, categoryOptions),
             filterLabel(DOCUMENTATION_FILTERS, documentation, 'Documentación'),
             filterLabel(ACCOUNT_FILTERS, account, 'Cuenta'),
             search.trim() && `Búsqueda: «${search.trim()}»`,

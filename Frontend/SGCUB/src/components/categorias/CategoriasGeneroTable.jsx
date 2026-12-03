@@ -21,10 +21,10 @@ function CategoriasGeneroTable({ categorias, isLoading, error, showGenero = fals
   const navigate = useNavigate()
   const { ordenadas: sorted, orden: sort, ordenarPor: sortBy } = useOrdenTabla(categorias, SORT_VALUES, INITIAL_SORT)
   const {
-    downloadingPlanillasId,
-    downloadingZipId,
+    isDownloadingPlanillas,
+    isDownloadingDocumentacion,
     downloadPlanillas,
-    downloadDocumentacionZip,
+    downloadDocumentacion,
   } = useCategoriaDownloads()
 
   return (
@@ -81,7 +81,7 @@ function CategoriasGeneroTable({ categorias, isLoading, error, showGenero = fals
                   tone="primary"
                   label={`Descargar planillas de jugadores de ${categoria.nombre}`}
                   disabledReason={!categoria.cantidad_jugadores ? 'Sin jugadores en esta categoría' : undefined}
-                  busy={downloadingPlanillasId === categoria.categoria_id}
+                  busy={isDownloadingPlanillas(categoria)}
                   onClick={() => downloadPlanillas(categoria)}
                 >
                   <RowIcon name="description" />
@@ -90,8 +90,8 @@ function CategoriasGeneroTable({ categorias, isLoading, error, showGenero = fals
                   tone="neutral"
                   label={`Descargar documentación (ZIP) de ${categoria.nombre}`}
                   disabledReason={!categoria.tiene_documentacion ? 'No hay documentos ni fotos cargadas en esta categoría' : undefined}
-                  busy={downloadingZipId === categoria.categoria_id}
-                  onClick={() => downloadDocumentacionZip(categoria)}
+                  busy={isDownloadingDocumentacion(categoria)}
+                  onClick={() => downloadDocumentacion(categoria)}
                 >
                   <RowIcon name="folder_zip" />
                 </RowIconButton>

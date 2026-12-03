@@ -15,6 +15,7 @@ from .models import (
     ActualizacionCategoriasEjecucion,
     Categoria,
     Jugador,
+    Liga,
     RecategorizacionEjecucion,
     RecategorizacionResultado,
     get_anio_actual,
@@ -616,3 +617,37 @@ def update_categories_year(user, executed_by):
         raise
     record_task_history(CATEGORY_UPDATE_TASK, True, started, args=(update.pk,), result=update.registro)
     return update
+
+
+class LeagueScopeError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class LeagueScope:
+    jugadores: object
+    label: str
+    slug: str
+
+
+def name_slug(name):
+    return name.strip().lower().replace(" ", "_")
+
+
+def league_scope(liga: Liga, raw_player_ids):
+    jugadores = liga.jugadores.all()
+    label = f"la liga '{liga.nombre}'"
+    slug = f"liga_{name_slug(liga.abreviatura or liga.nombre)}"
+    if raw_player_ids is None or not str(raw_player_ids).strip():
+        return LeagueScope(jugadores, label, slug)
+    try:
+        player_ids = {int(part) for part in str(raw_player_ids).split(",") if part.strip()}
+    except ValueError:
+        raise LeagueScopeError("Los jugadores seleccionados no son válidos.")
+    if not player_ids:
+        raise LeagueScopeError("Los jugadores seleccionados no son válidos.")
+    return LeagueScope(
+        jugadores.filter(pk__in=player_ids),
+        f"los jugadores filtrados de {label}",
+        f"{slug}_filtrado",
+    )

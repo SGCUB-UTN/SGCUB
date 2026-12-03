@@ -10,6 +10,7 @@ from configuracion.models import ConfiguracionGeneral
 from configuracion.services import Seccion, record_catalog_update, record_change
 
 from padron.models import Persona
+from padron.services import LeagueScopeError, league_scope, name_slug
 from .models import Documento, TipoDocumento, EstadoDocumento, PlantillaDocumento
 from .serializers import (
     DocumentoSerializer,
@@ -405,20 +406,10 @@ def download_zip(request, persona_id):
     return response
 
 
-@extend_schema(tags=["Documental / Exportar"])
-@api_view(["GET"])
-def download_categoria_zip(request, categoria_id):
-    """
-    Descarga un ZIP con la documentación vigente (y fotos carnet)
-    de todos los jugadores activos de una categoría, organizados en carpetas.
-    """
-    from padron.models import Categoria, Jugador, ESTADO_DEPORTIVO_ACTIVO
-    categoria = get_object_or_404(Categoria, pk=categoria_id)
+def players_zip_response(jugadores_qs, group_label, file_name):
+    from padron.models import ESTADO_DEPORTIVO_ACTIVO
     jugadores = list(
-        Jugador.objects.filter(
-            categoria=categoria,
-            estado__nombre=ESTADO_DEPORTIVO_ACTIVO,
-        ).select_related("socio__persona")
+        jugadores_qs.filter(estado__nombre=ESTADO_DEPORTIVO_ACTIVO).select_related("socio__persona")
     )
 
     zip_buffer = io.BytesIO()
@@ -444,18 +435,41 @@ def download_categoria_zip(request, categoria_id):
                     file_path = doc.archivoUrl.path
                     tipo_slug = doc.tipo_documento.nombre.strip().replace(" ", "_") if doc.tipo_documento else "Documento"
                     ext = os.path.splitext(file_path)[1] or ""
-                    file_name = f"{tipo_slug}_{persona.apellido}_{persona.nombre}{ext}"
-                    zip_file.write(file_path, arcname=f"{folder_name}/{file_name}")
+                    doc_name = f"{tipo_slug}_{persona.apellido}_{persona.nombre}{ext}"
+                    zip_file.write(file_path, arcname=f"{folder_name}/{doc_name}")
                     files_added += 1
 
     if files_added == 0:
         return Response(
-            {'detail': f'No hay documentos ni fotos cargadas para los jugadores de la categoría {categoria.nombre}.'},
+            {'detail': f'No hay documentos ni fotos cargadas para los jugadores de {group_label}.'},
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    cat_slug = categoria.nombre.strip().lower().replace(" ", "_")
     response = HttpResponse(zip_buffer.getvalue(), content_type='application/zip')
-    response['Content-Disposition'] = f'attachment; filename="documentacion_categoria_{cat_slug}.zip"'
+    response['Content-Disposition'] = f'attachment; filename="{file_name}"'
     response["Access-Control-Expose-Headers"] = "Content-Disposition"
     return response
+
+
+@extend_schema(tags=["Documental / Exportar"])
+@api_view(["GET"])
+def download_categoria_zip(request, categoria_id):
+    from padron.models import Categoria, Jugador
+    categoria = get_object_or_404(Categoria, pk=categoria_id)
+    return players_zip_response(
+        Jugador.objects.filter(categoria=categoria),
+        f"la categoría {categoria.nombre}",
+        f"documentacion_categoria_{name_slug(categoria.nombre)}.zip",
+    )
+
+
+@extend_schema(tags=["Documental / Exportar"])
+@api_view(["GET"])
+def download_liga_zip(request, liga_id):
+    from padron.models import Liga
+    liga = get_object_or_404(Liga, pk=liga_id)
+    try:
+        scope = league_scope(liga, request.query_params.get("jugadores"))
+    except LeagueScopeError as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return players_zip_response(scope.jugadores, scope.label, f"documentacion_{scope.slug}.zip")

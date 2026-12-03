@@ -24,6 +24,7 @@ from padron.models import (
     EstadoAdministrativo,
     EstadoDeportivo,
     Jugador,
+    Liga,
     Persona,
     Socio,
     VinculoFamiliar,
@@ -904,3 +905,53 @@ class CategoriaZipDownloadTests(APITestCase):
             nombres = z.namelist()
             self.assertTrue(any("Gomez_Pedro_55667788" in n for n in nombres))
 
+    def test_descargar_zip_liga_vacia_retorna_404(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador.ligas.add(liga)
+        res = self.client.get(reverse("download_liga_zip", args=[liga.pk]))
+        self.assertEqual(res.status_code, 404)
+        self.assertIn("la liga 'Liga Platense'", res.data["detail"])
+
+    def test_descargar_zip_liga_con_documentos(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador.ligas.add(liga)
+        doc = Documento(
+            persona=self.persona,
+            tipo_documento=self.tipo_doc,
+            estado_documento=self.estado_doc,
+            nombre="ficha.pdf",
+        )
+        doc.archivoUrl.save("ficha.pdf", ContentFile(b"%PDF mock"), save=True)
+
+        res = self.client.get(reverse("download_liga_zip", args=[liga.pk]))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("documentacion_liga_lp.zip", res["Content-Disposition"])
+
+        with zipfile.ZipFile(io.BytesIO(res.content)) as z:
+            self.assertTrue(any("Gomez_Pedro_55667788" in n for n in z.namelist()))
+
+    def test_descargar_zip_liga_filtra_por_jugadores(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador.ligas.add(liga)
+        doc = Documento(
+            persona=self.persona,
+            tipo_documento=self.tipo_doc,
+            estado_documento=self.estado_doc,
+            nombre="ficha.pdf",
+        )
+        doc.archivoUrl.save("ficha.pdf", ContentFile(b"%PDF mock"), save=True)
+        url = reverse("download_liga_zip", args=[liga.pk])
+
+        res = self.client.get(url, {"jugadores": str(self.jugador.pk)})
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("documentacion_liga_lp_filtrado.zip", res["Content-Disposition"])
+
+        res = self.client.get(url, {"jugadores": "999999"})
+        self.assertEqual(res.status_code, 404)
+        self.assertIn("los jugadores filtrados", res.data["detail"])
+
+    def test_descargar_zip_liga_con_jugadores_invalidos_retorna_400(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        url = reverse("download_liga_zip", args=[liga.pk])
+        self.assertEqual(self.client.get(url, {"jugadores": "abc"}).status_code, 400)
+        self.assertEqual(self.client.get(url, {"jugadores": ","}).status_code, 400)

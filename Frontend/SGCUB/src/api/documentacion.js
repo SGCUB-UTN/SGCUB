@@ -1,5 +1,6 @@
 import { api } from './conf'
 import { errorDetailFrom, savePdfResponse, saveZipResponse } from './download'
+import { ligaFileSlug, ligaScopeParams } from './planillas'
 
 export const getDocumentos = async (personaId) => {
   const { data } = await api.get('documental/documentos/', { params: { persona_id: personaId } })
@@ -150,3 +151,15 @@ export const downloadCategoriaDocumentosZip = async (categoriaId, categoriaNombr
   }
 }
 
+export const downloadLigaDocumentosZip = async (liga, jugadorIds) => {
+  try {
+    const response = await api.get(`documental/zip/liga/${liga.liga_id}/`, {
+      params: ligaScopeParams(jugadorIds),
+      responseType: 'blob',
+    })
+    saveZipResponse(response, `documentacion_${ligaFileSlug(liga, jugadorIds)}.zip`)
+    return response
+  } catch (error) {
+    throw await errorDetailFrom(error)
+  }
+}

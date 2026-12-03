@@ -138,13 +138,13 @@ function CategoriaJugadoresTable({ jugadores, categoriaNombre }) {
         headerCase="title"
         headers={(
           <>
-            <th className="py-3 px-4 pl-6 w-28 whitespace-nowrap" scope="col">N° Socio</th>
-            <th className="py-3 px-4" scope="col">Nombre y Apellido</th>
-            <th className="py-3 px-4" scope="col">DNI</th>
-            <th className="py-3 px-4" scope="col">Ligas</th>
-            <th className="py-3 px-4 whitespace-nowrap" scope="col">Documentación</th>
-            <th className="py-3 px-4 whitespace-nowrap text-right" scope="col">Financiero</th>
-            <th className="py-3 px-4" scope="col">Estado</th>
+            <th className="hidden md:table-cell py-3 px-4 pl-6 w-28 whitespace-nowrap" scope="col">N° Socio</th>
+            <th className="py-3 px-3 pl-4 md:px-4" scope="col">Nombre y Apellido</th>
+            <th className="hidden md:table-cell py-3 px-4" scope="col">DNI</th>
+            <th className="hidden md:table-cell py-3 px-4" scope="col">Ligas</th>
+            <th className="py-3 px-3 md:px-4 whitespace-nowrap" scope="col">Documentación</th>
+            <th className="py-3 px-3 pr-4 md:px-4 whitespace-nowrap text-right" scope="col">Financiero</th>
+            <th className="hidden md:table-cell py-3 px-4" scope="col">Estado</th>
           </>
         )}
       >
@@ -161,15 +161,15 @@ function CategoriaJugadoresTable({ jugadores, categoriaNombre }) {
             onClick={() => navigate(`/padron/jugadores/${jugador.jugador_id}`)}
             className="hover:bg-surface-container-low/80 transition-colors cursor-pointer"
           >
-            <td className="py-3 px-4 pl-6 font-bold text-primary text-base">
+            <td className="hidden md:table-cell py-3 px-4 pl-6 font-bold text-primary text-base">
               {jugador.socio?.numero_socio ? `#${jugador.socio.numero_socio}` : '—'}
             </td>
-            <td className="py-3 px-4 font-medium text-base">{fullName(jugador)}</td>
-            <td className="py-3 px-4 text-on-surface-variant">{formatDni(jugador.socio?.dni)}</td>
-            <td className="py-3 px-4 text-base text-on-surface"><LeaguesText ligas={jugador.ligas} /></td>
-            <td className="py-3 px-4"><DocumentationStatus documentacion={jugador.documentacion} /></td>
-            <td className="py-3 px-4 text-right whitespace-nowrap"><AccountStatus cuenta={jugador.socio?.cuenta} /></td>
-            <td className="py-3 px-4">
+            <td className="py-3 px-3 pl-4 md:px-4 font-medium text-base">{fullName(jugador)}</td>
+            <td className="hidden md:table-cell py-3 px-4 text-on-surface-variant">{formatDni(jugador.socio?.dni)}</td>
+            <td className="hidden md:table-cell py-3 px-4 text-base text-on-surface"><LeaguesText ligas={jugador.ligas} /></td>
+            <td className="py-3 px-3 md:px-4"><DocumentationStatus documentacion={jugador.documentacion} /></td>
+            <td className="py-3 px-3 pr-4 md:px-4 text-right whitespace-nowrap"><AccountStatus cuenta={jugador.socio?.cuenta} /></td>
+            <td className="hidden md:table-cell py-3 px-4">
               <ActiveStatusBadge
                 isActive={isActiveStatus(jugador.estado?.nombre)}
                 label={jugador.estado?.nombre ?? 'Sin estado'}
