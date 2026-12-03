@@ -84,14 +84,14 @@ function LigaDetail() {
         title={liga.nombre}
         metadata={[
           { label: 'Abreviatura', value: liga.abreviatura },
-          { label: 'Jugadores', value: jugadores.length },
+          { label: 'Jugadores', value: jugadores.filter((jugador) => jugador.tipo_baja !== 'completa').length },
         ]}
       />
 
       <div className="flex flex-col gap-4 min-w-0">
         <TabHeader
           title="Jugadores"
-          description="Jugadores activos y de baja parcial registrados en la liga."
+          description="Jugadores registrados en la liga. Por defecto se muestran los activos y los de baja parcial."
           actions={<PrimaryButton icon="person_add" onClick={openAdd}>Agregar jugador</PrimaryButton>}
         />
         {jugadores.length === 0 ? (
