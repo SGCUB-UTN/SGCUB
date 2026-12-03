@@ -15,6 +15,7 @@ from .models import (
     ActualizacionCategoriasEjecucion,
     Categoria,
     Jugador,
+    Liga,
     RecategorizacionEjecucion,
     RecategorizacionResultado,
     get_anio_actual,
@@ -616,3 +617,37 @@ def update_categories_year(user, executed_by):
         raise
     record_task_history(CATEGORY_UPDATE_TASK, True, started, args=(update.pk,), result=update.registro)
     return update
+
+
+class LeagueScopeError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class LeagueScope:
+    jugadores: object
+    label: str
+    slug: str
+
+
+def name_slug(name):
+    return name.strip().lower().replace(" ", "_")
+
+
+def league_scope(liga: Liga, raw_category):
+    jugadores = liga.jugadores.all()
+    label = f"la liga '{liga.nombre}'"
+    slug = f"liga_{name_slug(liga.abreviatura or liga.nombre)}"
+    if raw_category is None or not str(raw_category).strip():
+        return LeagueScope(jugadores, label, slug)
+    try:
+        categoria = Categoria.objects.filter(pk=int(raw_category)).first()
+    except ValueError:
+        categoria = None
+    if categoria is None:
+        raise LeagueScopeError("La categoría seleccionada no es válida.")
+    return LeagueScope(
+        jugadores.filter(categoria=categoria),
+        f"{label} ({categoria.nombre})",
+        f"{slug}_{name_slug(categoria.nombre)}",
+    )

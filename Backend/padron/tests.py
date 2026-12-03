@@ -2919,3 +2919,76 @@ class PlanillasJugadorTests(APITestCase):
         self.assertEqual(res["X-Total-Aptos"], "1")
         self.assertEqual(res["X-Total-Excluidos"], "0")
         self.assertTrue(res.content.startswith(b"%PDF"))
+
+    def test_exportacion_liga_sin_aptos_falla(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador1.ligas.add(liga)
+        res = self.client.get(reverse("liga-planillas", args=[liga.pk]))
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("la liga 'Liga Platense'", res.data["detail"])
+
+    def test_exportacion_liga_con_aptos_retorna_pdf_consolidado(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador1.ligas.add(liga)
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_2026.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+
+        res = self.client.get(reverse("liga-planillas", args=[liga.pk]))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("planillas_jugadores_liga_lp.pdf", res["Content-Disposition"])
+        self.assertEqual(res["X-Total-Aptos"], "1")
+        self.assertEqual(res["X-Total-Excluidos"], "0")
+        self.assertTrue(res.content.startswith(b"%PDF"))
+
+    def test_exportacion_liga_filtra_por_categoria(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador1.ligas.add(liga)
+        otra = Categoria.objects.create(nombre="Sub 17", anio_vigente=date.today().year, genero="M")
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_2026.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+        url = reverse("liga-planillas", args=[liga.pk])
+
+        res = self.client.get(url, {"categoria": self.categoria.pk})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("planillas_jugadores_liga_lp_primera_division.pdf", res["Content-Disposition"])
+
+        res = self.client.get(url, {"categoria": otra.pk})
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("(Sub 17)", res.data["detail"])
+
+    def test_exportacion_liga_con_categoria_invalida_falla(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        url = reverse("liga-planillas", args=[liga.pk])
+        res = self.client.get(url, {"categoria": "abc"})
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["detail"], "La categoría seleccionada no es válida.")
+
+    def test_lista_de_ligas_indica_si_tiene_documentacion(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador1.ligas.add(liga)
+        res = self.client.get(reverse("liga-list"))
+        self.assertFalse(res.data[0]["tiene_documentacion"])
+
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_2026.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+
+        res = self.client.get(reverse("liga-detail", args=[liga.pk]))
+        self.assertTrue(res.data["tiene_documentacion"])

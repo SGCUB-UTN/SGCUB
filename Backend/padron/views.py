@@ -346,23 +346,27 @@ def format_names(names, limit=3):
     return f"{', '.join(names[:limit])} y {len(names) - limit} más"
 
 
-def _categories_with_counts():
+def players_have_documentation(group_field):
     has_photo = Jugador.objects.filter(
-        categoria=OuterRef("pk"),
+        **{group_field: OuterRef("pk")},
         estado__nombre=ESTADO_DEPORTIVO_ACTIVO,
         socio__persona__foto__isnull=False,
     ).exclude(socio__persona__foto="")
     has_doc = Documento.objects.filter(
-        persona__socio__jugador__categoria=OuterRef("pk"),
+        **{f"persona__socio__jugador__{group_field}": OuterRef("pk")},
         persona__socio__jugador__estado__nombre=ESTADO_DEPORTIVO_ACTIVO,
         estado_documento__nombre="Vigente",
         archivoUrl__isnull=False,
     ).exclude(archivoUrl="")
+    return ExpressionWrapper(Exists(has_photo) | Exists(has_doc), output_field=BooleanField())
+
+
+def _categories_with_counts():
     return Categoria.objects.annotate(
         main_players_count=Count("jugadores", distinct=True),
         secondary_players_count=Count("jugadores_secundarios", distinct=True),
         cantidad_docentes=Count("docentes_categoria", distinct=True),
-        tiene_documentacion=ExpressionWrapper(Exists(has_photo) | Exists(has_doc), output_field=BooleanField()),
+        tiene_documentacion=players_have_documentation("categoria"),
     )
 
 
@@ -790,6 +794,7 @@ def leagues_with_counts():
             filter=Q(jugadores__socio__estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_ACTIVO),
             distinct=True,
         ),
+        tiene_documentacion=players_have_documentation("ligas"),
     )
 
 

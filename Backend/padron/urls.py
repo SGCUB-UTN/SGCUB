@@ -41,6 +41,7 @@ from .planillas_views import (
     estado_jugador_planilla_view,
     exportar_planilla_jugador_view,
     exportar_planillas_categoria_view,
+    exportar_planillas_liga_view,
 )
 
 urlpatterns = [
@@ -85,5 +86,6 @@ urlpatterns = [
     path("jugador/<int:pk>/planilla/estado/", estado_jugador_planilla_view, name="jugador-planilla-estado"),
     path("jugador/<int:pk>/planilla/", exportar_planilla_jugador_view, name="jugador-planilla"),
     path("categoria/<int:pk>/planillas/", exportar_planillas_categoria_view, name="categoria-planillas"),
+    path("liga/<int:pk>/planillas/", exportar_planillas_liga_view, name="liga-planillas"),
 
 ]

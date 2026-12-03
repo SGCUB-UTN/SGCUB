@@ -307,10 +307,11 @@ class LigaSerializer(serializers.ModelSerializer):
     abreviatura = serializers.CharField(max_length=10)
     en_uso = serializers.SerializerMethodField()
     cantidad_jugadores = serializers.SerializerMethodField()
+    tiene_documentacion = serializers.BooleanField(read_only=True, default=False)
 
     class Meta:
         model = Liga
-        fields = ["liga_id", "nombre", "abreviatura", "en_uso", "cantidad_jugadores"]
+        fields = ["liga_id", "nombre", "abreviatura", "en_uso", "cantidad_jugadores", "tiene_documentacion"]
 
     def unique_value(self, field, value, message):
         duplicated = Liga.objects.filter(**{f"{field}__iexact": value})
