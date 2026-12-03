@@ -2946,10 +2946,9 @@ class PlanillasJugadorTests(APITestCase):
         self.assertEqual(res["X-Total-Excluidos"], "0")
         self.assertTrue(res.content.startswith(b"%PDF"))
 
-    def test_exportacion_liga_filtra_por_categoria(self):
+    def test_exportacion_liga_filtra_por_jugadores(self):
         liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
         self.jugador1.ligas.add(liga)
-        otra = Categoria.objects.create(nombre="Sub 17", anio_vigente=date.today().year, genero="M")
         doc = self.Documento(
             persona=self.persona1,
             tipo_documento=self.tipo_apto,
@@ -2960,20 +2959,20 @@ class PlanillasJugadorTests(APITestCase):
         doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
         url = reverse("liga-planillas", args=[liga.pk])
 
-        res = self.client.get(url, {"categoria": self.categoria.pk})
+        res = self.client.get(url, {"jugadores": str(self.jugador1.pk)})
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        self.assertIn("planillas_jugadores_liga_lp_primera_division.pdf", res["Content-Disposition"])
+        self.assertIn("planillas_jugadores_liga_lp_filtrado.pdf", res["Content-Disposition"])
 
-        res = self.client.get(url, {"categoria": otra.pk})
+        res = self.client.get(url, {"jugadores": "999999"})
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("(Sub 17)", res.data["detail"])
+        self.assertIn("los jugadores filtrados de la liga 'Liga Platense'", res.data["detail"])
 
-    def test_exportacion_liga_con_categoria_invalida_falla(self):
+    def test_exportacion_liga_con_jugadores_invalidos_falla(self):
         liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
         url = reverse("liga-planillas", args=[liga.pk])
-        res = self.client.get(url, {"categoria": "abc"})
+        res = self.client.get(url, {"jugadores": "1,abc"})
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(res.data["detail"], "La categoría seleccionada no es válida.")
+        self.assertEqual(res.data["detail"], "Los jugadores seleccionados no son válidos.")
 
     def test_lista_de_ligas_indica_si_tiene_documentacion(self):
         liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")

@@ -469,7 +469,7 @@ def download_liga_zip(request, liga_id):
     from padron.models import Liga
     liga = get_object_or_404(Liga, pk=liga_id)
     try:
-        scope = league_scope(liga, request.query_params.get("categoria"))
+        scope = league_scope(liga, request.query_params.get("jugadores"))
     except LeagueScopeError as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     return players_zip_response(scope.jugadores, scope.label, f"documentacion_{scope.slug}.zip")

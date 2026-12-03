@@ -634,20 +634,20 @@ def name_slug(name):
     return name.strip().lower().replace(" ", "_")
 
 
-def league_scope(liga: Liga, raw_category):
+def league_scope(liga: Liga, raw_player_ids):
     jugadores = liga.jugadores.all()
     label = f"la liga '{liga.nombre}'"
     slug = f"liga_{name_slug(liga.abreviatura or liga.nombre)}"
-    if raw_category is None or not str(raw_category).strip():
+    if raw_player_ids is None or not str(raw_player_ids).strip():
         return LeagueScope(jugadores, label, slug)
     try:
-        categoria = Categoria.objects.filter(pk=int(raw_category)).first()
+        player_ids = {int(part) for part in str(raw_player_ids).split(",") if part.strip()}
     except ValueError:
-        categoria = None
-    if categoria is None:
-        raise LeagueScopeError("La categoría seleccionada no es válida.")
+        raise LeagueScopeError("Los jugadores seleccionados no son válidos.")
+    if not player_ids:
+        raise LeagueScopeError("Los jugadores seleccionados no son válidos.")
     return LeagueScope(
-        jugadores.filter(categoria=categoria),
-        f"{label} ({categoria.nombre})",
-        f"{slug}_{name_slug(categoria.nombre)}",
+        jugadores.filter(pk__in=player_ids),
+        f"los jugadores filtrados de {label}",
+        f"{slug}_filtrado",
     )
