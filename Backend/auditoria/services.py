@@ -3,6 +3,7 @@ import logging
 from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import wraps
 from typing import NamedTuple
 
 from .models import EventoAuditoria
@@ -66,6 +67,14 @@ def audit_context(user=None, cause=None):
         yield
     finally:
         _state.reset(token)
+
+
+def with_request_user(view):
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        with audit_context(request.user):
+            return view(request, *args, **kwargs)
+    return wrapper
 
 
 def preserve_audit_context(func):

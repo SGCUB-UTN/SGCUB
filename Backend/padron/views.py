@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, inline_serializer
+from auditoria.services import audit_context, with_request_user
 from configuracion.services import Seccion, record_catalog_created, record_catalog_deleted, record_catalog_renamed
 from documental.models import Documento
 from documental.services import PERFIL_DOCENTE, PERFIL_JUGADOR, documentation_statuses
@@ -320,6 +321,7 @@ def socio_list_create(request):
 
 @extend_schema(tags=["Padron / Socio"], request=SocioSerializer, responses=SocioSerializer)
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
+@with_request_user
 def socio_detail(request, pk):
     member = get_object_or_404(Socio, pk=pk)
 
@@ -490,6 +492,7 @@ def estado_detail(request, pk):
 
 @extend_schema(tags=["Padron / Jugador"], request=JugadorSerializer, responses={200: JugadorListSerializer, 201: JugadorListSerializer})
 @api_view(["GET", "POST"])
+@with_request_user
 def jugador_list_create(request):
     if request.method == "GET":
         view = request.query_params.get("vista")
@@ -537,6 +540,7 @@ def jugador_list_create(request):
 
 @extend_schema(tags=["Padron / Jugador"], request=JugadorSerializer, responses={200: JugadorSerializerDetail, 201: JugadorSerializerDetail})
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
+@with_request_user
 def jugador_detail(request, pk):
     player = get_object_or_404(Jugador, pk=pk)
 
@@ -568,8 +572,9 @@ def jugador_detail(request, pk):
         except ValueError as error:
             return Response({"cobro_social_desde": [str(error)]}, status=status.HTTP_400_BAD_REQUEST)
         with transaction.atomic():
-            player.deactivate()
-            stop_sports_charge(player.socio_id, social_only_from, request.user)
+            player.deactivate(social_only_from)
+            with audit_context(cause=player.status_event):
+                stop_sports_charge(player.socio_id, social_only_from, request.user)
     return Response(JugadorSerializerDetail(player, context={"request": request}).data)
 
 
@@ -611,6 +616,7 @@ def docente_list_create(request):
 
 @extend_schema(tags=["Padron / Docente"], request=DocenteSerializer, responses=DocenteSerializer)
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
+@with_request_user
 def docente_detail(request, pk):
     teacher = get_object_or_404(Docente, pk=pk)
 

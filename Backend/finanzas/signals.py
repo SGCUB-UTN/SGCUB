@@ -1,6 +1,7 @@
 from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from auditoria.services import preserve_audit_context
 from padron.models import Socio
 from .services import create_first_cuota, sync_cuotas_with_member_state
 from .models import CuentaCorriente, EstadoCuentaCorrienteChoices
@@ -35,4 +36,6 @@ def sync_current_account(sender, instance, created, raw=False, **kwargs):
         estado_cuenta_corriente=state,
     )
     if changed:
-        transaction.on_commit(lambda socio_id=instance.pk: sync_cuotas_with_member_state(socio_id))
+        transaction.on_commit(preserve_audit_context(
+            lambda socio_id=instance.pk: sync_cuotas_with_member_state(socio_id)
+        ))

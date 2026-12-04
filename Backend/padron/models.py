@@ -4,6 +4,11 @@ from django.conf import settings
 from django.db import IntegrityError, models, transaction
 import django.utils.timezone
 
+from auditoria.models import AccionAuditoriaChoices as Accion
+from auditoria.models import EntidadAuditoriaChoices as Entidad
+from auditoria.models import ModuloAuditoriaChoices
+from auditoria.services import AuditEntity, audit_context, record_event
+
 
 class Genero(models.Model):
     genero_id = models.AutoField(primary_key=True)
@@ -100,6 +105,10 @@ class Domicilio(models.Model):
         return f"{self.calle} {self.numero}, {self.localidad.nombre}"
 
 
+def person_name(person):
+    return f"{person.nombre} {person.apellido}"
+
+
 def get_anio_actual():
     return date.today().year
 
@@ -193,6 +202,7 @@ class SequentialNumberMixin:
 class LeaveDateMixin:
 
     status_field = None
+    status_event = None
 
     @classmethod
     def from_db(cls, db, field_names, values):
@@ -202,14 +212,27 @@ class LeaveDateMixin:
 
     def save(self, *args, **kwargs):
         status_id = self.__dict__.get(f"{self.status_field}_id")
-        if status_id != getattr(self, "_stored_status_id", None):
+        status_changed = status_id != getattr(self, "_stored_status_id", None)
+        if status_changed:
             self.fecha_baja = django.utils.timezone.localdate() if self.is_inactive else None
             update_fields = kwargs.get("update_fields")
             if update_fields is not None:
                 kwargs["update_fields"] = {*update_fields, "fecha_baja"}
-        result = super().save(*args, **kwargs)
+        if not status_changed or self._state.adding:
+            result = super().save(*args, **kwargs)
+        else:
+            with transaction.atomic():
+                self.status_event = self.record_status_change()
+                with audit_context(cause=self.status_event):
+                    result = super().save(*args, **kwargs)
         self._stored_status_id = status_id
         return result
+
+    def record_status_change(self):
+        action, description, entity, socio, detail = self.status_change_audit()
+        return record_event(
+            ModuloAuditoriaChoices.PADRON, action, description, entity=entity, socio=socio, detail=detail,
+        )
 
 
 class Socio(LeaveDateMixin, SequentialNumberMixin, models.Model):
@@ -253,13 +276,22 @@ class Socio(LeaveDateMixin, SequentialNumberMixin, models.Model):
     def is_former_player(self):
         return self.player_profile is not None and not self.player_profile.is_active
 
+    def status_change_audit(self):
+        name = person_name(self.persona)
+        action, description = (
+            (Accion.SOCIO_BAJA, f"Baja del socio {name}") if self.is_inactive
+            else (Accion.SOCIO_REACTIVADO, f"Reactivación del socio {name}")
+        )
+        return action, description, AuditEntity(Entidad.SOCIO, self.pk, f"Socio N° {self.numero_socio}"), self, None
+
     @transaction.atomic
     def deactivate(self):
         self.estado_administrativo, _ = EstadoAdministrativo.objects.get_or_create(nombre=ESTADO_ADMINISTRATIVO_INACTIVO)
         self.save(update_fields=["estado_administrativo"])
         player = getattr(self, "jugador", None)
         if player is not None:
-            player.deactivate()
+            with audit_context(cause=self.status_event):
+                player.deactivate()
 
     def activate(self):
         self.estado_administrativo, _ = EstadoAdministrativo.objects.get_or_create(nombre=ESTADO_ADMINISTRATIVO_ACTIVO)
@@ -454,9 +486,23 @@ class Jugador(LeaveDateMixin, models.Model):
     def activate_member_if_inactive(self):
         """Un jugador activo requiere un socio activo: al darlo de alta se reactiva su socio."""
         if self.is_active and self.socio.is_inactive:
-            self.socio.activate()
+            with audit_context(cause=self.status_event):
+                self.socio.activate()
 
-    def deactivate(self):
+    def status_change_audit(self):
+        name = person_name(self.socio.persona)
+        entity = AuditEntity(Entidad.JUGADOR, self.pk, name)
+        if self.is_active:
+            return Accion.JUGADOR_REACTIVADO, f"Reactivación del jugador {name}", entity, self.socio, None
+        leave_type = self.deactivation_type
+        detail = {"tipo_baja": leave_type}
+        if getattr(self, "social_only_from", None):
+            detail["cobro_social_desde"] = self.social_only_from
+        description = f"Baja {'completa' if leave_type == TIPO_BAJA_COMPLETA else 'deportiva'} del jugador {name}"
+        return Accion.JUGADOR_BAJA, description, entity, self.socio, detail
+
+    def deactivate(self, social_only_from=None):
+        self.social_only_from = social_only_from
         self.estado, _ = EstadoDeportivo.objects.get_or_create(nombre=ESTADO_DEPORTIVO_INACTIVO)
         self.save(update_fields=["estado"])
 
@@ -506,6 +552,15 @@ class Docente(LeaveDateMixin, SequentialNumberMixin, models.Model):
         if exclude:
             assignments = assignments.exclude(**exclude)
         return assignments.exists()
+
+    def status_change_audit(self):
+        name = person_name(self.persona)
+        action, description = (
+            (Accion.DOCENTE_BAJA, f"Baja del docente {name}") if self.is_inactive
+            else (Accion.DOCENTE_REACTIVADO, f"Reactivación del docente {name}")
+        )
+        socio = getattr(self.persona, "socio", None)
+        return action, description, AuditEntity(Entidad.DOCENTE, self.pk, f"Legajo {self.legajo}"), socio, None
 
     def deactivate(self):
         self.estado, _ = EstadoAdministrativo.objects.get_or_create(nombre=ESTADO_ADMINISTRATIVO_INACTIVO)

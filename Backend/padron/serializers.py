@@ -4,6 +4,7 @@ from decimal import Decimal
 from rest_framework import serializers
 from django.db import transaction
 from .models import CargoDocente, DocenteCategoria, Persona, Socio, Categoria, Jugador, Docente, EstadoDeportivo, VinculoFamiliar, EstadoAdministrativo, Genero, Localidad, Barrio, Domicilio, EDAD_MAYORIA, ESTADO_ADMINISTRATIVO_ACTIVO, ESTADO_ADMINISTRATIVO_INACTIVO, SIZES_CHOICES, age_from, ObraSocial, Liga, TalleIndumentaria, TipoRelacionFamiliar
+from auditoria.services import audit_context, preserve_audit_context
 from finanzas.services import create_or_update_player_current_cuota, schedule_exemption_sync
 
 from io import BytesIO
@@ -992,9 +993,10 @@ class JugadorSerializer(serializers.ModelSerializer):
         if "estado" in validated_data:
             player.activate_member_if_inactive()
             if player.is_active and not was_active:
-                transaction.on_commit(
-                    lambda socio_id=player.socio_id: create_or_update_player_current_cuota(socio_id)
-                )
+                with audit_context(cause=player.status_event):
+                    transaction.on_commit(preserve_audit_context(
+                        lambda socio_id=player.socio_id: create_or_update_player_current_cuota(socio_id)
+                    ))
         if contacts_data is not None:
             contact_ids = set()
             for contact_data in contacts_data:

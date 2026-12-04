@@ -7,6 +7,7 @@ from django.db.models import Max, Prefetch, Q, Sum
 from django.utils import timezone
 
 from auditoria.models import AccionAuditoriaChoices as Accion
+from auditoria.services import current_user
 from padron.contacts import family_contacts
 from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
@@ -380,6 +381,7 @@ def annul_cuotas_after_leave(socio, user=None):
 
 
 def sync_cuotas_with_member_state(socio_id, user=None):
+    user = user or current_user()
     socio = Socio.objects.get(pk=socio_id)
     if socio.is_inactive:
         return annul_cuotas_after_leave(socio, user)

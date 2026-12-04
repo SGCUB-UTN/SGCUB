@@ -1248,6 +1248,83 @@ class CuotasPorAltaYBajaTests(APITestCase):
 		self.assertFalse(futura.items.filter(concepto="Beca").exists())
 
 
+class AuditoriaDeBajasTests(APITestCase):
+	def setUp(self):
+		self.usuario = get_user_model().objects.create_user(username="secretaria", first_name="Ana", last_name="Gómez")
+		self.client.force_authenticate(user=self.usuario)
+		self.hoy = timezone.localdate()
+		self.socio = crear_socio("72000101", con_jugador=True)
+		generar_cuotas_mensuales(self.hoy, today=self.hoy)
+		self.jugador = self.socio.jugador
+
+	def evento(self, accion):
+		return EventoAuditoria.objects.get(accion=accion)
+
+	def consecuencias(self, accion):
+		return EventoAuditoria.objects.filter(accion=accion)
+
+	def test_la_baja_completa_encadena_la_baja_deportiva_las_becas_y_las_cuotas(self):
+		beca, _ = grant_scholarship(self.socio.pk, "Porcentaje", Decimal("50"), self.hoy.replace(day=1), "Hermanos", "Comisión")
+
+		with self.captureOnCommitCallbacks(execute=True):
+			response = self.client.delete(f"/api/padron/jugador/{self.jugador.pk}/?completa=true")
+
+		self.assertEqual(response.status_code, 200, response.data)
+		baja = self.evento(AccionAuditoriaChoices.SOCIO_BAJA)
+		self.assertEqual(
+			(baja.usuario, baja.causa, baja.socio, baja.entidad_tipo, baja.entidad_id),
+			(self.usuario, None, self.socio, "Socio", self.socio.pk),
+		)
+		jugador = self.evento(AccionAuditoriaChoices.JUGADOR_BAJA)
+		self.assertEqual((jugador.causa, jugador.detalle), (baja, {"tipo_baja": "completa"}))
+		self.assertEqual(jugador.descripcion, "Baja completa del jugador Socio Prueba")
+		cancelada = self.evento(AccionAuditoriaChoices.BECA_CANCELADA)
+		self.assertEqual((cancelada.causa, cancelada.usuario), (baja, self.usuario))
+		eliminadas = self.consecuencias(AccionAuditoriaChoices.CUOTA_ELIMINADA)
+		self.assertTrue(eliminadas.exists())
+		self.assertEqual({(evento.causa, evento.usuario) for evento in eliminadas}, {(baja, self.usuario)})
+		beca.refresh_from_db()
+		self.assertEqual(beca.cancelado_por, "Ana Gómez")
+
+	def test_la_baja_deportiva_guarda_desde_cuando_se_cobra_solo_la_social(self):
+		siguiente = next_period_start(1).strftime("%Y-%m")
+
+		response = self.client.delete(f"/api/padron/jugador/{self.jugador.pk}/?cobro_social_desde=siguiente")
+
+		self.assertEqual(response.status_code, 200, response.data)
+		baja = self.evento(AccionAuditoriaChoices.JUGADOR_BAJA)
+		self.assertEqual(
+			(baja.usuario, baja.causa, baja.detalle, baja.descripcion),
+			(self.usuario, None, {"tipo_baja": "parcial", "cobro_social_desde": siguiente}, "Baja deportiva del jugador Socio Prueba"),
+		)
+		anulados = self.consecuencias(AccionAuditoriaChoices.ITEM_ANULADO)
+		self.assertTrue(anulados.exists())
+		self.assertEqual({evento.causa for evento in anulados}, {baja})
+		self.assertFalse(EventoAuditoria.objects.filter(accion=AccionAuditoriaChoices.SOCIO_BAJA).exists())
+
+	def test_reactivar_al_jugador_reactiva_al_socio_como_consecuencia(self):
+		with self.captureOnCommitCallbacks(execute=True):
+			self.client.delete(f"/api/padron/jugador/{self.jugador.pk}/?completa=true")
+		activo = EstadoDeportivo.objects.get(nombre="Activo")
+
+		with self.captureOnCommitCallbacks(execute=True):
+			response = self.client.patch(f"/api/padron/jugador/{self.jugador.pk}/", {"estado": activo.pk}, format="json")
+
+		self.assertEqual(response.status_code, 200, response.data)
+		jugador = self.evento(AccionAuditoriaChoices.JUGADOR_REACTIVADO)
+		socio = self.evento(AccionAuditoriaChoices.SOCIO_REACTIVADO)
+		self.assertEqual((jugador.usuario, jugador.causa), (self.usuario, None))
+		self.assertEqual((socio.usuario, socio.causa), (self.usuario, jugador))
+		creadas = self.consecuencias(AccionAuditoriaChoices.CUOTA_CREADA).filter(fecha__gte=jugador.fecha)
+		self.assertTrue(creadas.exists())
+		self.assertTrue({evento.causa for evento in creadas} <= {jugador, socio})
+
+	def test_guardar_sin_cambiar_el_estado_no_registra_nada(self):
+		self.client.patch(f"/api/padron/socio/{self.socio.pk}/", {"estado_administrativo": self.socio.estado_administrativo_id}, format="json")
+
+		self.assertFalse(EventoAuditoria.objects.filter(modulo="Padron").exists())
+
+
 class CategoriaExentaTests(TestCase):
 	def test_generacion_no_crea_cuotas_a_jugadores_de_categoria_exenta(self):
 		socio = crear_socio("71000001")

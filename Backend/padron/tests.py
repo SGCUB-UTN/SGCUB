@@ -23,6 +23,7 @@ from decimal import Decimal
 from io import StringIO
 from unittest.mock import Mock, patch
 
+from auditoria.models import AccionAuditoriaChoices, EventoAuditoria
 from configuracion.services import configuration_events
 from .models import (
     ActualizacionCategoriasEjecucion,
@@ -1440,6 +1441,23 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_200_OK, response.status_code)
         self.assertEqual("Inactivo", response.data["estado_nombre"])
         self.assertTrue(Docente.objects.filter(pk=docente.pk).exists())
+
+    def test_la_baja_y_la_reactivacion_del_docente_quedan_en_auditoria(self):
+        docente = self.crear_docente_orm()
+        activo = EstadoAdministrativo.objects.get(nombre="Activo")
+
+        self.client.delete(f"/api/padron/docente/{docente.pk}/", format="json")
+        self.client.patch(f"/api/padron/docente/{docente.pk}/", {"estado": activo.pk}, format="json")
+        self.client.patch(f"/api/padron/docente/{docente.pk}/", {"estado": activo.pk}, format="json")
+
+        eventos = EventoAuditoria.objects.filter(entidad_tipo="Docente", entidad_id=docente.pk).order_by("fecha")
+        self.assertEqual(
+            [(evento.accion, evento.usuario, evento.entidad_etiqueta) for evento in eventos],
+            [
+                (AccionAuditoriaChoices.DOCENTE_BAJA, self.user, f"Legajo {docente.legajo}"),
+                (AccionAuditoriaChoices.DOCENTE_REACTIVADO, self.user, f"Legajo {docente.legajo}"),
+            ],
+        )
 
     def test_docente_categoria_post_con_cargo(self):
         docente = self.crear_docente_orm()
