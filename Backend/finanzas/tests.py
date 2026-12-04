@@ -538,6 +538,11 @@ class ActualizacionCuotasPorConfiguracionTests(APITestCase):
 		cuota.refresh_from_db()
 		self.assertEqual(cuota.movimiento.monto, Decimal("1000.00"))
 		self.assertEqual(pending_amounts([cuota])[cuota.pk], Decimal("600.00"))
+		reversion = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.CONFIGURACION_REVERTIDA)
+		self.assertEqual(
+			(reversion.entidad_tipo, reversion.entidad_id), ("ConfiguracionFinanciera", creada["configuracion_financiera_id"]),
+		)
+		self.assertEqual(reversion.detalle["configuracion_id"], response.data["configuracion_financiera_id"])
 
 
 class MediosDePagoTests(APITestCase):
@@ -5059,6 +5064,9 @@ class ScholarshipLifecycleTests(APITestCase):
 		self.scholarship.refresh_from_db()
 		self.assertEqual(other.estado, EstadoBecaChoices.FINALIZADA)
 		self.assertEqual(self.scholarship.estado, EstadoBecaChoices.APLICADA)
+		evento = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.BECA_FINALIZADA)
+		self.assertEqual((evento.entidad_tipo, evento.entidad_id, evento.socio), ("Beca", other.pk, self.socio))
+		self.assertIsNone(evento.usuario)
 
 
 class CuotaItemAnnulmentTests(APITestCase):
@@ -5572,6 +5580,48 @@ class FinancialAuditTests(PagoTestBase):
 		entry = self.entries(AccionAuditoriaChoices.BECA_OTORGADA).get()
 		self.assertEqual(entry.autorizante_nombre, "Presidente")
 		self.assertIn("50%", entry.descripcion)
+
+	def test_payment_reversal_keeps_the_reason_apart_and_shares_the_payment_history(self):
+		self.pagar([self.agosto], "1000.00")
+		pago = Pago.objects.get()
+
+		revert_payment(pago.pk, "Cobrado dos veces", "Presidente")
+
+		registro = self.entries(AccionAuditoriaChoices.PAGO_REGISTRADO).get()
+		reversion = self.entries(AccionAuditoriaChoices.PAGO_REVERTIDO).get()
+		self.assertEqual((registro.entidad_tipo, registro.entidad_id), ("Pago", pago.pk))
+		self.assertEqual((reversion.entidad_tipo, reversion.entidad_id), ("Pago", pago.pk))
+		self.assertEqual(reversion.entidad_etiqueta, registro.entidad_etiqueta)
+		self.assertEqual((reversion.motivo, reversion.autorizante_nombre), ("Cobrado dos veces", "Presidente"))
+		self.assertNotIn("Cobrado dos veces", reversion.descripcion)
+
+	def test_modified_scholarship_keeps_the_history_of_the_original(self):
+		beca, _ = grant_scholarship(self.socio.pk, "Porcentaje", Decimal("50"), date(2026, 8, 1), "Hermanos", "Presidente")
+		editada = update_scholarship(beca.pk, "Porcentaje", Decimal("30"), date(2026, 8, 1), None, "Ajuste", "Presidente")
+
+		self.assertNotEqual(editada.pk, beca.pk)
+		self.assertEqual(
+			list(
+				EventoAuditoria.objects.filter(entidad_tipo="Beca").order_by("pk")
+				.values_list("accion", "entidad_id", "entidad_etiqueta", "motivo")
+			),
+			[
+				(AccionAuditoriaChoices.BECA_OTORGADA, beca.pk, f"Beca #{beca.pk}", "Hermanos"),
+				(AccionAuditoriaChoices.BECA_MODIFICADA, beca.pk, f"Beca #{beca.pk}", "Ajuste"),
+			],
+		)
+
+	def test_late_fee_waiver_points_to_the_cuota(self):
+		ItemCuota.objects.create(cuota=self.agosto, concepto="Mora", fecha_aplicacion=date(2026, 9, 11), monto=Decimal("200.00"))
+		sync_cuota_charge(self.agosto)
+
+		self.pagar([self.agosto], "1000.00", condonacion_mora={
+			"cuota_ids": [self.agosto.pk], "autorizado_por": "Presidente", "motivo": "Socio vitalicio",
+		})
+
+		entry = self.entries(AccionAuditoriaChoices.CONDONACION_MORA).get()
+		self.assertEqual((entry.entidad_tipo, entry.entidad_id, entry.entidad_etiqueta), ("Cuota", self.agosto.pk, "Cuota 2026-08"))
+		self.assertEqual(entry.motivo, "Socio vitalicio")
 
 	def test_audit_endpoint_filters_by_socio_and_action(self):
 		self.pagar([self.agosto], "1000.00")
