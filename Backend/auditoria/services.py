@@ -90,6 +90,8 @@ def record_event(
 ):
     state = _state.get()
     user = acting_user(user) or state.user
+    if isinstance(authorizer, str):
+        authorizer, authorizer_name = None, authorizer_name or authorizer
     authorizer = acting_user(authorizer)
     entity = entity or AuditEntity("")
     event = EventoAuditoria.objects.create(

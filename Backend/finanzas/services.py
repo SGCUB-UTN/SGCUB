@@ -355,7 +355,7 @@ def cancel_scholarships_on_leave(socio, user=None):
         scholarship.save(update_fields=[
             "estado", "fecha_cancelacion", "motivo_cancelacion", "cancelado_por", "usuario_cancelacion",
         ])
-        record_scholarship(Accion.BECA_CANCELADA, scholarship, "Baja del socio", actor, user, socio)
+        record_scholarship(Accion.BECA_CANCELADA, scholarship, "Baja del socio", user, user, socio)
     return len(active)
 
 
@@ -553,6 +553,10 @@ def user_name(user):
     return (user.get_full_name().strip() or user.username)[:120]
 
 
+def authorizer_name(authorizer):
+    return authorizer[:120] if isinstance(authorizer, str) else user_name(authorizer)
+
+
 def affected_cuotas(period):
     """Cuotas a version from `period` applies to: up to the next scheduled version and not fully paid."""
     cuotas = (
@@ -587,7 +591,7 @@ def update_cuota_amounts(cuota, configuration, reason, authorized_by, user):
                 fecha_aplicacion=item.fecha_aplicacion,
                 monto=amount,
                 motivo=benefit_reason(reason),
-                autorizado_por=authorized_by,
+                autorizado_por=authorizer_name(authorized_by),
             )
             changed = True
     return changed
@@ -695,7 +699,7 @@ def notificar_modificacion_cuota_evento(cuota, motivo, nuevo_monto=None):
 def apply_configuration_to_cuota(cuota_id, configuration, user=None):
     cuota = lock_cuota(cuota_id)
     reason = f"Actualización de la configuración vigente desde {configuration.periodo_vigencia}"
-    authorized_by = user_name(user)
+    authorized_by = user
     amounts_changed = update_cuota_amounts(cuota, configuration, reason, authorized_by, user)
     dates_changed = update_cuota_due_dates(cuota, configuration, reason, authorized_by, user)
     if not (amounts_changed or dates_changed):
@@ -718,7 +722,9 @@ def apply_configuration_to_cuota(cuota_id, configuration, user=None):
 @transaction.atomic
 def create_configuration_version(parameters, user=None, responsable="", reverted=None):
     """Creates the version and updates every unpaid cuota (partially paid included) it applies to."""
-    configuration = ConfiguracionFinanciera.objects.create(**parameters, usuario_creacion=user, responsable=responsable[:120])
+    configuration = ConfiguracionFinanciera.objects.create(
+        **parameters, usuario_creacion=user, responsable=authorizer_name(responsable),
+    )
     configuration.cuotas_actualizadas = sum(
         apply_configuration_to_cuota(cuota_id, configuration, user)
         for cuota_id in affected_cuotas(configuration.periodo_vigencia).values_list("pk", flat=True)
@@ -756,7 +762,7 @@ def revert_configuration_version(version, user=None, responsable=""):
     return create_configuration_version(
         parameters,
         user=user,
-        responsable=(responsable or version.responsable or user_name(user))[:120],
+        responsable=responsable or version.responsable or user,
         reverted=version,
     )
 
@@ -1227,7 +1233,7 @@ def waive_late_fees(cuotas, reason, authorized_by, socio, user=None):
             fecha_aplicacion=timezone.localdate(),
             monto=amount,
             motivo=benefit_reason(reason),
-            autorizado_por=authorized_by,
+            autorizado_por=authorizer_name(authorized_by),
         )
         sync_cuota_charge(cuota)
         record_transaction(
@@ -1440,7 +1446,7 @@ def revert_payment(payment_id, reason, responsable, user=None, today=None, outco
     payment.estado_pago = EstadoPagoChoices.ANULADO
     payment.motivo_anulacion = reason
     payment.fecha_anulacion = timezone.now()
-    payment.responsable_anulacion = responsable[:120]
+    payment.responsable_anulacion = authorizer_name(responsable)
     payment.usuario_anulacion = user
     payment.save(update_fields=[
         "estado_pago", "motivo_anulacion", "fecha_anulacion", "responsable_anulacion", "usuario_anulacion",
@@ -1496,7 +1502,7 @@ def create_refund(kind, account, concept, amount, payment_method, responsable, u
         concepto=concept[:200],
         monto=amount,
         medio_de_pago=payment_method,
-        responsable=responsable[:120],
+        responsable=authorizer_name(responsable),
         usuario=user,
     )
     record_transaction(
@@ -1558,7 +1564,7 @@ def cancel_refund(refund_id, reason, responsable, user=None):
     refund.estado = EstadoDevolucionChoices.CANCELADA
     refund.fecha_cancelacion = timezone.now()
     refund.motivo_cancelacion = reason[:200]
-    refund.cancelado_por = responsable[:120]
+    refund.cancelado_por = authorizer_name(responsable)
     refund.usuario_cancelacion = user
     refund.save(update_fields=[
         "estado", "fecha_cancelacion", "motivo_cancelacion", "cancelado_por", "usuario_cancelacion",
@@ -1760,7 +1766,7 @@ def annul_item(item, reason, authorized_by="", user=None):
     item.estado = EstadoItemCuotaChoices.ANULADO
     item.fecha_anulacion = timezone.now()
     item.motivo_anulacion = benefit_reason(reason)
-    item.anulado_por = authorized_by
+    item.anulado_por = authorizer_name(authorized_by)
     item.usuario_anulacion = user
     item.save(update_fields=["estado", "fecha_anulacion", "motivo_anulacion", "anulado_por", "usuario_anulacion"])
 
@@ -1793,7 +1799,7 @@ def assign_benefit(
             fecha_aplicacion=start_date,
             monto=amount,
             motivo=benefit_reason(reason),
-            autorizado_por=authorized_by,
+            autorizado_por=authorizer_name(authorized_by),
         )
         sync_cuota_charge(cuota)
         record_transaction(
@@ -1852,7 +1858,7 @@ def create_scholarship(socio_id, mode, value, start_date, end_date, reason, auth
         fecha_aplicacion=start_date,
         fecha_fin=end_date,
         motivo=reason,
-        autorizado_por=authorized_by,
+        autorizado_por=authorizer_name(authorized_by),
         usuario=user,
         estado=scholarship_state(end_date),
     )
@@ -2018,7 +2024,7 @@ def cancel_scholarship(scholarship_id, reason, authorized_by, user=None, today=N
     scholarship.estado = EstadoBecaChoices.CANCELADA
     scholarship.fecha_cancelacion = timezone.now()
     scholarship.motivo_cancelacion = benefit_reason(reason)
-    scholarship.cancelado_por = authorized_by
+    scholarship.cancelado_por = authorizer_name(authorized_by)
     scholarship.usuario_cancelacion = user
     scholarship.save(update_fields=[
         "estado", "fecha_cancelacion", "motivo_cancelacion", "cancelado_por", "usuario_cancelacion",
@@ -2036,14 +2042,14 @@ def update_scholarship(scholarship_id, mode, value, start_date, end_date, reason
     unchanged = (
         previous.monto == monto and previous.porcentaje == porcentaje
         and previous.fecha_aplicacion == start_date and previous.fecha_fin == end_date
-        and previous.motivo == reason and previous.autorizado_por == authorized_by
+        and previous.motivo == reason and previous.autorizado_por == authorizer_name(authorized_by)
     )
     if unchanged:
         return previous
     previous.estado = EstadoBecaChoices.CANCELADA
     previous.fecha_cancelacion = timezone.now()
     previous.motivo_cancelacion = SCHOLARSHIP_UPDATED_REASON
-    previous.cancelado_por = authorized_by
+    previous.cancelado_por = authorizer_name(authorized_by)
     previous.usuario_cancelacion = user
     previous.save(update_fields=[
         "estado", "fecha_cancelacion", "motivo_cancelacion", "cancelado_por", "usuario_cancelacion",
@@ -2108,7 +2114,7 @@ def remove_late_fee(cuota, item, reason, authorized_by, user):
         fecha_aplicacion=timezone.localdate(),
         monto=amount,
         motivo=benefit_reason(reason),
-        autorizado_por=authorized_by,
+        autorizado_por=authorizer_name(authorized_by),
         vencimiento=item.vencimiento,
     )
 
@@ -2118,7 +2124,7 @@ def annul_benefit(cuota, item, reason, authorized_by, user):
         ExclusionBeca.objects.get_or_create(
             beca_id=item.beca_id,
             periodo=cuota.periodo,
-            defaults={"motivo": benefit_reason(reason), "autorizado_por": authorized_by, "usuario": user},
+            defaults={"motivo": benefit_reason(reason), "autorizado_por": authorizer_name(authorized_by), "usuario": user},
         )
     annul_item(item, reason, authorized_by, user)
 

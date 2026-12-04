@@ -37,7 +37,7 @@ def record_transaction(
         description,
         entity=entity,
         reason=reason,
-        authorizer_name=responsable,
+        authorizer=responsable,
         socio=socio,
         amount=amount,
         detail=detail,

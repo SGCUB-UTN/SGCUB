@@ -16,6 +16,7 @@ from finanzas.delinquency import delinquency_report
 from finanzas.delinquency_pdf import render_delinquency_pdf
 from finanzas.models import ConfiguracionFinanciera, CuentaCorriente, Cuota, EstadoCuotaChoices, ItemCuota, MedioPago, MovimientoCuenta
 from finanzas.services import CUOTA_WINDOW_MONTHS, create_or_update_player_current_cuota
+from usuarios.testing import authorizer_id
 from padron.models import Categoria, Jugador, Localidad, Persona, Socio
 
 from .models import ConfiguracionGeneral
@@ -34,7 +35,7 @@ class ConfiguracionGeneralTests(APITestCase):
         ConfiguracionGeneral.objects.all().delete()
 
     def guardar(self, responsable="Marta Ruiz", **datos):
-        return self.client.post(reverse("configuracion-guardar"), {"responsable": responsable, **datos}, format="json")
+        return self.client.post(reverse("configuracion-guardar"), {"responsable": authorizer_id(responsable) if responsable.strip() else responsable, **datos}, format="json")
 
     def actualizar(self, **datos):
         return self.guardar(general=datos)
@@ -42,7 +43,7 @@ class ConfiguracionGeneralTests(APITestCase):
     def subir(self, archivo):
         return self.client.post(
             reverse("configuracion-guardar"),
-            {"datos": json.dumps({"responsable": "Marta Ruiz"}), "club_logo": archivo},
+            {"datos": json.dumps({"responsable": authorizer_id("Marta Ruiz")}), "club_logo": archivo},
             format="multipart",
         )
 
@@ -70,6 +71,9 @@ class ConfiguracionGeneralTests(APITestCase):
         self.assertEqual((morosidad["seccion"], morosidad["valor_anterior"], morosidad["valor_nuevo"]), ("Finanzas", "1", "3"))
         self.assertEqual((morosidad["usuario"], morosidad["responsable"]), (self.usuario, "Marta Ruiz"))
         self.assertEqual(cambios["Enviar comprobantes de pago"]["valor_nuevo"], "Sí")
+        self.assertEqual(
+            set(configuration_events().values_list("autorizante_id", flat=True)), {authorizer_id("Marta Ruiz")},
+        )
 
     def test_exige_responsable_y_algun_cambio(self):
         sin_responsable = self.guardar(responsable=" ", general={"cuotas_vencidas_morosidad": 3})
@@ -80,6 +84,19 @@ class ConfiguracionGeneralTests(APITestCase):
         self.assertEqual(ConfiguracionGeneral.load().cuotas_vencidas_morosidad, 1)
         self.assertEqual(sin_cambios.status_code, 400)
         self.assertIn("detail", sin_cambios.data)
+
+    def test_rechaza_un_responsable_dado_de_baja(self):
+        baja = get_user_model().objects.create_user(username="ex-tesorera", first_name="Ex", is_active=False)
+
+        response = self.client.post(
+            reverse("configuracion-guardar"),
+            {"responsable": baja.pk, "general": {"cuotas_vencidas_morosidad": 3}},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["responsable"], ["El usuario elegido no existe o está dado de baja."])
+        self.assertEqual(ConfiguracionGeneral.load().cuotas_vencidas_morosidad, 1)
 
     def test_historial_filtrado_por_seccion(self):
         self.actualizar(dias_alerta_documentos=15, email_firma="Comisión Directiva")
@@ -194,7 +211,7 @@ class CategoriasExentasTests(APITestCase):
     def guardar(self, cambios, responsable="Marta Ruiz"):
         return self.client.post(
             reverse("configuracion-guardar"),
-            {"responsable": responsable, "categorias_exentas": cambios},
+            {"responsable": authorizer_id(responsable) if responsable.strip() else responsable, "categorias_exentas": cambios},
             format="json",
         )
 

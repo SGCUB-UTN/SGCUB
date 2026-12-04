@@ -7,7 +7,7 @@ from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
@@ -15,6 +15,7 @@ from auditoria.models import EventoAuditoria, ModuloAuditoriaChoices
 from configuracion.services import Seccion, record_catalog_created, record_catalog_deleted, record_catalog_update
 from padron.models import Socio
 from padron.search import normalize_text
+from usuarios.serializers import AuthorizerField
 
 from .models import (
 	Beca,
@@ -826,7 +827,12 @@ def configuracion_financiera_revertir(request, pk):
 			{"detail": "Solo se puede revertir la última versión vigente para ese período."},
 			status=status.HTTP_400_BAD_REQUEST,
 		)
-	responsable = str(request.data.get("responsable") or "").strip()
+	responsable = None
+	if request.data.get("responsable") not in (None, ""):
+		try:
+			responsable = AuthorizerField().run_validation(request.data["responsable"])
+		except serializers.ValidationError as error:
+			return Response({"responsable": error.detail}, status=status.HTTP_400_BAD_REQUEST)
 	try:
 		reverted = revert_configuration_version(version, user=request_user(request), responsable=responsable)
 	except ValueError as error:

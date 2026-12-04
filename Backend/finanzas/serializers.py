@@ -8,6 +8,7 @@ from django.utils.functional import cached_property
 from rest_framework import serializers
 
 from auditoria.models import EventoAuditoria
+from usuarios.serializers import AuthorizerField
 
 from .generators import PERIOD_FORMAT
 from .models import (
@@ -144,7 +145,7 @@ class CondonacionMoraSerializer(serializers.Serializer):
         child=serializers.IntegerField(min_value=1),
         allow_empty=False,
     )
-    autorizado_por = serializers.CharField(max_length=120, trim_whitespace=True)
+    autorizado_por = AuthorizerField()
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
 
 
@@ -152,7 +153,7 @@ class NotaCreditoSerializer(serializers.Serializer):
     monto = serializers.DecimalField(**AMOUNT_FIELD)
     medio_de_pago = serializers.CharField(max_length=40, validators=[validate_payment_method])
     motivo = serializers.CharField(max_length=200, trim_whitespace=True)
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
 
 
 class NotaCreditoPagoSerializer(NotaCreditoSerializer):
@@ -173,7 +174,7 @@ class IngresoSerializer(serializers.Serializer):
 
 class ReversionPagoSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=500, trim_whitespace=True)
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
     desenlace = serializers.ChoiceField(choices=DesenlaceReversionChoices.choices, required=False)
     # Refund method of the credit note for the whole receipt, only for that outcome
     medio_de_pago = serializers.CharField(max_length=40, required=False, validators=[validate_payment_method])
@@ -189,7 +190,7 @@ class ReversionPagoSerializer(serializers.Serializer):
 
 class ReversionSaldoSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=500, trim_whitespace=True)
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
     desenlace = serializers.ChoiceField(choices=DesenlaceReversionChoices.choices, required=False)
 
     def validate_desenlace(self, value):
@@ -205,12 +206,12 @@ class DevolucionManualSerializer(serializers.Serializer):
     concepto = serializers.CharField(max_length=200, trim_whitespace=True)
     monto = serializers.DecimalField(**AMOUNT_FIELD)
     medio_de_pago = serializers.CharField(max_length=40, validators=[validate_payment_method])
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
 
 
 class CancelacionDevolucionSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
 
 
 class RegistroPagoSerializer(serializers.Serializer):
@@ -845,7 +846,7 @@ class OtorgarBecaSerializer(serializers.Serializer):
     fecha_aplicacion = serializers.DateField()
     fecha_fin = serializers.DateField(required=False, allow_null=True, default=None)
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
-    autorizado_por = serializers.CharField(max_length=120, trim_whitespace=True)
+    autorizado_por = AuthorizerField()
 
     def validate(self, attrs):
         errors = {}
@@ -866,7 +867,7 @@ class EdicionDescuentoSerializer(serializers.Serializer):
     modalidad = serializers.ChoiceField(choices=ModalidadMontoChoices.choices)
     valor = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.01"))
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
-    autorizado_por = serializers.CharField(max_length=120, trim_whitespace=True)
+    autorizado_por = AuthorizerField()
 
     def validate(self, attrs):
         if attrs["modalidad"] == ModalidadMontoChoices.PORCENTAJE and not Decimal("1") <= attrs["valor"] <= Decimal("100"):
@@ -876,7 +877,7 @@ class EdicionDescuentoSerializer(serializers.Serializer):
 
 class AnulacionSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
-    autorizado_por = serializers.CharField(max_length=120, trim_whitespace=True)
+    autorizado_por = AuthorizerField()
 
 
 class ExclusionBecaSerializer(serializers.ModelSerializer):

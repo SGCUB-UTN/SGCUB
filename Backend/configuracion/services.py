@@ -64,7 +64,7 @@ def record_change(
         action,
         change_description(field, before, after),
         entity=entity or AuditEntity(Entidad.CONFIGURACION_GENERAL, None, field),
-        authorizer_name=responsable,
+        authorizer=responsable,
         changes=[{"campo": field, "antes": before, "despues": after}],
         detail={"seccion": section},
         user=user,

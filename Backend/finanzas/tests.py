@@ -18,6 +18,7 @@ from django_q.tasks import async_task, fetch
 from rest_framework.test import APITestCase
 
 from auditoria.models import AccionAuditoriaChoices, EventoAuditoria
+from usuarios.testing import authorizer_id
 from padron.models import (
 	ESTADO_ADMINISTRATIVO_INACTIVO,
 	ESTADO_DEPORTIVO_INACTIVO,
@@ -183,7 +184,7 @@ def next_period_start(months=1):
 def guardar_version(client, periodo, responsable="Ana Tesorera", **datos):
 	return client.post(
 		reverse("configuracion-guardar"),
-		json.dumps({"responsable": responsable, "financiera": {"periodo_vigencia": periodo, **datos}}),
+		json.dumps({"responsable": authorizer_id(responsable) if responsable.strip() else responsable, "financiera": {"periodo_vigencia": periodo, **datos}}),
 		content_type="application/json",
 	)
 
@@ -800,7 +801,7 @@ class IngresosTests(APITestCase):
 		comprobante = self.registrar().data
 
 		response = self.client.post(reverse("revertir-pago", args=[comprobante["pago"]]), {
-			"motivo": "Talle equivocado", "responsable": "Tesorera",
+			"motivo": "Talle equivocado", "responsable": authorizer_id("Tesorera"),
 		}, format="json")
 
 		self.assertEqual(response.status_code, 200, response.data)
@@ -808,7 +809,7 @@ class IngresosTests(APITestCase):
 		self.assertEqual(response.data["anulacion"]["responsable"], "Tesorera")
 		self.assertEqual(self.deuda(), Decimal("50000.00"))
 		nota = self.client.post(reverse("emitir-nota-credito", args=[comprobante["comprobante_id"]]), {
-			"monto": "10000.00", "medio_de_pago": "Efectivo", "motivo": "Devolución de la compra", "responsable": "Tesorera",
+			"monto": "10000.00", "medio_de_pago": "Efectivo", "motivo": "Devolución de la compra", "responsable": authorizer_id("Tesorera"),
 		}, format="json")
 		self.assertEqual(nota.status_code, 201, nota.data)
 
@@ -825,7 +826,7 @@ class DevolucionesManualesTests(APITestCase):
 			"concepto": "Devolución por error en monto transferido",
 			"monto": "180000.00",
 			"medio_de_pago": "Transferencia",
-			"responsable": "Tesorera",
+			"responsable": authorizer_id("Tesorera"),
 		}
 		datos.update(extra)
 		return self.client.post(reverse("devolucion-list"), datos, format="json")
@@ -886,7 +887,7 @@ class DevolucionesManualesTests(APITestCase):
 		self.assertEqual(invalido.status_code, 400)
 
 	def cancelar(self, devolucion_id, **extra):
-		datos = {"motivo": "Se cargó por error", "responsable": "Presidente"}
+		datos = {"motivo": "Se cargó por error", "responsable": authorizer_id("Presidente")}
 		datos.update(extra)
 		return self.client.post(reverse("devolucion-cancelar", args=[devolucion_id]), datos, format="json")
 
@@ -1628,7 +1629,7 @@ class RegistroPagoTests(PagoTestBase):
 	def test_volver_a_cobrar_tras_revertir_ignora_el_pago_anulado(self):
 		original = self.pagar([self.agosto], "1000.00")
 		self.client.post(reverse("revertir-pago", args=[original.data["pago"]["pago_id"]]), {
-			"motivo": "Monto mal cargado", "responsable": "Tesorera",
+			"motivo": "Monto mal cargado", "responsable": authorizer_id("Tesorera"),
 		}, format="json")
 
 		response = self.pagar([self.agosto], "800.00")
@@ -1678,7 +1679,7 @@ class CondonacionMoraTests(PagoTestBase):
 		sync_cuota_charge(self.agosto)
 
 	def condonacion(self, cuotas, **extra):
-		datos = {"cuota_ids": [cuota.pk for cuota in cuotas], "autorizado_por": "Presidente", "motivo": "Socio vitalicio"}
+		datos = {"cuota_ids": [cuota.pk for cuota in cuotas], "autorizado_por": authorizer_id("Presidente"), "motivo": "Socio vitalicio"}
 		datos.update(extra)
 		return datos
 
@@ -1853,7 +1854,7 @@ class PagoSocioDeBajaTests(PagoTestBase):
 class ReversionPagoTests(PagoTestBase):
 	def revertir(self, pago_id, motivo="Se omitió un descuento", responsable="Tesorera", **extra):
 		return self.client.post(
-			reverse("revertir-pago", args=[pago_id]), {"motivo": motivo, "responsable": responsable, **extra}, format="json",
+			reverse("revertir-pago", args=[pago_id]), {"motivo": motivo, "responsable": authorizer_id(responsable) if responsable.strip() else responsable, **extra}, format="json",
 		)
 
 	def pendiente(self, cuota):
@@ -2028,13 +2029,13 @@ class ReversionSaldoPorBeneficioTests(PagoTestBase):
 			"valor": valor,
 			"fecha_aplicacion": "2026-09-01",
 			"motivo": "Perdón del saldo",
-			"autorizado_por": "Tesorería",
+			"autorizado_por": authorizer_id("Tesorería"),
 		}, format="json")
 		self.assertEqual(response.status_code, 201, response.data)
 		return ItemCuota.objects.get(pk=response.data["item"]["item_cuota_id"])
 
 	def revertir_saldo(self, cuota, **extra):
-		datos = {"motivo": "El descuento era de otro monto", "responsable": "Tesorera", **extra}
+		datos = {"motivo": "El descuento era de otro monto", "responsable": authorizer_id("Tesorera"), **extra}
 		return self.client.post(reverse("cuota-revertir-saldo", args=[cuota.pk]), datos, format="json")
 
 	def revertible(self):
@@ -2098,7 +2099,7 @@ class ReversionSaldoPorBeneficioTests(PagoTestBase):
 		descuento = self.descontar(self.agosto, "1000.00")
 
 		response = self.client.post(reverse("item-cuota-anular", args=[descuento.pk]), {
-			"motivo": "Error", "autorizado_por": "Tesorería",
+			"motivo": "Error", "autorizado_por": authorizer_id("Tesorería"),
 		}, format="json")
 
 		self.assertEqual(response.status_code, 400)
@@ -2115,12 +2116,12 @@ class NotaCreditoTests(PagoTestBase):
 
 	def emitir(self, monto, comprobante_id=None):
 		return self.client.post(reverse("emitir-nota-credito", args=[comprobante_id or self.comprobante_id]), {
-			"monto": monto, "medio_de_pago": "Efectivo", "motivo": "Devolución del excedente", "responsable": "Tesorera",
+			"monto": monto, "medio_de_pago": "Efectivo", "motivo": "Devolución del excedente", "responsable": authorizer_id("Tesorera"),
 		}, format="json")
 
 	def revertir(self):
 		return self.client.post(
-			reverse("revertir-pago", args=[self.pago_id]), {"motivo": "Cobro mal hecho", "responsable": "Tesorera"}, format="json",
+			reverse("revertir-pago", args=[self.pago_id]), {"motivo": "Cobro mal hecho", "responsable": authorizer_id("Tesorera")}, format="json",
 		)
 
 	def test_solo_sobre_comprobantes_anulados(self):
@@ -2146,7 +2147,7 @@ class NotaCreditoTests(PagoTestBase):
 		nota = self.emitir("1000.00").data
 
 		cancelada = self.client.post(reverse("devolucion-cancelar", args=[nota["devolucion_id"]]), {
-			"motivo": "Medio de pago equivocado", "responsable": "Tesorera",
+			"motivo": "Medio de pago equivocado", "responsable": authorizer_id("Tesorera"),
 		}, format="json")
 		detalle = self.client.get(reverse("comprobante-detail", args=[self.comprobante_id])).data
 		listado = self.client.get(reverse("comprobante-list")).data
@@ -2164,7 +2165,7 @@ class NotaCreditoTests(PagoTestBase):
 
 		response = self.pagar([self.agosto], "800.00", nota_credito={
 			"comprobante_id": self.comprobante_id, "monto": "200.00", "medio_de_pago": "Efectivo",
-			"motivo": "Excedente por descuento omitido", "responsable": "Tesorera",
+			"motivo": "Excedente por descuento omitido", "responsable": authorizer_id("Tesorera"),
 		})
 
 		self.assertEqual(response.status_code, 201, response.data)
@@ -2196,7 +2197,7 @@ class NotaCreditoTests(PagoTestBase):
 			"medios": [{"medio_de_pago": "Efectivo", "monto": "700.00"}],
 			"nota_credito": {
 				"comprobante_id": self.comprobante_id, "monto": "300.00", "medio_de_pago": "Efectivo",
-				"motivo": "Excedente del pago cargado a otro socio", "responsable": "Tesorera",
+				"motivo": "Excedente del pago cargado a otro socio", "responsable": authorizer_id("Tesorera"),
 			},
 		}, format="json")
 
@@ -2211,7 +2212,7 @@ class NotaCreditoTests(PagoTestBase):
 
 		response = self.pagar([self.agosto], "800.00", nota_credito={
 			"comprobante_id": self.comprobante_id, "monto": "5000.00", "medio_de_pago": "Efectivo",
-			"motivo": "Excedente", "responsable": "Tesorera",
+			"motivo": "Excedente", "responsable": authorizer_id("Tesorera"),
 		})
 
 		self.assertEqual(response.status_code, 400)
@@ -2245,7 +2246,7 @@ class BeneficioCuotaTests(APITestCase):
 			"valor": "500.00",
 			"fecha_aplicacion": "2026-10-01",
 			"motivo": "Hermanos en el club",
-			"autorizado_por": "Tesorería",
+			"autorizado_por": authorizer_id("Tesorería"),
 		}
 		valores.update(datos)
 		return self.client.post(reverse("cuota-beneficio", args=[self.cuota.pk]), valores, format="json")
@@ -2486,7 +2487,7 @@ class BeneficioCuotaTests(APITestCase):
 
 		response = self.client.post(
 			reverse("cuota-revertir-saldo", args=[self.cuota.pk]),
-			{"motivo": "Descuento mal cargado", "responsable": "Tesorería"},
+			{"motivo": "Descuento mal cargado", "responsable": authorizer_id("Tesorería")},
 			format="json",
 		)
 
@@ -2542,7 +2543,7 @@ class OtorgarBecaTests(APITestCase):
 			"valor": "10",
 			"fecha_aplicacion": "2026-07-01",
 			"motivo": "Situación económica",
-			"autorizado_por": "Comisión directiva",
+			"autorizado_por": authorizer_id("Comisión directiva"),
 		}
 		valores.update(datos)
 		return self.client.post(reverse("socio-beca", args=[(socio or self.socio).pk]), valores, format="json")
@@ -2636,7 +2637,7 @@ class CuotaSettledStateTests(APITestCase):
 			"valor": "100",
 			"fecha_aplicacion": "2026-10-01",
 			"motivo": "Beneficio total",
-			"autorizado_por": "Tesorería",
+			"autorizado_por": authorizer_id("Tesorería"),
 		}
 		values.update(data)
 		return self.client.post(reverse("cuota-beneficio", args=[self.cuota.pk]), values, format="json")
@@ -2715,7 +2716,7 @@ class ItemCuotaLabelTests(APITestCase):
 			"valor": "100.00",
 			"fecha_aplicacion": "2026-10-01",
 			"motivo": "Hermanos en el club",
-			"autorizado_por": "Tesorería",
+			"autorizado_por": authorizer_id("Tesorería"),
 		}, format="json")
 
 	def test_account_status_items_include_concept_labels(self):
@@ -2858,7 +2859,7 @@ class ComprobanteTestBase(APITestCase):
 			reverse("cuota-beneficio", args=[self.cuota.pk]),
 			{
 				"tipo": "Beca", "modalidad": "MontoFijo", "valor": monto,
-				"fecha_aplicacion": "2026-10-01", "fecha_fin": "2026-12-31", "motivo": "Beca deportiva", "autorizado_por": "Tesorería",
+				"fecha_aplicacion": "2026-10-01", "fecha_fin": "2026-12-31", "motivo": "Beca deportiva", "autorizado_por": authorizer_id("Tesorería"),
 			},
 			format="json",
 		)
@@ -2982,7 +2983,7 @@ class DesgloseComprobanteTests(ComprobanteTestBase):
 	def test_volver_a_cobrar_recalcula_el_desglose_sin_el_pago_anulado(self):
 		original = self.pagar("1000.00")
 		pago_id = Comprobante.objects.get(numero=original["numero"]).pago_id
-		self.client.post(reverse("revertir-pago", args=[pago_id]), {"motivo": "Monto mal cargado", "responsable": "Tesorera"}, format="json")
+		self.client.post(reverse("revertir-pago", args=[pago_id]), {"motivo": "Monto mal cargado", "responsable": authorizer_id("Tesorera")}, format="json")
 
 		detalle = self.pagar("1200.00")
 
@@ -3033,7 +3034,7 @@ class ComprobanteListTests(ComprobanteTestBase):
 		receipt = self.pagar("2500.00")
 		self.client.post(
 			reverse("revertir-pago", args=[receipt["pago"]]),
-			{"motivo": "Se cargó dos veces", "responsable": "Tesorera"},
+			{"motivo": "Se cargó dos veces", "responsable": authorizer_id("Tesorera")},
 			format="json",
 		)
 
@@ -3172,9 +3173,9 @@ class ComprobantePdfTests(ComprobanteTestBase):
 	def test_recibo_anulado_indica_sus_notas_de_credito(self):
 		original = self.pagar("1000.00")
 		comprobante = Comprobante.objects.get(numero=original["numero"])
-		self.client.post(reverse("revertir-pago", args=[comprobante.pago_id]), {"motivo": "Monto mal cargado", "responsable": "Tesorera"}, format="json")
+		self.client.post(reverse("revertir-pago", args=[comprobante.pago_id]), {"motivo": "Monto mal cargado", "responsable": authorizer_id("Tesorera")}, format="json")
 		self.client.post(reverse("emitir-nota-credito", args=[comprobante.pk]), {
-			"monto": "1000.00", "medio_de_pago": "Efectivo", "motivo": "Devolución", "responsable": "Tesorera",
+			"monto": "1000.00", "medio_de_pago": "Efectivo", "motivo": "Devolución", "responsable": authorizer_id("Tesorera"),
 		}, format="json")
 
 		contenido = self.descargar(original["numero"]).content
@@ -3981,7 +3982,7 @@ class EstadoCuotaConPagosTests(PagoTestBase):
 
 		response = self.client.post(
 			reverse("revertir-pago", args=[original.data["pago"]["pago_id"]]),
-			{"motivo": "Socio equivocado", "responsable": "Tesorera"},
+			{"motivo": "Socio equivocado", "responsable": authorizer_id("Tesorera")},
 			format="json",
 		)
 
@@ -4821,7 +4822,7 @@ class ScholarshipLifecycleTests(APITestCase):
 			"valor": "10",
 			"fecha_aplicacion": "2026-07-01",
 			"motivo": "Situación económica",
-			"autorizado_por": "Comisión directiva",
+			"autorizado_por": authorizer_id("Comisión directiva"),
 		}, format="json")
 		self.assertEqual(response.status_code, 201, response.data)
 		self.scholarship = Beca.objects.get()
@@ -4837,7 +4838,7 @@ class ScholarshipLifecycleTests(APITestCase):
 		return MovimientoCuenta.objects.get(cuota=cuota).monto
 
 	def cancel(self, **data):
-		values = {"motivo": "Dejó de cumplir los requisitos", "autorizado_por": "Comisión directiva"}
+		values = {"motivo": "Dejó de cumplir los requisitos", "autorizado_por": authorizer_id("Comisión directiva")}
 		values.update(data)
 		return self.client.post(reverse("beca-cancelar", args=[self.scholarship.pk]), values, format="json")
 
@@ -4848,7 +4849,7 @@ class ScholarshipLifecycleTests(APITestCase):
 			"fecha_aplicacion": "2026-07-01",
 			"fecha_fin": None,
 			"motivo": "Situación económica",
-			"autorizado_por": "Comisión directiva",
+			"autorizado_por": authorizer_id("Comisión directiva"),
 		}
 		values.update(data)
 		return self.client.put(reverse("beca-detail", args=[self.scholarship.pk]), values, format="json")
@@ -4925,7 +4926,7 @@ class ScholarshipLifecycleTests(APITestCase):
 		cancel_scholarship(self.scholarship.pk, "Dejó el club", "Comisión directiva", self.user, today=date(2026, 10, 15))
 
 		response = self.client.post(reverse("cuota-revertir-saldo", args=[self.september.pk]), {
-			"motivo": "Se olvidó cancelar la beca", "responsable": "Tesorería",
+			"motivo": "Se olvidó cancelar la beca", "responsable": authorizer_id("Tesorería"),
 		}, format="json")
 
 		self.assertEqual(response.status_code, 200, response.data)
@@ -4969,7 +4970,7 @@ class ScholarshipLifecycleTests(APITestCase):
 		self.assertEqual(previous.motivo_anulacion, "Beca modificada")
 
 	def test_update_replaces_the_scholarship_and_keeps_the_previous_one_as_history(self):
-		response = self.update(motivo="Hermanos en el club", autorizado_por="Tesorería")
+		response = self.update(motivo="Hermanos en el club", autorizado_por=authorizer_id("Tesorería"))
 
 		self.assertEqual(response.status_code, 200, response.data)
 		self.scholarship.refresh_from_db()
@@ -5017,7 +5018,7 @@ class ScholarshipLifecycleTests(APITestCase):
 
 		response = self.client.post(reverse("item-cuota-anular", args=[item.pk]), {
 			"motivo": "No asistió en agosto",
-			"autorizado_por": "Tesorería",
+			"autorizado_por": authorizer_id("Tesorería"),
 		}, format="json")
 
 		self.assertEqual(response.status_code, 200, response.data)
@@ -5078,7 +5079,7 @@ class CuotaItemAnnulmentTests(APITestCase):
 		self.cuota = Cuota.objects.get(pk=response.data["cuota_id"])
 
 	def annul(self, item, **data):
-		values = {"motivo": "Error de carga", "autorizado_por": "Tesorería"}
+		values = {"motivo": "Error de carga", "autorizado_por": authorizer_id("Tesorería")}
 		values.update(data)
 		return self.client.post(reverse("item-cuota-anular", args=[item.pk]), values, format="json")
 
@@ -5210,7 +5211,7 @@ class CuotaItemAnnulmentTests(APITestCase):
 		self.assertEqual(self.annul(discount).status_code, 404)
 
 	def edit_discount(self, item, **data):
-		values = {"modalidad": "MontoFijo", "valor": "800.00", "motivo": "Hermanos en el club", "autorizado_por": "Tesorería"}
+		values = {"modalidad": "MontoFijo", "valor": "800.00", "motivo": "Hermanos en el club", "autorizado_por": authorizer_id("Tesorería")}
 		values.update(data)
 		return self.client.put(reverse("item-cuota-descuento", args=[item.pk]), values, format="json")
 
@@ -5553,7 +5554,7 @@ class FinancialAuditTests(PagoTestBase):
 		sync_cuota_charge(self.agosto)
 
 		self.pagar([self.agosto], "1000.00", condonacion_mora={
-			"cuota_ids": [self.agosto.pk], "autorizado_por": "Presidente", "motivo": "Socio vitalicio",
+			"cuota_ids": [self.agosto.pk], "autorizado_por": authorizer_id("Presidente"), "motivo": "Socio vitalicio",
 		})
 
 		entry = self.entries(AccionAuditoriaChoices.CONDONACION_MORA).get()
@@ -5616,12 +5617,45 @@ class FinancialAuditTests(PagoTestBase):
 		sync_cuota_charge(self.agosto)
 
 		self.pagar([self.agosto], "1000.00", condonacion_mora={
-			"cuota_ids": [self.agosto.pk], "autorizado_por": "Presidente", "motivo": "Socio vitalicio",
+			"cuota_ids": [self.agosto.pk], "autorizado_por": authorizer_id("Presidente"), "motivo": "Socio vitalicio",
 		})
 
 		entry = self.entries(AccionAuditoriaChoices.CONDONACION_MORA).get()
 		self.assertEqual((entry.entidad_tipo, entry.entidad_id, entry.entidad_etiqueta), ("Cuota", self.agosto.pk, "Cuota 2026-08"))
 		self.assertEqual(entry.motivo, "Socio vitalicio")
+
+	def revert_with(self, responsable):
+		return self.client.post(
+			reverse("revertir-pago", args=[Pago.objects.get().pk]), {"motivo": "Error de carga", "responsable": responsable}, format="json",
+		)
+
+	def test_authorizer_is_linked_to_the_user(self):
+		self.pagar([self.agosto], "1000.00")
+		tesorera = get_user_model().objects.get(pk=authorizer_id("Tesorera"))
+
+		response = self.revert_with(tesorera.pk)
+
+		self.assertEqual(response.status_code, 200, response.data)
+		reversion = self.entries(AccionAuditoriaChoices.PAGO_REVERTIDO).get()
+		self.assertEqual((reversion.autorizante, reversion.autorizante_nombre), (tesorera, "Tesorera"))
+		self.assertEqual(Pago.objects.get().responsable_anulacion, "Tesorera")
+
+	def test_inactive_unknown_or_free_text_authorizers_are_rejected(self):
+		self.pagar([self.agosto], "1000.00")
+		baja = get_user_model().objects.create_user(username="dado-de-baja", first_name="Ex", is_active=False)
+		missing = "El usuario elegido no existe o está dado de baja."
+
+		for value, message in (
+			(baja.pk, missing),
+			(999999, missing),
+			("Tesorera", "El usuario elegido no es válido."),
+			("", "Elegí quién autoriza."),
+		):
+			with self.subTest(value=value):
+				response = self.revert_with(value)
+				self.assertEqual(response.status_code, 400)
+				self.assertEqual(response.data["responsable"], [message])
+		self.assertEqual(Pago.objects.get().estado_pago, EstadoPagoChoices.ACREDITADO)
 
 	def test_audit_endpoint_filters_by_socio_and_action(self):
 		self.pagar([self.agosto], "1000.00")
