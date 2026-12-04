@@ -61,7 +61,7 @@ def audit_context(user=None, cause=None):
     outer = _state.get()
     token = _state.set(AuditState(
         user=acting_user(user) or outer.user,
-        cause=cause or outer.cause,
+        cause=outer.cause or cause,
     ))
     try:
         yield

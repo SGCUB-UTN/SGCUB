@@ -6,8 +6,13 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
+from django.urls import reverse
+from rest_framework.test import APITestCase
+from unittest.mock import patch
 
 from padron.models import Persona, Socio
+
+from .catalog import ACTION_MODULES
 
 from .models import (
     AccionAuditoriaChoices as Accion,
@@ -113,6 +118,16 @@ class AuditContextTests(TestCase):
         self.assertEqual(cancelada.causa, baja)
         self.assertEqual(cancelada.usuario, self.cajera)
         self.assertEqual(set(baja.consecuencias.all()), {cancelada, eliminada})
+
+    def test_consequences_of_a_consequence_point_to_the_action_the_user_took(self):
+        with audit_context(self.cajera):
+            baja = record_event(Modulo.PADRON, Accion.SOCIO_BAJA, "Baja del socio")
+            with audit_context(cause=baja):
+                jugador = record_event(Modulo.PADRON, Accion.JUGADOR_BAJA, "Baja del jugador")
+                with audit_context(cause=jugador):
+                    eliminada = record_event(Modulo.FINANZAS, Accion.CUOTA_ELIMINADA, "Cuota eliminada")
+
+        self.assertEqual((jugador.causa, eliminada.causa), (baja, baja))
 
     def test_inner_context_keeps_the_outer_values_unless_it_sets_its_own(self):
         cause = record()
@@ -280,3 +295,177 @@ class MigrateExistingRecordsTests(TransactionTestCase):
 
         self.migrate(self.migrate_from)
         self.assertFalse(old_apps.get_model("auditoria", "EventoAuditoria").objects.exists())
+
+
+class AuditApiTests(APITestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.cajera = User.objects.create_user(username="30111222", first_name="Ana", last_name="Pérez")
+        self.tesorero = User.objects.create_user(username="28999888", first_name="Carlos", last_name="Gómez")
+        self.client.force_authenticate(self.cajera)
+        persona = Persona.objects.create(nombre="Lucía", apellido="Núñez", dni="40111222")
+        self.socio = Socio.objects.create(persona=persona)
+
+    def at(self, moment):
+        return patch.object(EventoAuditoria._meta.get_field("fecha"), "_get_default", lambda: moment)
+
+    def leave_with_consequences(self):
+        with audit_context(self.cajera):
+            baja = record_event(Modulo.PADRON, Accion.SOCIO_BAJA, "Baja del socio Lucía Núñez", socio=self.socio)
+            with audit_context(cause=baja):
+                record_event(Modulo.FINANZAS, Accion.BECA_CANCELADA, "Beca cancelada", reason="Baja del socio")
+                record_event(Modulo.FINANZAS, Accion.CUOTA_ELIMINADA, "Cuota 2026-12 eliminada")
+        return baja
+
+    def listed(self, **params):
+        response = self.client.get(reverse("auditoria-eventos"), params)
+        self.assertEqual(response.status_code, 200, response.data)
+        return [event["evento_id"] for event in response.data["results"]]
+
+    def test_lists_actions_with_their_consequences_folded_and_hides_routine_ones(self):
+        baja = self.leave_with_consequences()
+        manual = record(user=self.cajera)
+        rutina = record_event(Modulo.FINANZAS, Accion.RECARGO_APLICADO, "Recargo", user=self.cajera)
+        sistema = record_event(Modulo.FINANZAS, Accion.BECA_OTORGADA, "Beca otorgada")
+
+        response = self.client.get(reverse("auditoria-eventos"))
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["count"], 2)
+        listed = {event["evento_id"]: event for event in response.data["results"]}
+        self.assertNotIn(rutina.pk, listed)
+        self.assertNotIn(sistema.pk, listed)
+        self.assertIn(manual.pk, listed)
+        self.assertEqual(listed[baja.pk]["consecuencias_count"], 2)
+        self.assertEqual(
+            {key: listed[baja.pk][key] for key in ("accion_nombre", "tono", "automatica", "usuario", "socio")},
+            {
+                "accion_nombre": "Baja de socio",
+                "tono": "error",
+                "automatica": False,
+                "usuario": {"id": self.cajera.pk, "nombre": "Ana Pérez", "activo": True},
+                "socio": {"id": self.socio.pk, "nombre": "Lucía Núñez", "numero": self.socio.numero_socio, "dni": "40111222"},
+            },
+        )
+        self.assertEqual(len(self.listed(incluir_automaticas="true")), 4)
+
+    def test_a_filter_finds_the_action_through_its_consequences(self):
+        baja = self.leave_with_consequences()
+        record(user=self.cajera)
+
+        self.assertEqual(self.listed(accion=Accion.CUOTA_ELIMINADA), [baja.pk])
+        self.assertEqual(self.listed(q="baja del socio"), [baja.pk])
+
+    def test_text_search_ignores_accents_and_case_and_matches_the_socio(self):
+        baja = self.leave_with_consequences()
+        otra = record(user=self.cajera, reason="Situación económica")
+
+        self.assertEqual(self.listed(q="NUNEZ"), [baja.pk])
+        self.assertEqual(self.listed(q="40111"), [baja.pk])
+        self.assertEqual(self.listed(q="situacion economica"), [otra.pk])
+
+    def test_filters_by_who_registered_who_authorized_socio_module_and_dates(self):
+        with self.at(datetime(2026, 11, 3, 15, tzinfo=dt_timezone.utc)):
+            noviembre = record(user=self.cajera, authorizer=self.tesorero)
+        with self.at(datetime(2026, 12, 2, 15, tzinfo=dt_timezone.utc)):
+            diciembre = record(user=self.tesorero, socio=self.socio)
+            padron = record_event(Modulo.PADRON, Accion.SOCIO_BAJA, "Baja", user=self.cajera)
+
+        self.assertEqual(self.listed(usuario=self.tesorero.pk), [diciembre.pk])
+        self.assertEqual(self.listed(autorizante=self.tesorero.pk), [noviembre.pk])
+        self.assertEqual(self.listed(socio_id=self.socio.pk), [diciembre.pk])
+        self.assertEqual(self.listed(modulo=Modulo.PADRON), [padron.pk])
+        self.assertEqual(self.listed(desde="2026-12-01", hasta="2026-12-31"), [padron.pk, diciembre.pk])
+        self.assertEqual(self.listed(hasta="2026-11-30"), [noviembre.pk])
+
+    def test_rejects_invalid_filters(self):
+        for params, field in (
+            ({"desde": "01/12/2026"}, "desde"),
+            ({"desde": "2026-12-10", "hasta": "2026-12-01"}, "hasta"),
+            ({"accion": "Inventada"}, "accion"),
+            ({"modulo": "Otro"}, "modulo"),
+            ({"usuario": "ana"}, "usuario"),
+            ({"page": "0"}, "page"),
+        ):
+            with self.subTest(params=params):
+                response = self.client.get(reverse("auditoria-eventos"), params)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data)
+
+    def test_paginates_fifty_actions_per_page(self):
+        for _ in range(51):
+            record(user=self.cajera)
+
+        response = self.client.get(reverse("auditoria-eventos"), {"page": 2})
+
+        self.assertEqual(
+            (response.data["count"], response.data["total_pages"], response.data["page"], len(response.data["results"])),
+            (51, 2, 2, 1),
+        )
+
+    def test_detail_brings_the_cause_and_the_consequences_in_order(self):
+        baja = self.leave_with_consequences()
+        consecuencia = baja.consecuencias.order_by("evento_id").first()
+
+        detalle = self.client.get(reverse("auditoria-evento-detail", args=[baja.pk])).data
+        de_la_consecuencia = self.client.get(reverse("auditoria-evento-detail", args=[consecuencia.pk])).data
+
+        self.assertEqual([event["accion"] for event in detalle["consecuencias"]], [Accion.BECA_CANCELADA, Accion.CUOTA_ELIMINADA])
+        self.assertEqual(detalle["consecuencias"][0]["motivo"], "Baja del socio")
+        self.assertIsNone(detalle["causa"])
+        self.assertEqual(de_la_consecuencia["causa"]["evento_id"], baja.pk)
+
+    def test_history_of_a_transaction_from_oldest_to_newest(self):
+        beca = AuditEntity(Entidad.BECA, 12, "Beca #12")
+        with self.at(datetime(2026, 11, 3, 15, tzinfo=dt_timezone.utc)):
+            otorgada = record(user=self.cajera, entity=beca, authorizer=self.tesorero, socio=self.socio)
+        baja = self.leave_with_consequences()
+        with audit_context(self.cajera, baja):
+            cancelada = record_event(Modulo.FINANZAS, Accion.BECA_CANCELADA, "Beca cancelada", entity=beca)
+        record(user=self.cajera, entity=AuditEntity(Entidad.BECA, 13, "Beca #13"))
+
+        response = self.client.get(reverse("auditoria-historial"), {"entidad_tipo": Entidad.BECA, "entidad_id": 12})
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["entidad"], {"tipo": "Beca", "tipo_nombre": "Beca", "id": 12, "etiqueta": "Beca #12"})
+        self.assertEqual(response.data["socio"]["id"], self.socio.pk)
+        self.assertEqual([event["evento_id"] for event in response.data["eventos"]], [otorgada.pk, cancelada.pk])
+        self.assertEqual(response.data["eventos"][0]["autorizante"]["nombre"], "Carlos Gómez")
+        self.assertEqual(response.data["eventos"][1]["causa"]["evento_id"], baja.pk)
+
+    def test_history_of_a_catalog_item_by_its_label_and_its_errors(self):
+        alta = record_event(
+            Modulo.CONFIGURACION, Accion.CATALOGO_ALTA, "Alta", entity=AuditEntity(Entidad.CATALOGO, None, "Liga Amateur"),
+        )
+        url = reverse("auditoria-historial")
+
+        por_etiqueta = self.client.get(url, {"entidad_tipo": Entidad.CATALOGO, "etiqueta": "Liga Amateur"})
+
+        self.assertEqual([event["evento_id"] for event in por_etiqueta.data["eventos"]], [alta.pk])
+        self.assertEqual(self.client.get(url, {"entidad_tipo": Entidad.BECA}).status_code, 400)
+        self.assertEqual(self.client.get(url, {"entidad_tipo": "Otra", "entidad_id": 1}).status_code, 400)
+        self.assertEqual(self.client.get(url, {"entidad_tipo": Entidad.BECA, "entidad_id": 99}).status_code, 404)
+
+    def test_options_group_actions_by_module_and_list_the_users_that_appear(self):
+        self.tesorero.is_active = False
+        self.tesorero.save(update_fields=["is_active"])
+        record(user=self.cajera, authorizer=self.tesorero)
+        get_user_model().objects.create_user(username="sin-eventos")
+
+        data = self.client.get(reverse("auditoria-opciones")).data
+
+        self.assertEqual([module["valor"] for module in data["modulos"]], [Modulo.FINANZAS, Modulo.PADRON, Modulo.CONFIGURACION])
+        baja = next(action for action in data["acciones"] if action["valor"] == Accion.SOCIO_BAJA)
+        self.assertEqual(baja, {"valor": "SocioBaja", "nombre": "Baja de socio", "modulo": "Padron", "tono": "error"})
+        self.assertEqual(
+            data["usuarios"],
+            [
+                {"id": self.cajera.pk, "nombre": "Ana Pérez", "activo": True},
+                {"id": self.tesorero.pk, "nombre": "Carlos Gómez", "activo": False},
+            ],
+        )
+
+    def test_every_action_belongs_to_one_module(self):
+        grouped = [action for actions in ACTION_MODULES.values() for action in actions]
+
+        self.assertEqual(sorted(grouped), sorted(Accion.values))
