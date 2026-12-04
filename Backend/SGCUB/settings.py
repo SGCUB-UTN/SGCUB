@@ -82,6 +82,7 @@ INSTALLED_APPS = [
     'django_cleanup.apps.CleanupConfig',
     'configuracion',
     'inicio',
+    'auditoria',
 ]
 Q_CLUSTER = {
     'name': 'django_q_cluster',
@@ -273,6 +274,11 @@ LOGGING = {
     "loggers": {
         # Financial transactions; every entry is also stored in RegistroAuditoria
         "finanzas.audit": {
+            "handlers": ["audit_console"],
+            "level": os.environ.get("AUDIT_LOG_LEVEL", "INFO"),
+            "propagate": False,
+        },
+        "auditoria": {
             "handlers": ["audit_console"],
             "level": os.environ.get("AUDIT_LOG_LEVEL", "INFO"),
             "propagate": False,
