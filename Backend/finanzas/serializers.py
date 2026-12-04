@@ -149,6 +149,20 @@ class CondonacionMoraSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
 
 
+class DescuentoDetallesSerializer(serializers.Serializer):
+    item_cuota_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+    )
+    autorizado_por = AuthorizerField()
+    motivo = serializers.CharField(max_length=180, trim_whitespace=True)
+
+    def validate_item_cuota_ids(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("No se deben repetir detalles para descontar.")
+        return value
+
+
 class NotaCreditoSerializer(serializers.Serializer):
     monto = serializers.DecimalField(**AMOUNT_FIELD)
     medio_de_pago = serializers.CharField(max_length=40, validators=[validate_payment_method])
@@ -220,11 +234,6 @@ class RegistroPagoSerializer(serializers.Serializer):
         child=serializers.IntegerField(min_value=1),
         allow_empty=False,
     )
-    item_cuota_ids_descuento = serializers.ListField(
-        child=serializers.IntegerField(min_value=1),
-        required=False,
-        default=list,
-    )
     monto_total = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -233,16 +242,12 @@ class RegistroPagoSerializer(serializers.Serializer):
     medios = MedioPagoSerializer(many=True, allow_empty=False)
     observacion = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
     condonacion_mora = CondonacionMoraSerializer(required=False, allow_null=True, default=None)
+    descuento_detalles = DescuentoDetallesSerializer(required=False, allow_null=True, default=None)
     nota_credito = NotaCreditoPagoSerializer(required=False, allow_null=True, default=None)
 
     def validate_cuota_ids(self, value):
         if len(value) != len(set(value)):
             raise serializers.ValidationError("No se deben repetir cuotas.")
-        return value
-
-    def validate_item_cuota_ids_descuento(self, value):
-        if len(value) != len(set(value)):
-            raise serializers.ValidationError("No se deben repetir detalles para descontar.")
         return value
 
     def validate(self, attrs):
@@ -324,9 +329,9 @@ class CuotaSerializer(serializers.ModelSerializer):
         return pending_amounts([obj])[obj.pk]
 
 
-def validate_due_dates(attrs, instance=None):
-    first = attrs.get("fecha_venc1", getattr(instance, "fecha_venc1", None))
-    second = attrs.get("fecha_venc2", getattr(instance, "fecha_venc2", None))
+def validate_due_dates(attrs):
+    first = attrs.get("fecha_venc1")
+    second = attrs.get("fecha_venc2")
     if first and second and second < first:
         raise serializers.ValidationError({
             "fecha_venc2": "El segundo vencimiento no puede ser anterior al primero."
@@ -349,15 +354,6 @@ class CuotaCreateSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         return validate_due_dates(attrs)
-
-
-class CuotaUpdateSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Cuota
-        fields = ["fecha_venc1", "fecha_venc2"]
-
-    def validate(self, attrs):
-        return validate_due_dates(attrs, self.instance)
 
 
 def item_description(item):

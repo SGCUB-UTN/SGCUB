@@ -1400,38 +1400,18 @@ class CuotaEndpointTests(APITestCase):
 		self.assertEqual(response.status_code, 400)
 		self.assertIn("periodo", response.data)
 
-	def test_edicion_solo_modifica_vencimientos(self):
+	def test_la_cuota_no_se_reprograma_ni_se_elimina_a_mano(self):
 		cuota_id = self.crear().data["cuota_id"]
+		url = reverse("cuota-detail", args=[cuota_id])
+		cambios = {"fecha_venc1": "2026-10-12", "fecha_venc2": "2026-10-25"}
 
-		response = self.client.patch(
-			reverse("cuota-detail", args=[cuota_id]),
-			{"fecha_venc1": "2026-10-12", "fecha_venc2": "2026-10-25", "periodo": "2027-01"},
-			format="json",
-		)
-
-		self.assertEqual(response.status_code, 200, response.data)
+		for method in ("put", "patch", "delete"):
+			with self.subTest(method=method):
+				self.assertEqual(getattr(self.client, method)(url, cambios, format="json").status_code, 405)
 		cuota = Cuota.objects.get(pk=cuota_id)
-		self.assertEqual(cuota.fecha_venc1, date(2026, 10, 12))
-		self.assertEqual(cuota.periodo, "2026-10")
-
-	def test_segundo_vencimiento_no_puede_ser_anterior(self):
-		cuota_id = self.crear().data["cuota_id"]
-
-		response = self.client.patch(
-			reverse("cuota-detail", args=[cuota_id]),
-			{"fecha_venc2": "2026-10-01"},
-			format="json",
-		)
-
-		self.assertEqual(response.status_code, 400)
-
-	def test_eliminar_cuota_revierte_saldo_y_movimiento(self):
-		cuota_id = self.crear().data["cuota_id"]
-
-		response = self.client.delete(reverse("cuota-detail", args=[cuota_id]))
-
-		self.assertEqual(response.status_code, 204)
-		self.assertFalse(MovimientoCuenta.objects.filter(cuota_id=cuota_id).exists())
+		self.assertNotEqual(cuota.fecha_venc1, date(2026, 10, 12))
+		self.assertTrue(MovimientoCuenta.objects.filter(cuota_id=cuota_id).exists())
+		self.assertEqual(self.client.get(url).status_code, 200)
 
 	def test_agregar_descuento_actualiza_cargo_y_saldo(self):
 		cuota_id = self.crear().data["cuota_id"]
@@ -1492,6 +1472,13 @@ class PagoTestBase(APITestCase):
 		self.septiembre = crear_cuota_con_cargo(self.cuenta, "2026-09", "1000.00")
 		self.agosto = crear_cuota_con_cargo(self.cuenta, "2026-08", "1000.00")
 
+	def descuento(self, *items):
+		return {
+			"item_cuota_ids": [item.pk for item in items],
+			"motivo": "No juega este mes",
+			"autorizado_por": authorizer_id("Tesorería"),
+		}
+
 	def pagar(self, cuotas, monto, **extra):
 		datos = {
 			"socio_id": self.socio.pk,
@@ -1529,17 +1516,17 @@ class RegistroPagoTests(PagoTestBase):
 		self.agosto.movimiento.monto += Decimal("200.00")
 		self.agosto.movimiento.save(update_fields=["monto"])
 
-		response = self.pagar(
-			[self.agosto],
-			"1000.00",
-			item_cuota_ids_descuento=[deportivo.pk],
-		)
+		response = self.pagar([self.agosto], "1000.00", descuento_detalles=self.descuento(deportivo))
 
 		self.assertEqual(response.status_code, 201, response.data)
 		self.assertTrue(ItemCuota.objects.filter(pk=deportivo.pk, estado=EstadoItemCuotaChoices.VIGENTE).exists())
 		descuento = self.agosto.items.get(concepto="DescuentoUnico")
-		self.assertEqual(descuento.monto, Decimal("200.00"))
-		self.assertEqual(descuento.motivo, "Descuento por quitar: Cuota Deportiva")
+		self.assertEqual(
+			(descuento.monto, descuento.motivo, descuento.autorizado_por),
+			(Decimal("200.00"), "No juega este mes", "Tesorería"),
+		)
+		evento = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.DESCUENTO_ASIGNADO)
+		self.assertEqual((evento.motivo, evento.autorizante_id), ("No juega este mes", authorizer_id("Tesorería")))
 		self.agosto.refresh_from_db()
 		self.agosto.movimiento.refresh_from_db()
 		self.assertEqual(self.agosto.movimiento.monto, Decimal("1000.00"))
@@ -1557,13 +1544,29 @@ class RegistroPagoTests(PagoTestBase):
 		self.agosto.movimiento.monto += Decimal("200.00")
 		self.agosto.movimiento.save(update_fields=["monto"])
 
-		response = self.pagar(
-			[self.agosto],
-			"1100.00",
-			item_cuota_ids_descuento=[deportivo.pk],
-		)
+		response = self.pagar([self.agosto], "1100.00", descuento_detalles=self.descuento(deportivo))
 
 		self.assertEqual(response.status_code, 400)
+		self.assertFalse(self.agosto.items.filter(concepto="DescuentoUnico").exists())
+
+	def test_descontar_un_detalle_exige_motivo_y_autorizante(self):
+		deportivo = ItemCuota.objects.create(
+			cuota=self.agosto,
+			concepto="CuotaDeportiva",
+			fecha_aplicacion=date(2026, 8, 1),
+			monto=Decimal("200.00"),
+		)
+		self.agosto.movimiento.monto += Decimal("200.00")
+		self.agosto.movimiento.save(update_fields=["monto"])
+
+		for falta in ("motivo", "autorizado_por"):
+			with self.subTest(falta=falta):
+				datos = self.descuento(deportivo)
+				del datos[falta]
+				response = self.pagar([self.agosto], "1000.00", descuento_detalles=datos)
+				self.assertEqual(response.status_code, 400)
+				self.assertIn(falta, response.data["descuento_detalles"])
+		self.assertFalse(Pago.objects.exists())
 		self.assertFalse(self.agosto.items.filter(concepto="DescuentoUnico").exists())
 
 	def test_segundo_pago_no_puede_superar_el_saldo_pendiente(self):
@@ -2691,8 +2694,6 @@ class CuotaSettledStateTests(APITestCase):
 		self.assign()
 
 		responses = {
-			"edit cuota": self.client.patch(reverse("cuota-detail", args=[self.cuota.pk]), {"fecha_venc2": "2026-10-25"}, format="json"),
-			"delete cuota": self.client.delete(reverse("cuota-detail", args=[self.cuota.pk])),
 			"discount": self.assign(modalidad="MontoFijo", valor="10.00"),
 		}
 
@@ -3288,20 +3289,6 @@ class ProteccionRegistrosFinancierosTests(PagoTestBase):
 		self.assertEqual(self.cuenta.estado_cuenta_corriente, "Activo")
 		self.assertEqual(self.client.get(url).status_code, 200)
 
-	def test_cuota_con_pagos_no_se_edita_ni_se_elimina(self):
-		edicion = self.client.patch(
-			reverse("cuota-detail", args=[self.agosto.pk]),
-			{"fecha_venc1": "2026-08-15"},
-			format="json",
-		)
-		baja = self.client.delete(reverse("cuota-detail", args=[self.agosto.pk]))
-
-		for response in (edicion, baja):
-			self.assertEqual(response.status_code, 400)
-		self.assertTrue(Cuota.objects.filter(pk=self.agosto.pk).exists())
-		self.assertEqual(self.agosto.items.count(), 1)
-		self.assertEqual(MovimientoCuenta.objects.get(cuota=self.agosto).monto, Decimal("1000.00"))
-
 	def test_cuota_items_are_read_only(self):
 		item = self.septiembre.items.get()
 		writes = [
@@ -3319,12 +3306,6 @@ class ProteccionRegistrosFinancierosTests(PagoTestBase):
 		self.assertEqual(item.monto, Decimal("1000.00"))
 		self.assertEqual(self.septiembre.items.count(), 1)
 		self.assertEqual(self.client.get(reverse("item-cuota-detail", args=[item.pk])).status_code, 200)
-
-	def test_cuota_sin_pagos_sigue_pudiendo_eliminarse(self):
-		response = self.client.delete(reverse("cuota-detail", args=[self.septiembre.pk]))
-
-		self.assertEqual(response.status_code, 204)
-		self.assertFalse(Cuota.objects.filter(pk=self.septiembre.pk).exists())
 
 	def test_la_base_impide_borrar_pagos_y_movimientos(self):
 		with self.assertRaises(ProtectedError):
@@ -4019,13 +4000,6 @@ class CuotaVencimientosManualesTests(APITestCase):
 			format="json",
 		)
 
-	def edit(self, cuota_id, first_days, second_days):
-		return self.client.patch(
-			reverse("cuota-detail", args=[cuota_id]),
-			{"fecha_venc1": self.due(first_days), "fecha_venc2": self.due(second_days)},
-			format="json",
-		)
-
 	def assert_cuota(self, response, state, amount):
 		self.assertIn(response.status_code, (200, 201), response.data)
 		self.assertEqual(response.data["estado_cuota"], state)
@@ -4048,39 +4022,6 @@ class CuotaVencimientosManualesTests(APITestCase):
 
 		self.assert_cuota(response, EstadoCuotaChoices.EN_FECHA, "2500.00")
 		self.assertFalse(ItemCuota.objects.filter(cuota_id=response.data["cuota_id"], concepto="Mora").exists())
-
-	def test_editar_vencimientos_a_fechas_pasadas_la_marca_vencida(self):
-		cuota_id = self.create(3, 10).data["cuota_id"]
-
-		response = self.edit(cuota_id, -2, 4)
-
-		self.assert_cuota(response, EstadoCuotaChoices.VENCIDA_1, "2700.00")
-
-	def test_editar_vencimientos_a_fechas_futuras_la_vuelve_en_fecha_y_quita_el_recargo(self):
-		cuota_id = self.create(-2, 4).data["cuota_id"]
-
-		response = self.edit(cuota_id, 5, 15)
-
-		self.assert_cuota(response, EstadoCuotaChoices.EN_FECHA, "2500.00")
-		self.assertFalse(ItemCuota.objects.filter(cuota_id=cuota_id, concepto="Mora").exists())
-		self.assertEqual(Cuota.objects.get(pk=cuota_id).recargos_aplicados, 0)
-
-	def test_editar_segundo_vencimiento_a_fecha_futura_conserva_solo_el_primer_recargo(self):
-		cuota_id = self.create(-10, -3).data["cuota_id"]
-
-		response = self.edit(cuota_id, -10, 4)
-
-		self.assert_cuota(response, EstadoCuotaChoices.VENCIDA_1, "2700.00")
-		self.assertEqual(ItemCuota.objects.filter(cuota_id=cuota_id, concepto="Mora").count(), 1)
-		self.assertEqual(Cuota.objects.get(pk=cuota_id).recargos_aplicados, 1)
-
-	def test_editar_sin_cambiar_fechas_no_duplica_recargos(self):
-		cuota_id = self.create(-10, -3).data["cuota_id"]
-
-		response = self.edit(cuota_id, -10, -3)
-
-		self.assert_cuota(response, EstadoCuotaChoices.VENCIDA_2, "2950.00")
-		self.assertEqual(ItemCuota.objects.filter(cuota_id=cuota_id, concepto="Mora").count(), 2)
 
 	def test_primera_cuota_alta_socio_despues_de_vencimientos_no_aplica_recargos(self):
 		from finanzas.models import ConceptoItemChoices

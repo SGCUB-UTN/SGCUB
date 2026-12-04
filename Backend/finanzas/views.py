@@ -67,7 +67,6 @@ from .serializers import (
 	CuentaCorrienteSerializer,
 	CuotaCreateSerializer,
 	CuotaSerializer,
-	CuotaUpdateSerializer,
 	EjecucionTareaCuotaDetalleSerializer,
 	EjecucionTareaCuotaSerializer,
 	RegistroPagoSerializer,
@@ -105,15 +104,12 @@ from .services import (
 	create_credit_note,
 	create_cuota,
 	create_manual_refund,
-	delete_cuota,
-	ensure_cuota_without_payments,
 	grant_scholarship,
 	parse_period,
 	pending_amounts,
 	register_income,
 	register_payment,
 	remove_cuota_item,
-	reschedule_cuota,
 	revert_configuration_version,
 	revert_benefit_settlement,
 	revert_payment,
@@ -122,10 +118,6 @@ from .services import (
 )
 from .period_summary import period_cuota_rows, period_summary, requested_period
 from .tasks import run_cuota_generation, run_manual_surcharges
-
-
-def _cuota_con_pagos(error):
-	return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
 
 
 def _cuotas_queryset():
@@ -174,34 +166,10 @@ def aplicar_recargos_manual(request):
 	return Response(run_manual_surcharges(user=request.user), status=status.HTTP_200_OK)
 
 
-@extend_schema(tags=["Finanzas/Cuota"], request=CuotaUpdateSerializer, responses=CuotaSerializer)
-@api_view(["GET", "PUT", "PATCH", "DELETE"])
+@extend_schema(tags=["Finanzas/Cuota"], responses=CuotaSerializer)
+@api_view(["GET"])
 def cuota_detail(request, pk):
-	cuota = get_object_or_404(_cuotas_queryset(), pk=pk)
-	if request.method == "GET":
-		return Response(CuotaSerializer(cuota).data)
-
-	try:
-		if request.method == "DELETE":
-			delete_cuota(cuota, _current_user(request))
-			return Response(status=status.HTTP_204_NO_CONTENT)
-		ensure_cuota_without_payments(cuota)
-	except CuotaConPagosError as error:
-		return _cuota_con_pagos(error)
-
-	serializer = CuotaUpdateSerializer(cuota, data=request.data, partial=request.method == "PATCH")
-	if not serializer.is_valid():
-		return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-	try:
-		reschedule_cuota(
-			pk,
-			serializer.validated_data.get("fecha_venc1", cuota.fecha_venc1),
-			serializer.validated_data.get("fecha_venc2", cuota.fecha_venc2),
-			user=_current_user(request),
-		)
-	except CuotaConPagosError as error:
-		return _cuota_con_pagos(error)
-	return Response(CuotaSerializer(_cuotas_queryset().get(pk=pk)).data)
+	return Response(CuotaSerializer(get_object_or_404(_cuotas_queryset(), pk=pk)).data)
 
 
 @extend_schema(tags=["Finanzas/ItemCuota"], responses=ItemCuotaSerializer)
@@ -308,7 +276,7 @@ def registrar_pago(request):
 			request.user if request.user.is_authenticated else None,
 			data["condonacion_mora"],
 			data["nota_credito"],
-			item_cuota_ids_descuento=data["item_cuota_ids_descuento"],
+			item_discount=data["descuento_detalles"],
 		)
 	except CuentaCorriente.DoesNotExist:
 		return Response({"detail": "El socio no tiene cuenta corriente."}, status=status.HTTP_404_NOT_FOUND)

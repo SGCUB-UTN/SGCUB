@@ -1252,9 +1252,11 @@ def payment_methods_detail(payment_methods):
     return [{"medio_de_pago": method["medio_de_pago"], "monto": method["monto"]} for method in payment_methods]
 
 
-def discount_payment_items(cuotas, item_ids, socio, user):
-    if not item_ids:
+def discount_payment_items(cuotas, discount, socio, user):
+    if not discount:
         return
+
+    item_ids, reason, authorized_by = discount["item_cuota_ids"], discount["motivo"], discount["autorizado_por"]
 
     items = list(
         ItemCuota.objects.select_for_update()
@@ -1286,20 +1288,20 @@ def discount_payment_items(cuotas, item_ids, socio, user):
 
         for item in selected_items:
             label = item.motivo or item.get_concepto_display()
-            reason = benefit_reason(f"Descuento por quitar: {label}")
             ItemCuota.objects.create(
                 cuota=cuota,
                 concepto=ConceptoItemChoices.DESCUENTO_UNICO,
                 es_descuento=True,
                 fecha_aplicacion=timezone.localdate(),
                 monto=item.monto,
-                motivo=reason,
-                autorizado_por="",
+                motivo=benefit_reason(reason),
+                autorizado_por=authorizer_name(authorized_by),
             )
             record_transaction(
                 Accion.DESCUENTO_ASIGNADO,
                 f"Detalle de {label.lower()} descontado de la cuota {cuota.periodo}",
                 user,
+                authorized_by,
                 socio=socio,
                 amount=item.monto,
                 reason=reason,
@@ -1312,7 +1314,7 @@ def discount_payment_items(cuotas, item_ids, socio, user):
 @transaction.atomic
 def register_payment(
     socio_id, cuota_ids, payment_methods, total, note="", user=None, late_fee_waiver=None, credit_note=None,
-    item_cuota_ids_descuento=None,
+    item_discount=None,
 ):
     """Registers a payment of cuotas. `credit_note` refunds, in the same operation, the excess of a
     payment reverted to be charged again: {comprobante_id, monto, medio_de_pago, motivo, responsable}.
@@ -1324,7 +1326,7 @@ def register_payment(
     if late_fee_waiver:
         waived = [cuota for cuota in cuotas if cuota.pk in set(late_fee_waiver["cuota_ids"])]
         waive_late_fees(waived, late_fee_waiver["motivo"], late_fee_waiver["autorizado_por"], account.socio, user)
-    discount_payment_items(cuotas, item_cuota_ids_descuento or [], account.socio, user)
+    discount_payment_items(cuotas, item_discount, account.socio, user)
     cuotas = lock_account_cuotas(account, cuota_ids)
     pending = pending_amounts(cuotas)
     payable_cuotas = [cuota for cuota in cuotas if pending[cuota.pk] > 0]
@@ -1682,31 +1684,6 @@ def apply_cuota_surcharges(cuota_id, today=None, configuration=None, user=None):
             cuota.movimiento.refresh_from_db(fields=["monto"])
         refresh_cuota_state(cuota, pending_amounts([cuota])[cuota.pk], today)
         return surcharges
-
-
-@transaction.atomic
-def reschedule_cuota(cuota_id, first_due_date, second_due_date, today=None, user=None):
-    cuota = lock_cuota(cuota_id)
-    ensure_cuota_without_payments(cuota)
-    if (cuota.fecha_venc1, cuota.fecha_venc2) != (first_due_date, second_due_date):
-        record_transaction(
-            Accion.CUOTA_REPROGRAMADA,
-            f"Vencimientos de la cuota {cuota.periodo}: {cuota.fecha_venc1:%d/%m/%Y} y {cuota.fecha_venc2:%d/%m/%Y} "
-            f"pasan a {first_due_date:%d/%m/%Y} y {second_due_date:%d/%m/%Y}",
-            user,
-            socio=cuota.movimiento.cuenta_corriente.socio,
-            entity=cuota_entity(cuota),
-            detail={"cuota_id": cuota.pk},
-        )
-        cuota.fecha_venc1 = first_due_date
-        cuota.fecha_venc2 = second_due_date
-        cuota.recargos_aplicados = 0
-        cuota.save(update_fields=["fecha_venc1", "fecha_venc2", "recargos_aplicados"])
-        deleted, _ = cuota.items.filter(concepto=ConceptoItemChoices.MORA).delete()
-        if deleted:
-            sync_cuota_charge(cuota)
-        notificar_modificacion_cuota_evento(cuota, "Reprogramación de fechas de vencimiento")
-    apply_cuota_surcharges(cuota.pk, today, user=user)
 
 
 def stale_state_filter(today):
