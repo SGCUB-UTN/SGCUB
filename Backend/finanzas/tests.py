@@ -17,6 +17,7 @@ from django_q.models import Schedule
 from django_q.tasks import async_task, fetch
 from rest_framework.test import APITestCase
 
+from auditoria.models import AccionAuditoriaChoices, EventoAuditoria
 from padron.models import (
 	ESTADO_ADMINISTRATIVO_INACTIVO,
 	ESTADO_DEPORTIVO_INACTIVO,
@@ -29,9 +30,9 @@ from padron.models import (
 	Persona,
 	Socio,
 )
+from .audit import record_transaction
 from .generators import GeneradorItemsCuota
 from .models import (
-	AccionAuditoriaChoices,
 	Beca,
 	Comprobante,
 	ConceptoMovimiento,
@@ -53,7 +54,6 @@ from .models import (
 	MovimientoCuenta,
 	OrigenEjecucionChoices,
 	Pago,
-	RegistroAuditoria,
 	SecuenciaComprobante,
 	TipoTareaCuotaChoices,
 )
@@ -897,9 +897,9 @@ class DevolucionesManualesTests(APITestCase):
 		self.assertEqual(response.data["usuario_cancelacion_nombre"], "caja")
 		self.assertIsNotNone(response.data["fecha_cancelacion"])
 		self.assertEqual(response.data["codigo"], devolucion["codigo"])
-		registro = RegistroAuditoria.objects.get(accion=AccionAuditoriaChoices.DEVOLUCION_CANCELADA)
-		self.assertEqual(registro.responsable, "Presidente")
-		self.assertEqual(registro.referencia, devolucion["codigo"])
+		registro = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.DEVOLUCION_CANCELADA)
+		self.assertEqual(registro.autorizante_nombre, "Presidente")
+		self.assertEqual(registro.entidad_etiqueta, devolucion["codigo"])
 		self.assertEqual(registro.monto, Decimal("180000.00"))
 
 	def test_no_se_cancela_dos_veces(self):
@@ -1297,7 +1297,7 @@ class CategoriaExentaTests(TestCase):
 		self.assertEqual(periodos_de(socio), ["2027-10"])
 		self.assertTrue(Cuota.objects.filter(pk=paga.pk).exists())
 		self.assertEqual(
-			RegistroAuditoria.objects.filter(accion=AccionAuditoriaChoices.CUOTA_ELIMINADA).count(),
+			EventoAuditoria.objects.filter(accion=AccionAuditoriaChoices.CUOTA_ELIMINADA).count(),
 			CUOTA_WINDOW_MONTHS,
 		)
 
@@ -1873,7 +1873,7 @@ class ReversionPagoTests(PagoTestBase):
 		self.assertEqual(pago_anulado.estado_pago, "Anulado")
 		self.assertIsNotNone(pago_anulado.fecha_anulacion)
 		self.assertEqual(
-			RegistroAuditoria.objects.get(accion=AccionAuditoriaChoices.PAGO_REVERTIDO).responsable, "Tesorera",
+			EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.PAGO_REVERTIDO).autorizante_nombre, "Tesorera",
 		)
 
 	def test_solo_se_puede_revertir_el_ultimo_pago_de_cuotas(self):
@@ -1965,7 +1965,7 @@ class ReversionPagoTests(PagoTestBase):
 
 		self.assertEqual(self.revertir(pago["pago_id"], desenlace="NuncaIngreso").status_code, 200)
 
-		registro = RegistroAuditoria.objects.get(accion=AccionAuditoriaChoices.PAGO_REVERTIDO)
+		registro = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.PAGO_REVERTIDO)
 		self.assertEqual(registro.detalle["desenlace"], "NuncaIngreso")
 		self.assertFalse(Devolucion.objects.exists())
 
@@ -2048,8 +2048,8 @@ class ReversionSaldoPorBeneficioTests(PagoTestBase):
 		self.assertNotEqual(self.septiembre.estado_cuota, EstadoCuotaChoices.PAGA)
 		self.assertEqual(descuento.estado, EstadoItemCuotaChoices.ANULADO)
 		self.assertIsNone(self.revertible())
-		registro = RegistroAuditoria.objects.get(accion=AccionAuditoriaChoices.PAGO_REVERTIDO)
-		self.assertEqual(registro.responsable, "Tesorera")
+		registro = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.PAGO_REVERTIDO)
+		self.assertEqual(registro.autorizante_nombre, "Tesorera")
 		self.assertEqual(registro.detalle["desenlace"], "NuncaIngreso")
 
 	def test_revertir_un_saldo_completado_con_descuento_conserva_el_pago_parcial(self):
@@ -5527,7 +5527,7 @@ class PeriodoCuotasTests(APITestCase):
 
 class FinancialAuditTests(PagoTestBase):
 	def entries(self, action):
-		return RegistroAuditoria.objects.filter(accion=action)
+		return EventoAuditoria.objects.filter(accion=action)
 
 	def test_payment_is_audited_with_session_user_receipt_and_methods(self):
 		response = self.pagar([self.agosto], "1000.00")
@@ -5537,7 +5537,7 @@ class FinancialAuditTests(PagoTestBase):
 		self.assertEqual(entry.usuario.username, "tesorero")
 		self.assertEqual(entry.socio, self.socio)
 		self.assertEqual(entry.monto, Decimal("1000.00"))
-		self.assertEqual(entry.referencia, f"X {Comprobante.objects.get().numero:08d}")
+		self.assertEqual(entry.entidad_etiqueta, f"X {Comprobante.objects.get().numero:08d}")
 		self.assertEqual(entry.detalle["medios"], [{"medio_de_pago": "Efectivo", "monto": "1000.00"}])
 
 	def test_late_fee_waiver_keeps_the_responsable_chosen_by_hand(self):
@@ -5549,36 +5549,34 @@ class FinancialAuditTests(PagoTestBase):
 		})
 
 		entry = self.entries(AccionAuditoriaChoices.CONDONACION_MORA).get()
-		self.assertEqual(entry.responsable, "Presidente")
+		self.assertEqual(entry.autorizante_nombre, "Presidente")
 		self.assertEqual(entry.usuario.username, "tesorero")
 		self.assertEqual(entry.monto, Decimal("200.00"))
 
 	def test_failed_operations_leave_no_trace(self):
 		self.pagar([self.agosto], "5000.00")
 
-		self.assertFalse(RegistroAuditoria.objects.exists())
+		self.assertFalse(EventoAuditoria.objects.exists())
 
 	def test_automatic_tasks_are_audited_as_system(self):
 		socio = crear_socio("49100001")
-		RegistroAuditoria.objects.all().delete()
 
 		generar_cuotas_mensuales(date(2026, 10, 1), today=date(2026, 10, 1), meses=1)
 
-		entry = self.entries(AccionAuditoriaChoices.CUOTA_CREADA).get(socio=socio)
+		entry = self.entries(AccionAuditoriaChoices.CUOTA_CREADA).get(socio=socio, entidad_etiqueta="Cuota 2026-10")
 		self.assertIsNone(entry.usuario)
-		self.assertEqual(entry.referencia, "Cuota 2026-10")
 
 	def test_scholarship_and_discount_changes_are_audited(self):
 		grant_scholarship(self.socio.pk, "Porcentaje", Decimal("50"), date(2026, 8, 1), "Hermanos", "Presidente")
 
 		entry = self.entries(AccionAuditoriaChoices.BECA_OTORGADA).get()
-		self.assertEqual(entry.responsable, "Presidente")
+		self.assertEqual(entry.autorizante_nombre, "Presidente")
 		self.assertIn("50%", entry.descripcion)
 
 	def test_audit_endpoint_filters_by_socio_and_action(self):
 		self.pagar([self.agosto], "1000.00")
 		otro = crear_socio("49100002")
-		RegistroAuditoria.objects.create(accion=AccionAuditoriaChoices.CUOTA_CREADA, descripcion="Otra", socio=otro)
+		record_transaction(AccionAuditoriaChoices.CUOTA_CREADA, "Otra", socio=otro)
 
 		response = self.client.get(reverse("registro-auditoria-list"), {"socio_id": self.socio.pk, "accion": "PagoRegistrado"})
 

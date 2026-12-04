@@ -1,10 +1,13 @@
-from datetime import date
+from datetime import date, datetime, timezone as dt_timezone
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
-from django.db import transaction
-from django.test import TestCase
+from django.db import connection, transaction
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase
+
+from padron.models import Persona, Socio
 
 from .models import (
     AccionAuditoriaChoices as Accion,
@@ -162,3 +165,118 @@ class AppendOnlyTests(TestCase):
             EventoAuditoria.objects.all().delete()
 
         self.assertTrue(EventoAuditoria.objects.filter(pk=self.event.pk).exists())
+
+
+def at(day, hour):
+    return datetime(2026, 11, day, hour, tzinfo=dt_timezone.utc)
+
+
+class MigrateExistingRecordsTests(TransactionTestCase):
+    migrate_from = [("auditoria", "0001_initial")]
+    migrate_to = [("auditoria", "0002_migrar_registros_existentes")]
+
+    def migrate(self, targets):
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        apps = {app for app, _ in targets}
+        targets = targets + [node for node in executor.loader.graph.leaf_nodes() if node[0] not in apps]
+        executor.migrate(targets)
+        return executor.loader.project_state(targets).apps
+
+    def tearDown(self):
+        self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+    def test_moves_both_logs_resolving_entity_reason_and_authorizer(self):
+        old_apps = self.migrate(self.migrate_from)
+        RegistroAuditoria = old_apps.get_model("finanzas", "RegistroAuditoria")
+        HistorialConfiguracion = old_apps.get_model("configuracion", "HistorialConfiguracion")
+        Beca = old_apps.get_model("finanzas", "Beca")
+        Pago = old_apps.get_model("finanzas", "Pago")
+        User = get_user_model()
+        tesorero = User.objects.create_user(username="28999888", first_name="Carlos", last_name="Gómez")
+        cajera = User.objects.create_user(username="30111222", first_name="Ana", last_name="Pérez")
+        persona = Persona.objects.create(nombre="Juan", apellido="Paz", dni="45111222")
+        socio = Socio(persona=persona)
+        socio.save_base(raw=True)
+
+        original = Beca.objects.create(
+            socio_id=socio.pk, porcentaje=Decimal("50"), fecha_aplicacion=date(2026, 8, 1), motivo="Hermanos",
+        )
+        editada = Beca.objects.create(
+            socio_id=socio.pk, porcentaje=Decimal("30"), fecha_aplicacion=date(2026, 8, 1), motivo="Hermanos con ajuste",
+            beca_anterior_id=original.pk,
+        )
+        pago = Pago.objects.create(motivo_anulacion="Cobrado dos veces")
+        RegistroAuditoria.objects.create(
+            fecha=at(2, 10), accion="BecaModificada", descripcion=f"Beca #{editada.pk} (30%): Hermanos con ajuste",
+            usuario_id=cajera.pk, responsable="Carlos Gómez", socio_id=socio.pk, referencia=f"Beca #{editada.pk}",
+            detalle={"beca_id": editada.pk},
+        )
+        RegistroAuditoria.objects.create(
+            fecha=at(4, 10), accion="PagoRevertido", descripcion="Pago de cuotas 2026-08 anulado: Cobrado dos veces",
+            usuario_id=cajera.pk, responsable="Comisión Directiva", socio_id=socio.pk, monto=Decimal("1000.00"),
+            referencia="X 00000001", detalle={"pago_id": pago.pk},
+        )
+        RegistroAuditoria.objects.create(
+            fecha=at(6, 10), accion="CondonacionMora",
+            descripcion="Recargo por mora de la cuota 2026-05 condonado: Socio vitalicio",
+            usuario_id=cajera.pk, responsable="carlos gómez", socio_id=socio.pk, referencia="Cuota 2026-05",
+        )
+        RegistroAuditoria.objects.create(
+            fecha=at(8, 10), accion="ItemAnulado", descripcion="Cuota deportiva quitada de la cuota 2026-09: baja deportiva",
+            usuario_id=cajera.pk, socio_id=socio.pk, referencia="Cuota 2026-09",
+            detalle={"cuota_id": 99999, "item_cuota_ids": [99999]},
+        )
+        HistorialConfiguracion.objects.create(
+            fecha=at(1, 10), seccion="Club", campo="CUIT", valor_anterior="", valor_nuevo="30-12345678-9",
+            responsable="30111222", usuario_id=cajera.pk,
+        )
+        HistorialConfiguracion.objects.create(
+            fecha=at(3, 10), seccion="Finanzas", campo="Medio de pago Débito", valor_anterior="", valor_nuevo="Alta",
+            usuario_id=cajera.pk,
+        )
+        HistorialConfiguracion.objects.create(
+            fecha=at(5, 10), seccion="Finanzas", campo="Medio de pago Transferencia · Habilitado",
+            valor_anterior="Sí", valor_nuevo="No", usuario_id=cajera.pk,
+        )
+        HistorialConfiguracion.objects.create(
+            fecha=at(7, 10), seccion="Finanzas", campo="Categoría exenta de pago · M15 (Masculino)",
+            valor_anterior="No", valor_nuevo="Sí", responsable="Carlos Gómez", usuario_id=cajera.pk,
+        )
+
+        new_apps = self.migrate(self.migrate_to)
+        events = list(new_apps.get_model("auditoria", "EventoAuditoria").objects.order_by("pk"))
+
+        self.assertEqual(
+            [(event.modulo, event.accion, event.entidad_tipo) for event in events],
+            [
+                ("Configuracion", "ConfiguracionModificada", "ConfiguracionGeneral"),
+                ("Finanzas", "BecaModificada", "Beca"),
+                ("Configuracion", "CatalogoAlta", "Catalogo"),
+                ("Finanzas", "PagoRevertido", "Pago"),
+                ("Configuracion", "CatalogoModificado", "Catalogo"),
+                ("Finanzas", "CondonacionMora", "Cuota"),
+                ("Configuracion", "CategoriaExencion", "Categoria"),
+                ("Finanzas", "ItemAnulado", "Cuota"),
+            ],
+        )
+        cuit, beca, alta, reversion, habilitado, condonacion, exencion, deportiva = events
+        self.assertEqual((cuit.autorizante_id, cuit.autorizante_nombre), (cajera.pk, "30111222"))
+        self.assertEqual(cuit.cambios, [{"campo": "CUIT", "antes": "", "despues": "30-12345678-9"}])
+        self.assertEqual(cuit.detalle["seccion"], "Club")
+        self.assertEqual(cuit.descripcion, "CUIT: 30-12345678-9")
+        self.assertEqual((beca.entidad_id, beca.entidad_etiqueta), (original.pk, f"Beca #{original.pk}"))
+        self.assertEqual((beca.motivo, beca.autorizante_id, beca.usuario_id), ("Hermanos con ajuste", tesorero.pk, cajera.pk))
+        self.assertEqual(beca.detalle["beca_id"], editada.pk)
+        self.assertEqual((alta.entidad_etiqueta, alta.autorizante_id), ("Medio de pago Débito", None))
+        self.assertEqual((reversion.entidad_id, reversion.entidad_etiqueta), (pago.pk, "X 00000001"))
+        self.assertEqual((reversion.motivo, reversion.monto), ("Cobrado dos veces", Decimal("1000.00")))
+        self.assertEqual((reversion.autorizante_id, reversion.autorizante_nombre), (None, "Comisión Directiva"))
+        self.assertEqual(habilitado.entidad_etiqueta, "Medio de pago Transferencia")
+        self.assertEqual(habilitado.descripcion, "Medio de pago Transferencia · Habilitado: Sí → No")
+        self.assertEqual((condonacion.motivo, condonacion.entidad_id, condonacion.autorizante_id), ("Socio vitalicio", None, tesorero.pk))
+        self.assertEqual((exencion.entidad_etiqueta, exencion.autorizante_id), ("M15 (Masculino)", tesorero.pk))
+        self.assertEqual((deportiva.motivo, deportiva.entidad_id), ("Baja deportiva", 99999))
+
+        self.migrate(self.migrate_from)
+        self.assertFalse(old_apps.get_model("auditoria", "EventoAuditoria").objects.exists())

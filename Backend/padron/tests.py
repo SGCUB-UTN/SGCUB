@@ -23,7 +23,7 @@ from decimal import Decimal
 from io import StringIO
 from unittest.mock import Mock, patch
 
-from configuracion.models import HistorialConfiguracion
+from configuracion.services import configuration_events
 from .models import (
     ActualizacionCategoriasEjecucion,
     Liga,
@@ -1027,7 +1027,7 @@ class PadronViewTests(APITestCase):
 
         jugador.ligas.clear()
         self.assertEqual(status.HTTP_204_NO_CONTENT, self.client.delete(f"/api/padron/liga/{liga_id}/").status_code)
-        self.assertEqual(3, HistorialConfiguracion.objects.filter(seccion="Personas", campo__startswith="Liga").count())
+        self.assertEqual(3, configuration_events().filter(detalle__seccion="Personas", cambios__0__campo__startswith="Liga").count())
 
     def test_liga_cuenta_activos_y_baja_parcial_y_lista_todos(self):
         liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
@@ -1662,8 +1662,8 @@ class PadronViewTests(APITestCase):
         self.assertEqual("Coordinador general", res.data["nombre"])
         self.assertFalse(res.data["en_uso"])
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Cargo docente Coordinador general", valor_nuevo="Alta"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Cargo docente Coordinador general", cambios__0__despues="Alta"
             ).exists()
         )
 
@@ -1672,8 +1672,8 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_200_OK, res.status_code)
         self.assertEqual("Coordinador de juveniles", res.data["nombre"])
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Cargo docente Coordinador general", valor_nuevo="Coordinador de juveniles"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Cargo docente Coordinador general", cambios__0__despues="Coordinador de juveniles"
             ).exists()
         )
 
@@ -1681,8 +1681,8 @@ class PadronViewTests(APITestCase):
         res = self.client.delete(f"/api/padron/cargo-docente/{cargo_id}/")
         self.assertEqual(status.HTTP_204_NO_CONTENT, res.status_code)
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Cargo docente Coordinador de juveniles", valor_nuevo="Eliminado"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Cargo docente Coordinador de juveniles", cambios__0__despues="Eliminado"
             ).exists()
         )
 
@@ -1700,8 +1700,8 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_200_OK, res.status_code)
         self.assertEqual("Quilmes Centro", res.data["nombre"])
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Localidad Quilmes Oeste"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Localidad Quilmes Oeste"
             ).exists()
         )
 
@@ -1710,8 +1710,8 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_201_CREATED, res.status_code)
         barrio_id = res.data["barrio_id"]
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Barrio La Colonia", valor_nuevo__icontains="Alta"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Barrio La Colonia", cambios__0__despues__icontains="Alta"
             ).exists()
         )
 
@@ -1749,8 +1749,8 @@ class PadronViewTests(APITestCase):
 
         # Check audit log
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Vínculo familiar Padrino"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Vínculo familiar Padrino"
             ).exists()
         )
 
@@ -1787,8 +1787,8 @@ class PadronViewTests(APITestCase):
         res = self.client.delete(f"/api/padron/obra-social/{pk}/")
         self.assertEqual(status.HTTP_204_NO_CONTENT, res.status_code)
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Obra social Sancor"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Obra social Sancor"
             ).exists()
         )
 
@@ -1823,8 +1823,8 @@ class PadronViewTests(APITestCase):
         res = self.client.delete(f"/api/padron/talle-indumentaria/{pk}/")
         self.assertEqual(status.HTTP_204_NO_CONTENT, res.status_code)
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Talle 14"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Talle 14"
             ).exists()
         )
 

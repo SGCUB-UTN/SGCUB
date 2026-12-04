@@ -2,10 +2,14 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from auditoria.models import AccionAuditoriaChoices as Accion
+from auditoria.models import EntidadAuditoriaChoices as Entidad
+from auditoria.models import EventoAuditoria, ModuloAuditoriaChoices
+from auditoria.services import AuditEntity, record_event
 from finanzas.services import update_category_exemption
 from padron.models import Domicilio
 
-from .models import ConfiguracionGeneral, HistorialConfiguracion, SeccionConfiguracionChoices
+from .models import ConfiguracionGeneral, SeccionConfiguracionChoices
 
 Seccion = SeccionConfiguracionChoices
 
@@ -44,22 +48,78 @@ def display_value(value):
     return str(value)
 
 
-def record_change(section, field, before, after, user=None, responsable=""):
-    return HistorialConfiguracion.objects.create(
-        seccion=section,
-        campo=field[:120],
-        valor_anterior=display_value(before),
-        valor_nuevo=display_value(after),
-        usuario=user,
-        responsable=responsable[:120],
+def change_description(field, before, after):
+    if not before:
+        return f"{field}: {after}"
+    return f"{field}: {before} → {after}"
+
+
+def record_change(
+    section, field, before, after, user=None, responsable="", action=Accion.CONFIGURACION_MODIFICADA, entity=None,
+):
+    before, after = display_value(before), display_value(after)
+    field = field[:120]
+    return record_event(
+        ModuloAuditoriaChoices.CONFIGURACION,
+        action,
+        change_description(field, before, after),
+        entity=entity or AuditEntity(Entidad.CONFIGURACION_GENERAL, None, field),
+        authorizer_name=responsable,
+        changes=[{"campo": field, "antes": before, "despues": after}],
+        detail={"seccion": section},
+        user=user,
     )
+
+
+def catalog_entity(label):
+    return AuditEntity(Entidad.CATALOGO, None, label)
+
+
+def record_catalog_created(section, label, user=None, value="Alta"):
+    return record_change(section, label, "", value, user, action=Accion.CATALOGO_ALTA, entity=catalog_entity(label))
+
+
+def record_catalog_deleted(section, label, user=None, value="Eliminado"):
+    return record_change(
+        section, label, "Existente", value, user, action=Accion.CATALOGO_ELIMINADO, entity=catalog_entity(label),
+    )
+
+
+def record_catalog_renamed(section, label, before, after, user=None):
+    return record_change(section, label, before, after, user, action=Accion.CATALOGO_MODIFICADO, entity=catalog_entity(label))
 
 
 def record_catalog_update(section, label, before, after, field_labels, user=None):
     """One history entry per changed field of a catalog item (payment method, document type)."""
     for field, field_label in field_labels.items():
         if before.get(field) != after.get(field):
-            record_change(section, f"{label} · {field_label}", before.get(field), after.get(field), user)
+            record_change(
+                section,
+                f"{label} · {field_label}",
+                before.get(field),
+                after.get(field),
+                user,
+                action=Accion.CATALOGO_MODIFICADO,
+                entity=catalog_entity(label),
+            )
+
+
+def configuration_events(section=None):
+    events = EventoAuditoria.objects.filter(modulo=ModuloAuditoriaChoices.CONFIGURACION).select_related("usuario")
+    return events.filter(detalle__seccion=section) if section else events
+
+
+def change_fields(event):
+    change = event.cambios[0] if event.cambios else {}
+    return {
+        "seccion": event.detalle.get("seccion", ""),
+        "campo": change.get("campo", ""),
+        "valor_anterior": change.get("antes", ""),
+        "valor_nuevo": change.get("despues", ""),
+        "responsable": event.autorizante_nombre,
+        "usuario": event.usuario,
+        "fecha": event.fecha,
+    }
 
 
 def category_label(category):
@@ -78,6 +138,8 @@ def update_exempt_categories(changes, user=None, responsable=""):
             exempt,
             user,
             responsable,
+            action=Accion.CATEGORIA_EXENCION,
+            entity=AuditEntity(Entidad.CATEGORIA, category.pk, category_label(category)),
         )
         annulled += update_category_exemption(category, exempt, user)
     return annulled

@@ -18,7 +18,12 @@ from finanzas.models import ConfiguracionFinanciera, CuentaCorriente, Cuota, Est
 from finanzas.services import CUOTA_WINDOW_MONTHS, create_or_update_player_current_cuota
 from padron.models import Categoria, Jugador, Localidad, Persona, Socio
 
-from .models import ConfiguracionGeneral, HistorialConfiguracion
+from .models import ConfiguracionGeneral
+from .services import change_fields, configuration_events
+
+
+def config_changes():
+    return [change_fields(event) for event in configuration_events().order_by("pk")]
 
 
 class ConfiguracionGeneralTests(APITestCase):
@@ -59,12 +64,12 @@ class ConfiguracionGeneralTests(APITestCase):
         response = self.actualizar(cuotas_vencidas_morosidad=3, notificar_comprobante_pago=True, club_nombre="Club Universitario de Berisso")
 
         self.assertEqual(response.status_code, 200, response.data)
-        cambios = {cambio.campo: cambio for cambio in HistorialConfiguracion.objects.all()}
+        cambios = {cambio["campo"]: cambio for cambio in config_changes()}
         self.assertEqual(set(cambios), {"Cuotas vencidas para considerar moroso", "Enviar comprobantes de pago"})
         morosidad = cambios["Cuotas vencidas para considerar moroso"]
-        self.assertEqual((morosidad.seccion, morosidad.valor_anterior, morosidad.valor_nuevo), ("Finanzas", "1", "3"))
-        self.assertEqual((morosidad.usuario, morosidad.responsable), (self.usuario, "Marta Ruiz"))
-        self.assertEqual(cambios["Enviar comprobantes de pago"].valor_nuevo, "Sí")
+        self.assertEqual((morosidad["seccion"], morosidad["valor_anterior"], morosidad["valor_nuevo"]), ("Finanzas", "1", "3"))
+        self.assertEqual((morosidad["usuario"], morosidad["responsable"]), (self.usuario, "Marta Ruiz"))
+        self.assertEqual(cambios["Enviar comprobantes de pago"]["valor_nuevo"], "Sí")
 
     def test_exige_responsable_y_algun_cambio(self):
         sin_responsable = self.guardar(responsable=" ", general={"cuotas_vencidas_morosidad": 3})
@@ -115,7 +120,7 @@ class ConfiguracionGeneralTests(APITestCase):
         configuracion = ConfiguracionGeneral.load()
         self.assertEqual((configuracion.club_domicilio.calle, configuracion.club_domicilio.piso), ("Calle 8", "2"))
         self.assertEqual(
-            list(HistorialConfiguracion.objects.filter(campo="Domicilio").order_by("pk").values_list("valor_anterior", "valor_nuevo")),
+            [(cambio["valor_anterior"], cambio["valor_nuevo"]) for cambio in config_changes() if cambio["campo"] == "Domicilio"],
             [("", "Calle 8 4100, Berisso Test"), ("Calle 8 4100, Berisso Test", "Calle 8 4100, Piso 2, Berisso Test")],
         )
 
@@ -128,7 +133,7 @@ class ConfiguracionGeneralTests(APITestCase):
 
         self.assertFalse(ConfiguracionGeneral.load().club_logo)
         self.assertEqual(
-            list(HistorialConfiguracion.objects.filter(campo="Logo").order_by("pk").values_list("valor_nuevo", flat=True)),
+            [cambio["valor_nuevo"] for cambio in config_changes() if cambio["campo"] == "Logo"],
             ["Cargado", "Quitado"],
         )
 
@@ -170,7 +175,7 @@ class ConfiguracionGeneralTests(APITestCase):
         self.client.patch(reverse("medio-pago-detail", args=[medio.pk]), {"activo": False}, format="json")
         self.client.patch(reverse("tipo_documento_detail", args=[tipo.pk]), {"vigencia_meses": 60}, format="json")
 
-        cambios = {(cambio.seccion, cambio.campo, cambio.valor_anterior, cambio.valor_nuevo) for cambio in HistorialConfiguracion.objects.all()}
+        cambios = {(cambio["seccion"], cambio["campo"], cambio["valor_anterior"], cambio["valor_nuevo"]) for cambio in config_changes()}
         self.assertEqual(cambios, {
             ("Finanzas", "Medio de pago Transferencia · Habilitado", "Sí", "No"),
             ("Documentacion", "Tipo de documento DNI · Vigencia (meses)", "", "60"),
@@ -211,10 +216,10 @@ class CategoriasExentasTests(APITestCase):
         self.categoria.refresh_from_db()
         self.assertTrue(self.categoria.exenta_cuota)
         self.assertEqual(self.periodos(), [])
-        cambio = HistorialConfiguracion.objects.get()
-        self.assertEqual(cambio.seccion, "Finanzas")
-        self.assertEqual(cambio.campo, "Categoría exenta de pago · M15 (Masculino)")
-        self.assertEqual((cambio.valor_anterior, cambio.valor_nuevo, cambio.responsable), ("No", "Sí", "Marta Ruiz"))
+        cambio = change_fields(configuration_events().get())
+        self.assertEqual(cambio["seccion"], "Finanzas")
+        self.assertEqual(cambio["campo"], "Categoría exenta de pago · M15 (Masculino)")
+        self.assertEqual((cambio["valor_anterior"], cambio["valor_nuevo"], cambio["responsable"]), ("No", "Sí", "Marta Ruiz"))
 
     def test_desmarcar_categoria_exenta_genera_las_cuotas(self):
         self.categoria.exenta_cuota = True
@@ -230,7 +235,7 @@ class CategoriasExentasTests(APITestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("detail", response.data)
-        self.assertFalse(HistorialConfiguracion.objects.exists())
+        self.assertFalse(configuration_events().exists())
 
     def test_valida_las_categorias(self):
         for cambios in ({"9999": True}, {"abc": True}, {str(self.categoria.pk): "si"}):

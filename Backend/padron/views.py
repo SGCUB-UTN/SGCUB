@@ -7,7 +7,7 @@ from rest_framework import status
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, inline_serializer
-from configuracion.services import Seccion, record_change
+from configuracion.services import Seccion, record_catalog_created, record_catalog_deleted, record_catalog_renamed
 from documental.models import Documento
 from documental.services import PERFIL_DOCENTE, PERFIL_JUGADOR, documentation_statuses
 from finanzas.services import account_debt_summaries, sports_leave_period, stop_sports_charge
@@ -90,7 +90,7 @@ def localidad_list(request):
     serializer = LocalidadSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     locality = serializer.save()
-    record_change(Seccion.PERSONAS, f"Localidad {locality.nombre}", "", "Alta", request_user(request))
+    record_catalog_created(Seccion.PERSONAS, f"Localidad {locality.nombre}", request_user(request))
     return Response(LocalidadSerializer(locality).data, status=status.HTTP_201_CREATED)
 
 
@@ -111,7 +111,7 @@ def localidad_detail(request, pk):
         before_str = f"{old_name}" + (f" (CP {old_cp})" if old_cp else "")
         after_str = f"{localidad.nombre}" + (f" (CP {localidad.codigo_postal})" if localidad.codigo_postal else "")
         if before_str != after_str:
-            record_change(Seccion.PERSONAS, f"Localidad {old_name}", before_str, after_str, request_user(request))
+            record_catalog_renamed(Seccion.PERSONAS, f"Localidad {old_name}", before_str, after_str, request_user(request))
         return Response(LocalidadSerializer(localidad).data)
 
     if request.method == "DELETE":
@@ -122,7 +122,7 @@ def localidad_detail(request, pk):
             )
         nombre = localidad.nombre
         localidad.delete()
-        record_change(Seccion.PERSONAS, f"Localidad {nombre}", "Existente", "Eliminado", request_user(request))
+        record_catalog_deleted(Seccion.PERSONAS, f"Localidad {nombre}", request_user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -139,7 +139,7 @@ def barrio_list_create(request):
     serializer = BarrioSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     neighborhood = serializer.save()
-    record_change(Seccion.PERSONAS, f"Barrio {neighborhood.nombre}", "", f"Alta ({neighborhood.localidad.nombre})", request_user(request))
+    record_catalog_created(Seccion.PERSONAS, f"Barrio {neighborhood.nombre}", request_user(request), f"Alta ({neighborhood.localidad.nombre})")
     return Response(BarrioSerializer(neighborhood).data, status=status.HTTP_201_CREATED)
 
 
@@ -160,7 +160,7 @@ def barrio_detail(request, pk):
         before_str = f"{old_name} ({old_loc})"
         after_str = f"{barrio.nombre} ({barrio.localidad.nombre})"
         if before_str != after_str:
-            record_change(Seccion.PERSONAS, f"Barrio {old_name}", before_str, after_str, request_user(request))
+            record_catalog_renamed(Seccion.PERSONAS, f"Barrio {old_name}", before_str, after_str, request_user(request))
         return Response(BarrioSerializer(barrio).data)
 
     if request.method == "DELETE":
@@ -171,7 +171,7 @@ def barrio_detail(request, pk):
             )
         nombre = f"{barrio.nombre} ({barrio.localidad.nombre})"
         barrio.delete()
-        record_change(Seccion.PERSONAS, f"Barrio {nombre}", "Existente", "Eliminado", request_user(request))
+        record_catalog_deleted(Seccion.PERSONAS, f"Barrio {nombre}", request_user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -640,7 +640,7 @@ def cargo_docente_list(request):
     serializer = CargoDocenteSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     cargo = serializer.save()
-    record_change(Seccion.PERSONAS, f"Cargo docente {cargo.nombre}", "", "Alta", request_user(request))
+    record_catalog_created(Seccion.PERSONAS, f"Cargo docente {cargo.nombre}", request_user(request))
     return Response(CargoDocenteSerializer(cargo).data, status=status.HTTP_201_CREATED)
 
 
@@ -658,7 +658,7 @@ def cargo_docente_detail(request, pk):
         serializer.is_valid(raise_exception=True)
         cargo = serializer.save()
         if old_name != cargo.nombre:
-            record_change(Seccion.PERSONAS, f"Cargo docente {old_name}", old_name, cargo.nombre, request_user(request))
+            record_catalog_renamed(Seccion.PERSONAS, f"Cargo docente {old_name}", old_name, cargo.nombre, request_user(request))
         return Response(CargoDocenteSerializer(cargo).data)
 
     if request.method == "DELETE":
@@ -669,7 +669,7 @@ def cargo_docente_detail(request, pk):
             )
         nombre = cargo.nombre
         cargo.delete()
-        record_change(Seccion.PERSONAS, f"Cargo docente {nombre}", "Existente", "Eliminado", request_user(request))
+        record_catalog_deleted(Seccion.PERSONAS, f"Cargo docente {nombre}", request_user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -689,7 +689,7 @@ def tipo_relacion_familiar_list_create(request):
     serializer = TipoRelacionFamiliarSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     relacion = serializer.save()
-    record_change(Seccion.PERSONAS, f"Vínculo familiar {relacion.nombre}", "", "Alta", request_user(request))
+    record_catalog_created(Seccion.PERSONAS, f"Vínculo familiar {relacion.nombre}", request_user(request))
     return Response(TipoRelacionFamiliarSerializer(relacion).data, status=status.HTTP_201_CREATED)
 
 
@@ -714,7 +714,7 @@ def tipo_relacion_familiar_detail(request, pk):
         relacion = serializer.save()
         if old_name != relacion.nombre:
             VinculoFamiliar.objects.filter(relacion__iexact=old_name).update(relacion=relacion.nombre)
-            record_change(Seccion.PERSONAS, f"Vínculo familiar {old_name}", old_name, relacion.nombre, request_user(request))
+            record_catalog_renamed(Seccion.PERSONAS, f"Vínculo familiar {old_name}", old_name, relacion.nombre, request_user(request))
         return Response(TipoRelacionFamiliarSerializer(relacion).data)
 
     if request.method == "DELETE":
@@ -725,7 +725,7 @@ def tipo_relacion_familiar_detail(request, pk):
             )
         nombre = relacion.nombre
         relacion.delete()
-        record_change(Seccion.PERSONAS, f"Vínculo familiar {nombre}", "Existente", "Eliminado", request_user(request))
+        record_catalog_deleted(Seccion.PERSONAS, f"Vínculo familiar {nombre}", request_user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -746,7 +746,7 @@ def obra_social_list_create(request):
     serializer = ObraSocialSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     obra = serializer.save()
-    record_change(Seccion.PERSONAS, f"Obra social {obra.nombre}", "", "Alta", request_user(request))
+    record_catalog_created(Seccion.PERSONAS, f"Obra social {obra.nombre}", request_user(request))
     return Response(ObraSocialSerializer(obra).data, status=status.HTTP_201_CREATED)
 
 
@@ -771,7 +771,7 @@ def obra_social_detail(request, pk):
         obra = serializer.save()
         if old_name != obra.nombre:
             Jugador.objects.filter(obra_social__iexact=old_name).update(obra_social=obra.nombre)
-            record_change(Seccion.PERSONAS, f"Obra social {old_name}", old_name, obra.nombre, request_user(request))
+            record_catalog_renamed(Seccion.PERSONAS, f"Obra social {old_name}", old_name, obra.nombre, request_user(request))
         return Response(ObraSocialSerializer(obra).data)
 
     if request.method == "DELETE":
@@ -782,7 +782,7 @@ def obra_social_detail(request, pk):
             )
         nombre = obra.nombre
         obra.delete()
-        record_change(Seccion.PERSONAS, f"Obra social {nombre}", "Existente", "Eliminado", request_user(request))
+        record_catalog_deleted(Seccion.PERSONAS, f"Obra social {nombre}", request_user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -807,7 +807,7 @@ def liga_list_create(request):
     serializer = LigaSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     league = serializer.save()
-    record_change(Seccion.PERSONAS, f"Liga {league.nombre}", "", "Alta", request_user(request))
+    record_catalog_created(Seccion.PERSONAS, f"Liga {league.nombre}", request_user(request))
     return Response(LigaSerializer(league).data, status=status.HTTP_201_CREATED)
 
 
@@ -825,7 +825,7 @@ def liga_detail(request, pk):
         serializer.is_valid(raise_exception=True)
         league = serializer.save()
         if old_name != league.nombre:
-            record_change(Seccion.PERSONAS, f"Liga {old_name}", old_name, league.nombre, request_user(request))
+            record_catalog_renamed(Seccion.PERSONAS, f"Liga {old_name}", old_name, league.nombre, request_user(request))
         return Response(LigaSerializer(league).data)
 
     if league.jugadores.exists():
@@ -835,7 +835,7 @@ def liga_detail(request, pk):
         )
     name = league.nombre
     league.delete()
-    record_change(Seccion.PERSONAS, f"Liga {name}", "Existente", "Eliminado", request_user(request))
+    record_catalog_deleted(Seccion.PERSONAS, f"Liga {name}", request_user(request))
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -849,7 +849,7 @@ def talle_indumentaria_list_create(request):
     serializer = TalleIndumentariaSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     talle = serializer.save()
-    record_change(Seccion.PERSONAS, f"Talle {talle.nombre}", "", "Alta", request_user(request))
+    record_catalog_created(Seccion.PERSONAS, f"Talle {talle.nombre}", request_user(request))
     return Response(TalleIndumentariaSerializer(talle).data, status=status.HTTP_201_CREATED)
 
 
@@ -872,7 +872,7 @@ def talle_indumentaria_detail(request, pk):
         before_str = f"{old_name}" + (f" ({old_desc})" if old_desc else "")
         after_str = f"{talle.nombre}" + (f" ({talle.descripcion})" if talle.descripcion else "")
         if before_str != after_str:
-            record_change(Seccion.PERSONAS, f"Talle {old_name}", before_str, after_str, request_user(request))
+            record_catalog_renamed(Seccion.PERSONAS, f"Talle {old_name}", before_str, after_str, request_user(request))
         return Response(TalleIndumentariaSerializer(talle).data)
 
     if request.method == "DELETE":
@@ -883,7 +883,7 @@ def talle_indumentaria_detail(request, pk):
             )
         nombre = talle.nombre
         talle.delete()
-        record_change(Seccion.PERSONAS, f"Talle {nombre}", "Existente", "Eliminado", request_user(request))
+        record_catalog_deleted(Seccion.PERSONAS, f"Talle {nombre}", request_user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

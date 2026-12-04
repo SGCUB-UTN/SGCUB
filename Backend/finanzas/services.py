@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Max, Prefetch, Q, Sum
 from django.utils import timezone
 
+from auditoria.models import AccionAuditoriaChoices as Accion
 from padron.contacts import family_contacts
 from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
@@ -13,7 +14,6 @@ from .allocation import allocate_payment, charge_order, concept_totals
 from .audit import record_transaction
 from .generators import PERIOD_FORMAT, GeneradorItemsCuota, benefit_reason, exempt_category, scholarships_for_period
 from .models import (
-    AccionAuditoriaChoices as Accion,
     Beca,
     Comprobante,
     ConceptoItemChoices,

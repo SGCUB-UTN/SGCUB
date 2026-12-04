@@ -272,12 +272,6 @@ LOGGING = {
         "level": "INFO",
     },
     "loggers": {
-        # Financial transactions; every entry is also stored in RegistroAuditoria
-        "finanzas.audit": {
-            "handlers": ["audit_console"],
-            "level": os.environ.get("AUDIT_LOG_LEVEL", "INFO"),
-            "propagate": False,
-        },
         "auditoria": {
             "handlers": ["audit_console"],
             "level": os.environ.get("AUDIT_LOG_LEVEL", "INFO"),

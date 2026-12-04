@@ -7,6 +7,8 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from rest_framework import serializers
 
+from auditoria.models import EventoAuditoria
+
 from .generators import PERIOD_FORMAT
 from .models import (
     CONFIGURATION_FIELDS,
@@ -26,7 +28,6 @@ from .models import (
     ItemCuota,
     MovimientoCuenta,
     Pago,
-    RegistroAuditoria,
     TipoDevolucionChoices,
     TipoMovimientoChoices,
     EstadoComprobanteChoices,
@@ -741,14 +742,17 @@ def user_display_name(user):
 
 
 class RegistroAuditoriaSerializer(serializers.ModelSerializer):
+    registro_auditoria_id = serializers.IntegerField(source="evento_id", read_only=True)
     accion_nombre = serializers.CharField(source="get_accion_display", read_only=True)
     usuario_nombre = serializers.SerializerMethodField()
+    responsable = serializers.CharField(source="autorizante_nombre", read_only=True)
+    referencia = serializers.CharField(source="entidad_etiqueta", read_only=True)
     socio = serializers.SerializerMethodField()
 
     class Meta:
-        model = RegistroAuditoria
+        model = EventoAuditoria
         fields = [
-            "registro_auditoria_id", "fecha", "accion", "accion_nombre", "descripcion",
+            "registro_auditoria_id", "fecha", "accion", "accion_nombre", "descripcion", "motivo",
             "usuario", "usuario_nombre", "responsable", "socio", "monto", "referencia", "detalle",
         ]
         read_only_fields = fields

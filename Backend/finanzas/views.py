@@ -11,7 +11,8 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
-from configuracion.services import Seccion, record_catalog_update, record_change
+from auditoria.models import EventoAuditoria, ModuloAuditoriaChoices
+from configuracion.services import Seccion, record_catalog_created, record_catalog_deleted, record_catalog_update
 from padron.models import Socio
 from padron.search import normalize_text
 
@@ -32,7 +33,6 @@ from .models import (
 	MovimientoCuenta,
 	OrigenEjecucionChoices,
 	Pago,
-	RegistroAuditoria,
 	MedioPago,
 )
 from .delinquency import ReporteMorosidadInvalidoError, delinquency_report, parse_delinquency_params
@@ -716,7 +716,7 @@ def concepto_movimiento_list_create(request):
 		return Response(ConceptoMovimientoSerializer(existing).data, status=status.HTTP_200_OK)
 
 	concept = ConceptoMovimiento.objects.create(nombre=data["nombre"], origen=data["origen"])
-	record_change(Seccion.FINANZAS, f"Concepto de movimiento {concept.nombre}", "", "Alta", request_user(request))
+	record_catalog_created(Seccion.FINANZAS, f"Concepto de movimiento {concept.nombre}", request_user(request))
 	return Response(ConceptoMovimientoSerializer(concept).data, status=status.HTTP_201_CREATED)
 
 
@@ -735,7 +735,7 @@ def concepto_movimiento_detail(request, pk):
 			status=status.HTTP_400_BAD_REQUEST,
 		)
 	concept.delete()
-	record_change(Seccion.FINANZAS, f"Concepto de movimiento {concept.nombre}", "Existente", "Eliminado", request_user(request))
+	record_catalog_deleted(Seccion.FINANZAS, f"Concepto de movimiento {concept.nombre}", request_user(request))
 	return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -749,7 +749,9 @@ def movimiento_cuenta_detail(request, pk):
 @api_view(["GET"])
 def registro_auditoria_list(request):
 	"""Financial audit trail, newest first. Filters: socio_id, accion, desde and hasta (YYYY-MM-DD)."""
-	entries = RegistroAuditoria.objects.select_related("usuario", "socio__persona", "socio__jugador").prefetch_related(
+	entries = EventoAuditoria.objects.filter(modulo=ModuloAuditoriaChoices.FINANZAS).select_related(
+		"usuario", "socio__persona", "socio__jugador",
+	).prefetch_related(
 		"socio__jugador__vinculos_familiares__persona",
 	)
 	socio_id = request.query_params.get("socio_id")
@@ -852,7 +854,7 @@ def medio_pago_list_create(request):
 	if not serializer.is_valid():
 		return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 	medio = serializer.save()
-	record_change(Seccion.FINANZAS, f"Medio de pago {medio.nombre}", "", "Alta", request_user(request))
+	record_catalog_created(Seccion.FINANZAS, f"Medio de pago {medio.nombre}", request_user(request))
 	return Response(MedioPagoAceptadoSerializer(medio).data, status=status.HTTP_201_CREATED)
 
 
@@ -869,7 +871,7 @@ def medio_pago_detail(request, pk):
 		if medio.activo and not MedioPago.objects.filter(activo=True).exclude(pk=medio.pk).exists():
 			return Response({"detail": "Tiene que quedar al menos un medio de pago habilitado."}, status=status.HTTP_400_BAD_REQUEST)
 		medio.delete()
-		record_change(Seccion.FINANZAS, f"Medio de pago {medio.nombre}", "Existente", "Eliminado", request_user(request))
+		record_catalog_deleted(Seccion.FINANZAS, f"Medio de pago {medio.nombre}", request_user(request))
 		return Response(status=status.HTTP_204_NO_CONTENT)
 
 	before = {"nombre": medio.nombre, "activo": medio.activo}

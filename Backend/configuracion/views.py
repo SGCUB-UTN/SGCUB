@@ -12,9 +12,9 @@ from finanzas.serializers import ConfiguracionFinancieraSerializer, VersionConfi
 from finanzas.services import create_configuration_version
 from padron.models import Categoria
 
-from .models import ConfiguracionGeneral, HistorialConfiguracion
+from .models import ConfiguracionGeneral
 from .serializers import ConfiguracionGeneralSerializer, HistorialConfiguracionSerializer
-from .services import update_exempt_categories, update_general_configuration
+from .services import configuration_events, update_exempt_categories, update_general_configuration
 
 
 @extend_schema(tags=["Configuracion"], responses=ConfiguracionGeneralSerializer)
@@ -26,10 +26,7 @@ def configuracion_general(request):
 @extend_schema(tags=["Configuracion"], responses=HistorialConfiguracionSerializer(many=True))
 @api_view(["GET"])
 def historial_configuracion(request):
-    changes = HistorialConfiguracion.objects.select_related("usuario")
-    section = request.query_params.get("seccion")
-    if section:
-        changes = changes.filter(seccion=section)
+    changes = configuration_events(request.query_params.get("seccion"))
     return Response(HistorialConfiguracionSerializer(changes[:500], many=True).data)
 
 

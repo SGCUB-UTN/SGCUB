@@ -14,7 +14,7 @@ from django.utils import timezone
 import pypdfium2 as pdfium
 from rest_framework.test import APITestCase
 
-from configuracion.models import HistorialConfiguracion
+from configuracion.services import configuration_events
 from padron.models import (
     ESTADO_ADMINISTRATIVO_INACTIVO,
     ESTADO_DEPORTIVO_INACTIVO,
@@ -596,8 +596,8 @@ class PlantillaDocumentoTests(APITestCase):
 
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(self.client.get(url).data["titulo"], "Reglamento interno")
-        self.assertTrue(HistorialConfiguracion.objects.filter(campo="Plantilla Pautas de Convivencia · Título").exists())
-        self.assertTrue(HistorialConfiguracion.objects.filter(campo="Plantilla Pautas de Convivencia · Firma del jugador menor").exists())
+        self.assertTrue(configuration_events().filter(cambios__0__campo="Plantilla Pautas de Convivencia · Título").exists())
+        self.assertTrue(configuration_events().filter(cambios__0__campo="Plantilla Pautas de Convivencia · Firma del jugador menor").exists())
 
     def test_exige_titulo_y_leyenda(self):
         response = self.client.patch(
@@ -617,7 +617,7 @@ class PlantillaDocumentoTests(APITestCase):
         self.assertEqual(response.data["titulo"], "Apto Físico")
         self.assertIn("Apto Físico", response.data["talon_leyenda"])
         self.assertEqual(self.client.post(url).status_code, 400)
-        self.assertTrue(HistorialConfiguracion.objects.filter(campo="Plantilla Apto Físico", valor_nuevo="Alta").exists())
+        self.assertTrue(configuration_events().filter(cambios__0__campo="Plantilla Apto Físico", cambios__0__despues="Alta").exists())
 
     def test_quita_la_plantilla_y_el_tipo_vuelve_a_poder_eliminarse(self):
         tipo = TipoDocumento.objects.create(nombre="Autorización de viaje")
@@ -628,7 +628,7 @@ class PlantillaDocumentoTests(APITestCase):
 
         self.assertEqual(response.status_code, 204)
         self.assertEqual(self.client.get(url).status_code, 404)
-        self.assertTrue(HistorialConfiguracion.objects.filter(campo="Plantilla Autorización de viaje", valor_nuevo="Eliminada").exists())
+        self.assertTrue(configuration_events().filter(cambios__0__campo="Plantilla Autorización de viaje", cambios__0__despues="Eliminada").exists())
         self.assertEqual(self.client.delete(reverse("tipo_documento_detail", args=[tipo.pk])).status_code, 204)
 
     def test_un_tipo_sin_plantilla_no_tiene_plantilla(self):
