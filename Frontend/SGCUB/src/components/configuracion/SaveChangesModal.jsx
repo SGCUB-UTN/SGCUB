@@ -33,7 +33,7 @@ function ResponsableSelect({ value, onChange, invalid }) {
       invalid={invalid}
     >
       <option value="">{placeholder}</option>
-      {(authorizers ?? []).map((user) => <option key={user.id} value={user.full_name}>{user.full_name}</option>)}
+      {(authorizers ?? []).map((user) => <option key={user.id} value={String(user.id)}>{user.full_name}</option>)}
     </SelectInput>
   )
 }

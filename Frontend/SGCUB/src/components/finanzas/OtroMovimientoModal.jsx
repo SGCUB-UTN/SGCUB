@@ -96,6 +96,7 @@ function OtroMovimientoForm({ socio = null, initialOperation = INCOME, onCancel,
   const [detail, setDetail] = useState('')
   const [showErrors, setShowErrors] = useState(false)
   const [responsable, setResponsable] = useState('')
+  const [responsableName, setResponsableName] = useState('')
   const [saving, setSaving] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [result, setResult] = useState(null)
@@ -329,7 +330,7 @@ function OtroMovimientoForm({ socio = null, initialOperation = INCOME, onCancel,
                 <AuthorizerSelect
                   id="refund-responsable"
                   value={responsable}
-                  onChange={setResponsable}
+                  onChange={(id, name) => { setResponsable(id); setResponsableName(name) }}
                   invalid={showErrors && Boolean(errors.responsable)}
                 />
               </Campo>
@@ -345,7 +346,7 @@ function OtroMovimientoForm({ socio = null, initialOperation = INCOME, onCancel,
               <SummaryLine label="Operación" value={operation.title} />
               <SummaryLine label="Concepto" value={concept || '—'} />
               {detail.trim() && <SummaryLine label="Observación" value={detail.trim()} />}
-              {!isIncome && <SummaryLine label="Responsable" value={responsable || '—'} />}
+              {!isIncome && <SummaryLine label="Responsable" value={responsableName || '—'} />}
             </TicketSection>
 
             <TicketSection title={isIncome ? 'Medios de pago' : 'Medio de devolución'}>
