@@ -4,38 +4,9 @@ import { SecondaryButton } from '../personas/tabs/parts'
 import { DetailList } from '../shared/ExpandableRow'
 import { ListSkeleton } from '../shared/Skeleton'
 import { formatPeriod } from '../shared/periodFormat'
-import { LEAVE_TYPES, entityText, formatFullDate, formatTime } from './auditFormat'
-import { ActionLabel, Amount, People } from './AuditParts'
-
-const SUBHEADING_CLASS = 'text-base font-semibold text-on-surface'
-
-function ChangesTable({ cambios }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <h4 className={SUBHEADING_CLASS}>Qué cambió</h4>
-      <div className="overflow-x-auto rounded-lg border border-outline-variant/30 bg-surface-container-lowest">
-        <table className="w-full text-left text-base">
-          <thead>
-            <tr className="border-b border-outline-variant/30 text-sm font-semibold text-on-surface-variant">
-              <th scope="col" className="px-3 py-2">Dato</th>
-              <th scope="col" className="px-3 py-2">Antes</th>
-              <th scope="col" className="px-3 py-2">Después</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-outline-variant/20">
-            {cambios.map((cambio, index) => (
-              <tr key={`${cambio.campo}-${index}`}>
-                <td className="px-3 py-2 text-on-surface-variant">{cambio.campo}</td>
-                <td className="px-3 py-2 text-on-surface-variant">{cambio.antes || '—'}</td>
-                <td className="px-3 py-2 font-medium text-on-surface">{cambio.despues || '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
+import { LEAVE_TYPES, entityText, formatFullDate } from './auditFormat'
+import AuditHistoryModal from './AuditHistoryModal'
+import { Amount, ChangesTable, ConsequenceList, People, SUBHEADING_CLASS } from './AuditParts'
 
 function Consequences({ eventoId, count }) {
   const [state, setState] = useState({ eventos: null, error: false })
@@ -65,27 +36,17 @@ function Consequences({ eventoId, count }) {
       ) : !state.eventos ? (
         <ListSkeleton label="Cargando los cambios automáticos..." rows={Math.min(count, 3)} />
       ) : (
-        <ul className="divide-y divide-outline-variant/20 rounded-lg border border-outline-variant/30 bg-surface-container-lowest">
-          {state.eventos.map((evento) => (
-            <li key={evento.evento_id} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 px-3 py-2.5">
-              <span className="text-base text-on-surface-variant tabular-nums">{formatTime(evento.fecha)}</span>
-              <span className="flex flex-col gap-1 min-w-0">
-                <ActionLabel evento={evento} compact />
-                <span className="text-base text-on-surface break-words">{evento.descripcion}</span>
-                {evento.motivo && <span className="text-base text-on-surface-variant">Motivo: {evento.motivo}</span>}
-              </span>
-              <Amount monto={evento.monto} />
-            </li>
-          ))}
-        </ul>
+        <ConsequenceList eventos={state.eventos} />
       )}
     </div>
   )
 }
 
 export default function AuditEventDetail({ evento }) {
-  const { detalle } = evento
+  const { detalle, entidad } = evento
   const hasPeople = evento.usuario || evento.autorizante
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const hasHistory = Boolean(entidad && (entidad.id || entidad.etiqueta))
   return (
     <div className="flex flex-col gap-5">
       <DetailList
@@ -106,6 +67,14 @@ export default function AuditEventDetail({ evento }) {
       )}
       {evento.cambios?.length > 0 && <ChangesTable cambios={evento.cambios} />}
       {evento.consecuencias_count > 0 && <Consequences eventoId={evento.evento_id} count={evento.consecuencias_count} />}
+      {hasHistory && (
+        <div>
+          <SecondaryButton icon="timeline" onClick={() => setHistoryOpen(true)}>
+            Ver historial de {entityText(entidad)}
+          </SecondaryButton>
+          <AuditHistoryModal entidad={entidad} opened={historyOpen} onClose={() => setHistoryOpen(false)} />
+        </div>
+      )}
     </div>
   )
 }
