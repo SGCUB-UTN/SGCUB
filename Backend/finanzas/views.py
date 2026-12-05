@@ -1,5 +1,4 @@
 
-from datetime import datetime
 from decimal import Decimal
 
 from django.db.models import OuterRef, Subquery, Sum
@@ -11,7 +10,6 @@ from rest_framework import serializers, status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
-from auditoria.models import EventoAuditoria, ModuloAuditoriaChoices
 from configuracion.services import Seccion, record_catalog_created, record_catalog_deleted, record_catalog_update
 from padron.models import Socio
 from padron.search import normalize_text
@@ -82,7 +80,6 @@ from .serializers import (
 	ReversionPagoSerializer,
 	ReversionSaldoSerializer,
 	PagoSerializer,
-	RegistroAuditoriaSerializer,
 	CuentaCorrienteEstadoSerializer,
 	ComprobanteDetalleSerializer,
 	concept_in_use,
@@ -712,32 +709,6 @@ def concepto_movimiento_detail(request, pk):
 @api_view(["GET"])
 def movimiento_cuenta_detail(request, pk):
 	return Response(MovimientoCuentaSerializer(get_object_or_404(MovimientoCuenta, pk=pk)).data)
-
-
-@extend_schema(tags=["Finanzas/Auditoria"], responses=RegistroAuditoriaSerializer(many=True))
-@api_view(["GET"])
-def registro_auditoria_list(request):
-	"""Financial audit trail, newest first. Filters: socio_id, accion, desde and hasta (YYYY-MM-DD)."""
-	entries = EventoAuditoria.objects.filter(modulo=ModuloAuditoriaChoices.FINANZAS).select_related(
-		"usuario", "socio__persona", "socio__jugador",
-	).prefetch_related(
-		"socio__jugador__vinculos_familiares__persona",
-	)
-	socio_id = request.query_params.get("socio_id")
-	if socio_id:
-		if not socio_id.isdigit():
-			return Response({"detail": "El socio indicado no es válido."}, status=status.HTTP_400_BAD_REQUEST)
-		entries = entries.filter(socio_id=int(socio_id))
-	if request.query_params.get("accion"):
-		entries = entries.filter(accion=request.query_params["accion"])
-	for param, lookup in (("desde", "fecha__date__gte"), ("hasta", "fecha__date__lte")):
-		value = request.query_params.get(param)
-		if value:
-			try:
-				entries = entries.filter(**{lookup: datetime.strptime(value, "%Y-%m-%d").date()})
-			except ValueError:
-				return Response({"detail": "Las fechas deben tener el formato AAAA-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
-	return Response(RegistroAuditoriaSerializer(entries, many=True).data)
 
 
 @extend_schema(tags=["Finanzas/Imputacion"], responses=ImputacionSerializer)

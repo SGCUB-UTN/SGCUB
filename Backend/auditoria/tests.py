@@ -202,8 +202,9 @@ class MigrationTestCase(TransactionTestCase):
 
 
 class MigrateExistingRecordsTests(MigrationTestCase):
-    migrate_from = [("auditoria", "0001_initial")]
-    migrate_to = [("auditoria", "0002_migrar_registros_existentes")]
+    before_removal = [("finanzas", "0055_beca_anterior"), ("configuracion", "0006_configuraciongeneral_mensaje_cumpleanos")]
+    migrate_from = [("auditoria", "0001_initial"), *before_removal]
+    migrate_to = [("auditoria", "0002_migrar_registros_existentes"), *before_removal]
 
     def test_moves_both_logs_resolving_entity_reason_and_authorizer(self):
         old_apps = self.migrate(self.migrate_from)

@@ -7,7 +7,6 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from rest_framework import serializers
 
-from auditoria.models import EventoAuditoria
 from usuarios.serializers import AuthorizerField
 
 from .generators import PERIOD_FORMAT
@@ -736,29 +735,6 @@ class ImputacionSerializer(serializers.ModelSerializer):
 
 def user_display_name(user):
     return (user.get_full_name().strip() or user.username) if user else None
-
-
-class RegistroAuditoriaSerializer(serializers.ModelSerializer):
-    registro_auditoria_id = serializers.IntegerField(source="evento_id", read_only=True)
-    accion_nombre = serializers.CharField(source="get_accion_display", read_only=True)
-    usuario_nombre = serializers.SerializerMethodField()
-    responsable = serializers.CharField(source="autorizante_nombre", read_only=True)
-    referencia = serializers.CharField(source="entidad_etiqueta", read_only=True)
-    socio = serializers.SerializerMethodField()
-
-    class Meta:
-        model = EventoAuditoria
-        fields = [
-            "registro_auditoria_id", "fecha", "accion", "accion_nombre", "descripcion", "motivo",
-            "usuario", "usuario_nombre", "responsable", "socio", "monto", "referencia", "detalle",
-        ]
-        read_only_fields = fields
-
-    def get_usuario_nombre(self, obj):
-        return user_display_name(obj.usuario) or "Sistema"
-
-    def get_socio(self, obj):
-        return socio_data(obj.socio) if obj.socio_id else None
 
 
 class ConfiguracionFinancieraSerializer(serializers.ModelSerializer):

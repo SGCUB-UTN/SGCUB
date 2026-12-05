@@ -32,7 +32,6 @@ from padron.models import (
 	Persona,
 	Socio,
 )
-from .audit import record_transaction
 from .generators import GeneradorItemsCuota
 from .models import (
 	Beca,
@@ -5713,18 +5712,6 @@ class FinancialAuditTests(PagoTestBase):
 				self.assertEqual(response.status_code, 400)
 				self.assertEqual(response.data["responsable"], [message])
 		self.assertEqual(Pago.objects.get().estado_pago, EstadoPagoChoices.ACREDITADO)
-
-	def test_audit_endpoint_filters_by_socio_and_action(self):
-		self.pagar([self.agosto], "1000.00")
-		otro = crear_socio("49100002")
-		record_transaction(AccionAuditoriaChoices.CUOTA_CREADA, "Otra", socio=otro)
-
-		response = self.client.get(reverse("registro-auditoria-list"), {"socio_id": self.socio.pk, "accion": "PagoRegistrado"})
-
-		self.assertEqual(response.status_code, 200)
-		self.assertEqual(len(response.data), 1)
-		self.assertEqual(response.data[0]["usuario_nombre"], "tesorero")
-		self.assertEqual(response.data[0]["socio"]["socio_id"], self.socio.pk)
 
 
 class AvisosAutomaticosCuotasTest(PagoTestBase):
