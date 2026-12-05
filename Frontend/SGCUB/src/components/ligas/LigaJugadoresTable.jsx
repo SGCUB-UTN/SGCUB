@@ -132,10 +132,14 @@ function LigaJugadoresTable({ jugadores, liga, onRemove }) {
   const target = { liga, jugadorIds: hasFilters ? sorted.map((jugador) => jugador.jugador_id) : null }
   const scopeText = hasFilters ? 'Jugadores filtrados' : 'Toda la liga'
   const noPlayers = sorted.length === 0
+  const hasPlanillaEligible = sorted.some((jugador) => jugador.tipo_baja !== 'completa')
   const hasDocumentation = sorted.some((jugador) => jugador.tiene_documentacion)
-  const planillasDisabledReason = noPlayers ? 'No hay jugadores para descargar' : null
-  const zipDisabledReason = planillasDisabledReason
-    || (!hasDocumentation ? 'No hay documentos ni fotos cargadas' : null)
+  const planillasDisabledReason = noPlayers
+    ? 'No hay jugadores para descargar'
+    : (!hasPlanillaEligible ? 'Los jugadores filtrados están de baja completa' : null)
+  const zipDisabledReason = noPlayers
+    ? 'No hay jugadores para descargar'
+    : (!hasDocumentation ? 'No hay documentos ni fotos cargadas' : null)
 
   return (
     <div className="min-w-0 bg-surface-container-lowest border border-outline-variant/30 rounded-lg shadow-sm">

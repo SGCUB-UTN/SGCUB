@@ -149,7 +149,7 @@ export const downloadCategoriaDocumentosZip = async (categoriaOrId, nombreOrIds,
       ? `documentacion_${categoriaFileSlug(categoria, jugadorIds)}.zip`
       : `documentacion_categoria_${categoria.categoria_id}${jugadorIds ? '_filtrado' : ''}.zip`
     saveZipResponse(response, fallback)
-    return response
+    return { totalVencidos: response.headers['x-documentos-vencidos'] }
   } catch (error) {
     throw await errorDetailFrom(error)
   }
@@ -162,7 +162,7 @@ export const downloadLigaDocumentosZip = async (liga, jugadorIds) => {
       responseType: 'blob',
     })
     saveZipResponse(response, `documentacion_${ligaFileSlug(liga, jugadorIds)}.zip`)
-    return response
+    return { totalVencidos: response.headers['x-documentos-vencidos'] }
   } catch (error) {
     throw await errorDetailFrom(error)
   }

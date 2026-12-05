@@ -128,10 +128,14 @@ function CategoriaJugadoresTable({ jugadores, categoria }) {
   const target = { categoria, jugadorIds: hasFilters ? filtered.map((jugador) => jugador.jugador_id) : null }
   const scopeText = hasFilters ? 'Jugadores filtrados' : 'Toda la categoría'
   const noPlayers = filtered.length === 0
+  const hasPlanillaEligible = filtered.some((jugador) => jugador.tipo_baja !== 'completa')
   const hasDocumentation = filtered.some((jugador) => jugador.tiene_documentacion)
-  const planillasDisabledReason = noPlayers ? 'No hay jugadores para descargar' : null
-  const zipDisabledReason = planillasDisabledReason
-    || (!hasDocumentation ? 'No hay documentos ni fotos cargadas' : null)
+  const planillasDisabledReason = noPlayers
+    ? 'No hay jugadores para descargar'
+    : (!hasPlanillaEligible ? 'Los jugadores filtrados están de baja completa' : null)
+  const zipDisabledReason = noPlayers
+    ? 'No hay jugadores para descargar'
+    : (!hasDocumentation ? 'No hay documentos ni fotos cargadas' : null)
 
   return (
     <div className="min-w-0 bg-surface-container-lowest border border-outline-variant/30 rounded-lg shadow-sm">
@@ -142,13 +146,13 @@ function CategoriaJugadoresTable({ jugadores, categoria }) {
           </div>
           <FilterSelect
             className={FILTER_CLASS}
-            width="sm:w-56"
+            width="sm:w-40"
             value={league}
             onChange={(event) => setLeague(event.target.value)}
             aria-label="Filtrar por liga"
           >
             <option value={ALL}>Todas las ligas</option>
-            {leagues.map((liga) => <option key={liga.liga_id} value={String(liga.liga_id)}>{liga.nombre}</option>)}
+            {leagues.map((liga) => <option key={liga.liga_id} value={String(liga.liga_id)}>{liga.abreviatura || liga.nombre}</option>)}
             {hasPlayersWithoutLeague && <option value={NO_LEAGUE}>Sin liga</option>}
           </FilterSelect>
           <FilterSelect

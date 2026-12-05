@@ -9,6 +9,11 @@ const excludedDescription = (excluded) => {
   return `Se ${excluded === 1 ? 'omitió' : 'omitieron'} ${excluded} jugador${excluded > 1 ? 'es' : ''} sin apto físico vigente.`
 }
 
+const expiredDocsDescription = (expired) => {
+  if (expired <= 0) return undefined
+  return `No se descargó toda la documentación: se ${expired === 1 ? 'omitió' : 'omitieron'} ${expired} documento${expired > 1 ? 's' : ''} vencido${expired > 1 ? 's' : ''}.`
+}
+
 export default function useBulkDownloads(source) {
   const { showToast } = useToast()
   const [busy, setBusy] = useState(null)
@@ -26,8 +31,12 @@ export default function useBulkDownloads(source) {
           description: excludedDescription(Number(res?.totalExcluidos || 0)),
         })
       } else {
-        await source.documentacion(target)
-        showToast({ tone: 'success', title: `Documentación de ${label} descargada` })
+        const res = await source.documentacion(target)
+        showToast({
+          tone: 'success',
+          title: `Documentación de ${label} descargada`,
+          description: expiredDocsDescription(Number(res?.totalVencidos || 0)),
+        })
       }
     } catch (err) {
       showToast({
