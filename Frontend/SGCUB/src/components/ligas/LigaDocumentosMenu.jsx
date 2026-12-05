@@ -23,10 +23,16 @@ export default function LigaDocumentosMenu({
   onPlanillas,
   onDocumentacion,
 }) {
+  const allDisabled = Boolean(planillasDisabledReason) && Boolean(zipDisabledReason)
   return (
     <Menu position="bottom-end" shadow="md" width={260} withinPortal>
       <Menu.Target>
-        <button type="button" disabled={busy} className={TRIGGER_CLASS} title={`Descargar documentación de ${scopeText}`}>
+        <button
+          type="button"
+          disabled={busy || allDisabled}
+          className={TRIGGER_CLASS}
+          title={allDisabled && !busy ? 'No hay planillas ni documentación disponible para descargar' : `Descargar documentación de ${scopeText}`}
+        >
           <span className={`material-symbols-outlined text-[20px] ${busy ? 'animate-spin' : ''}`} aria-hidden="true">
             {busy ? 'progress_activity' : 'folder_zip'}
           </span>

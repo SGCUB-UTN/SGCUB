@@ -12,7 +12,7 @@ import { parseDueDate } from './dueDate'
 import { matchesSearch } from '../shared/search'
 import DocumentStatusBadge from './DocumentStatusBadge'
 import StatusBadge from '../shared/StatusBadge'
-import { FILE_MISSING_TOAST, openFile } from './documentFile'
+import { FILE_MISSING_TOAST, downloadFile } from './documentFile'
 import useToast from '../../hooks/useToast'
 
 const STATUS_ORDER = { vencido: 0, por_vencer: 1, vigente: 2 }
@@ -145,7 +145,7 @@ export default function PersonaDocumentsTable({ documents, getTypeName, onEdit, 
                   label={`Descargar ${doc.typeName}`}
                   disabledReason={doc.archivoUrl ? '' : 'Registrado sin PDF: la documentación está en papel'}
                   className={PRIMARY_ACTION_CLASS}
-                  onClick={() => openFile(doc.archivoUrl, () => showToast(FILE_MISSING_TOAST))}
+                  onClick={() => downloadFile(doc.archivoUrl, undefined, () => showToast(FILE_MISSING_TOAST))}
                 />
                 {!isHistory && onEdit && (
                   <ActionButton icon="edit" label={`Editar ${doc.typeName}`} className={PRIMARY_ACTION_CLASS} onClick={() => onEdit(doc)} />

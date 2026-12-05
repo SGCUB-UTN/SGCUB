@@ -297,7 +297,7 @@ function JugadorDetail() {
           }}
           localidades={localidades}
           onEdit={activo ? () => navigate(`/padron/jugadores/${jugador.jugador_id}/editar`) : undefined}
-          extraActions={<PlanillaDescargarButton jugadorId={jugador.jugador_id} />}
+          extraActions={<PlanillaDescargarButton key={`${jugador.jugador_id}-${jugador.tipo_baja ?? 'activo'}`} jugadorId={jugador.jugador_id} />}
           deportivo={{
             categoria: jugador.categoria?.nombre,
             categoria_secundaria: jugador.categoria_secundaria?.nombre,

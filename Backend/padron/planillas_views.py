@@ -5,17 +5,24 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import Categoria, ESTADO_DEPORTIVO_ACTIVO, Jugador, Liga
+from .models import Categoria, Jugador, Liga, TIPO_BAJA_COMPLETA
 from .planillas_eligibility import apto_fisico_vencimiento, tiene_apto_fisico_vigente
 from .planillas_pdf import generar_planilla_jugador_pdf, generar_planillas_categoria_pdf
-from .services import LeagueScopeError, league_scope, name_slug
+from .services import ACTIVE_OR_PARTIAL_LEAVE, LeagueScopeError, category_scope, league_scope
 
 
 @extend_schema(tags=["Padron / Planillas"])
 @api_view(["GET"])
 def estado_jugador_planilla_view(request, pk):
-    """Devuelve si el jugador cuenta con apto físico vigente para descargar su planilla."""
-    jugador = get_object_or_404(Jugador, pk=pk)
+    """Devuelve si el jugador cuenta con apto físico vigente y habilitación para descargar su planilla."""
+    jugador = get_object_or_404(Jugador.objects.select_related("socio__estado_administrativo", "estado"), pk=pk)
+    if jugador.deactivation_type == TIPO_BAJA_COMPLETA:
+        return Response({
+            "jugador_id": jugador.pk,
+            "apto_fisico_vigente": False,
+            "motivo": "Bloqueado: el jugador se encuentra dado de baja completa.",
+            "vencimiento": apto_fisico_vencimiento(jugador),
+        })
     puede, motivo = tiene_apto_fisico_vigente(jugador)
     vencimiento = apto_fisico_vencimiento(jugador)
 
@@ -32,18 +39,25 @@ def estado_jugador_planilla_view(request, pk):
 def exportar_planilla_jugador_view(request, pk):
     """
     Genera y descarga la planilla de datos de un jugador en formato PDF.
-    Bloquea con 400 si no posee apto físico vigente.
+    Bloquea con 400 si está de baja completa o no posee apto físico vigente.
     """
     jugador = get_object_or_404(
         Jugador.objects.select_related(
             "socio__persona__genero",
             "socio__persona__domicilio__localidad",
+            "socio__estado_administrativo",
             "categoria",
             "categoria_secundaria",
             "estado",
         ),
         pk=pk,
     )
+
+    if jugador.deactivation_type == TIPO_BAJA_COMPLETA:
+        return Response(
+            {"detail": "No se puede descargar la planilla de un jugador con baja completa."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     puede, motivo = tiene_apto_fisico_vigente(jugador)
     if not puede:
@@ -65,6 +79,7 @@ def exportar_planilla_jugador_view(request, pk):
 PLANILLA_RELATED = (
     "socio__persona__genero",
     "socio__persona__domicilio__localidad",
+    "socio__estado_administrativo",
     "categoria",
     "categoria_secundaria",
     "estado",
@@ -73,7 +88,7 @@ PLANILLA_RELATED = (
 
 def planillas_response(jugadores_qs, group_label, file_slug):
     jugadores = list(
-        jugadores_qs.filter(estado__nombre=ESTADO_DEPORTIVO_ACTIVO)
+        jugadores_qs.filter(ACTIVE_OR_PARTIAL_LEAVE)
         .select_related(*PLANILLA_RELATED)
         .order_by("socio__persona__apellido", "socio__persona__nombre")
     )
@@ -96,11 +111,11 @@ def planillas_response(jugadores_qs, group_label, file_slug):
 @api_view(["GET"])
 def exportar_planillas_categoria_view(request, pk):
     categoria = get_object_or_404(Categoria, pk=pk)
-    return planillas_response(
-        Jugador.objects.filter(categoria=categoria),
-        f"la categoría '{categoria.nombre}'",
-        name_slug(categoria.nombre),
-    )
+    try:
+        scope = category_scope(categoria, request.query_params.get("jugadores"))
+    except LeagueScopeError as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return planillas_response(scope.jugadores, scope.label, scope.slug)
 
 
 @extend_schema(tags=["Padron / Planillas"])

@@ -19,7 +19,7 @@ from .search import normalize_text, normalized_field
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework import serializers as drf_serializers
 
-from .models import CargoDocente, Persona, Socio, Categoria, Jugador, Docente, EstadoDeportivo, VinculoFamiliar, EstadoAdministrativo, Genero, Localidad, Barrio, DocenteCategoria, ESTADO_ADMINISTRATIVO_ACTIVO, ESTADO_DEPORTIVO_ACTIVO, Liga, ObraSocial, TalleIndumentaria, TipoRelacionFamiliar
+from .models import CargoDocente, Persona, Socio, Categoria, Jugador, Docente, EstadoDeportivo, VinculoFamiliar, EstadoAdministrativo, Genero, Localidad, Barrio, DocenteCategoria, ESTADO_ADMINISTRATIVO_ACTIVO, ESTADO_ADMINISTRATIVO_INACTIVO, ESTADO_DEPORTIVO_ACTIVO, Liga, ObraSocial, TalleIndumentaria, TipoRelacionFamiliar
 from .serializers import (
     CargoDocenteSerializer,
     DocenteCategoriaSerializer,
@@ -350,17 +350,25 @@ def format_names(names, limit=3):
 
 
 def players_have_documentation(group_field):
+    active_or_partial = (
+        Q(estado__nombre=ESTADO_DEPORTIVO_ACTIVO)
+        | ~Q(socio__estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_INACTIVO)
+    )
+    active_or_partial_doc = (
+        Q(persona__socio__jugador__estado__nombre=ESTADO_DEPORTIVO_ACTIVO)
+        | ~Q(persona__socio__estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_INACTIVO)
+    )
     has_photo = Jugador.objects.filter(
+        active_or_partial,
         **{group_field: OuterRef("pk")},
-        estado__nombre=ESTADO_DEPORTIVO_ACTIVO,
         socio__persona__foto__isnull=False,
     ).exclude(socio__persona__foto="")
     has_doc = Documento.objects.filter(
+        active_or_partial_doc,
+        Q(fecha_vencimiento__isnull=True) | Q(fecha_vencimiento__gte=timezone.now()),
         **{f"persona__socio__jugador__{group_field}": OuterRef("pk")},
-        persona__socio__jugador__estado__nombre=ESTADO_DEPORTIVO_ACTIVO,
-        estado_documento__nombre="Vigente",
         archivoUrl__isnull=False,
-    ).exclude(archivoUrl="")
+    ).exclude(archivoUrl="").exclude(estado_documento__nombre="Vencido")
     return ExpressionWrapper(Exists(has_photo) | Exists(has_doc), output_field=BooleanField())
 
 
@@ -523,10 +531,27 @@ def jugador_list_create(request):
             players = players.filter(ligas=league_id)
         if view == LIST_VIEW:
             players = list(players)
+            persona_ids = [player.socio.persona_id for player in players]
+            with_photo = set(
+                Persona.objects.filter(pk__in=persona_ids, foto__isnull=False)
+                .exclude(foto="")
+                .values_list("pk", flat=True)
+            )
+            with_doc = set(
+                Documento.objects.filter(
+                    Q(fecha_vencimiento__isnull=True) | Q(fecha_vencimiento__gte=timezone.now()),
+                    persona_id__in=persona_ids,
+                    archivoUrl__isnull=False,
+                )
+                .exclude(archivoUrl="")
+                .exclude(estado_documento__nombre="Vencido")
+                .values_list("persona_id", flat=True)
+            )
             context = {
                 "request": request,
                 "account_summaries": account_debt_summaries([player.socio_id for player in players]),
-                "document_statuses": documentation_statuses([player.socio.persona_id for player in players], PERFIL_JUGADOR),
+                "document_statuses": documentation_statuses(persona_ids, PERFIL_JUGADOR),
+                "personas_with_docs": with_photo | with_doc,
             }
             return Response(JugadorTableSerializer(players, many=True, context=context).data)
         serializer = JugadorListSerializer(players, many=True, context={"request": request})

@@ -26,7 +26,7 @@ from configuracion.services import club_name
 from documental.models import Documento
 from finanzas.pdf_utils import format_phone
 from finanzas.receipts import format_dni, get_club_logo_flowable
-from padron.models import VinculoFamiliar
+from padron.models import TIPO_BAJA_PARCIAL, VinculoFamiliar
 
 PAGE_WIDTH, PAGE_HEIGHT = A4
 PAGE_GUTTER = 12 * mm
@@ -170,10 +170,11 @@ def header_block(jugador):
     logo = get_club_logo_flowable(max_width=26 * mm, max_height=20 * mm)
     foto = photo_carnet(persona, width=24 * mm, height=30 * mm)
 
+    subtitle = "FICHA DE JUGADOR (BAJA PARCIAL)" if jugador.deactivation_type == TIPO_BAJA_PARCIAL else "FICHA DE JUGADOR"
     title_block = [
         paragraph("PLANILLA DE DATOS", "title"),
         Spacer(1, 2),
-        paragraph("FICHA DE JUGADOR", "subtitle"),
+        paragraph(subtitle, "subtitle"),
         Spacer(1, 2),
         paragraph(f"Emisión: {timezone.localtime():%d/%m/%Y %H:%M}", "date"),
     ]
