@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from padron.search import normalize_text, normalized_field
 
-from .catalog import ACTION_MODULES, action_tone, automatic_events
+from .catalog import ACTION_MODULES, ROUTINE_ACTIONS, action_tone, automatic_events
 from .models import AccionAuditoriaChoices, EntidadAuditoriaChoices, EventoAuditoria, ModuloAuditoriaChoices
 from .serializers import EventoAuditoriaSerializer, EventoConConsecuenciasSerializer, socio_summary, user_summary
 
@@ -127,7 +127,9 @@ def root_events(params):
         roots = roots.filter(fecha__date__gte=since)
     if until:
         roots = roots.filter(fecha__date__lte=until)
-    if params.get("incluir_automaticas") not in ("true", "1") and not explicit_actions:
+    if params.get("excluir_rutina") in ("true", "1"):
+        roots = roots.exclude(accion__in=ROUTINE_ACTIONS)
+    elif params.get("incluir_automaticas") not in ("true", "1") and not explicit_actions:
         roots = roots.exclude(automatic_events())
     if match or search:
         consequences = with_search_fields(EventoAuditoria.objects.filter(causa=OuterRef("pk"))).filter(match, search)

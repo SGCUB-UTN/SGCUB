@@ -38,6 +38,7 @@ ACTION_MODULES = {
         Accion.JUGADOR_ALTA,
         Accion.JUGADOR_BAJA,
         Accion.JUGADOR_REACTIVADO,
+        Accion.JUGADOR_CATEGORIA,
         Accion.DOCENTE_ALTA,
         Accion.DOCENTE_BAJA,
         Accion.DOCENTE_REACTIVADO,

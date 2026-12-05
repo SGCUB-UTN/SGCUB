@@ -2085,6 +2085,10 @@ class RecategorizationServiceTests(TestCase):
         self.assertEqual(self.categories["2016"], execution.resultados.get(jugador=promoted).categoria_anterior)
         self.assertIn("Última ejecución previa: 2025", execution.registro)
         self.assertIn("2 exitosos | 1 pendientes | 0 errores", execution.registro)
+        cambio = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.JUGADOR_CATEGORIA, entidad_id=promoted.pk)
+        self.assertEqual(cambio.cambios, [{"campo": "Categoría", "antes": "2016", "despues": "2015"}])
+        self.assertEqual(cambio.detalle, {"origen": "automatica"})
+        self.assertFalse(EventoAuditoria.objects.filter(accion=AccionAuditoriaChoices.JUGADOR_CATEGORIA, entidad_id=pending.pk).exists())
 
     def test_run_without_pending_reviews_is_finished(self):
         self.create_player(2015, self.categories["2015"])

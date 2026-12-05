@@ -10,6 +10,8 @@ from django.utils import timezone
 from finanzas.services import schedule_exemption_sync
 
 from .models import (
+    CATEGORY_CHANGE_AUTOMATIC,
+    CATEGORY_CHANGE_MANUAL,
     ESTADO_ADMINISTRATIVO_INACTIVO,
     ESTADO_DEPORTIVO_ACTIVO,
     ActualizacionCategoriasEjecucion,
@@ -381,7 +383,9 @@ def _process_execution(execution):
 
         if result.categoria_nueva is not None and result.categoria_nueva != player.categoria:
             schedule_exemption_sync(player.socio_id, player.categoria, result.categoria_nueva)
+            previous = player.categoria
             player.categoria = result.categoria_nueva
+            player.record_category_change(previous, player.categoria_secundaria, CATEGORY_CHANGE_AUTOMATIC)
             players_to_update.append(player)
 
     RecategorizacionResultado.objects.bulk_create(results)
@@ -428,6 +432,7 @@ def _apply_decision(execution, result, decision, user, categoria=None, categoria
 
     player = result.jugador
     previous_category = player.categoria
+    previous_secondary = player.categoria_secundaria
     if decision == Decision.MANTENIDA and not can_keep_categories(player, execution.anio):
         raise RecategorizationDecisionError("Por su edad, el jugador no puede mantener sus categorías actuales.")
     if decision == Decision.ACEPTADA:
@@ -443,6 +448,8 @@ def _apply_decision(execution, result, decision, user, categoria=None, categoria
     if decision != Decision.MANTENIDA:
         player.save(update_fields=["categoria", "categoria_secundaria"])
         schedule_exemption_sync(player.socio_id, previous_category, player.categoria)
+        origin = CATEGORY_CHANGE_AUTOMATIC if decision == Decision.ACEPTADA else CATEGORY_CHANGE_MANUAL
+        player.record_category_change(previous_category, previous_secondary, origin)
 
     result.decision = decision
     result.categoria_nueva = player.categoria

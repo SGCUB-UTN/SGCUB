@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 from django.db import transaction
-from .models import CargoDocente, DocenteCategoria, Persona, Socio, Categoria, Jugador, Docente, EstadoDeportivo, VinculoFamiliar, EstadoAdministrativo, Genero, Localidad, Barrio, Domicilio, EDAD_MAYORIA, ESTADO_ADMINISTRATIVO_ACTIVO, ESTADO_ADMINISTRATIVO_INACTIVO, SIZES_CHOICES, age_from, ObraSocial, Liga, TalleIndumentaria, TipoRelacionFamiliar
+from .models import CATEGORY_CHANGE_MANUAL, CargoDocente, DocenteCategoria, Persona, Socio, Categoria, Jugador, Docente, EstadoDeportivo, VinculoFamiliar, EstadoAdministrativo, Genero, Localidad, Barrio, Domicilio, EDAD_MAYORIA, ESTADO_ADMINISTRATIVO_ACTIVO, ESTADO_ADMINISTRATIVO_INACTIVO, SIZES_CHOICES, age_from, ObraSocial, Liga, TalleIndumentaria, TipoRelacionFamiliar
 from auditoria.services import audit_context, preserve_audit_context
 from finanzas.services import create_or_update_player_current_cuota, schedule_exemption_sync
 
@@ -988,8 +988,10 @@ class JugadorSerializer(serializers.ModelSerializer):
 
         contacts_data = validated_data.pop("vinculos_familiares", None)
         previous_category = instance.categoria
+        previous_secondary = instance.categoria_secundaria
         was_active = instance.is_active
         player = super().update(instance, validated_data)
+        player.record_category_change(previous_category, previous_secondary, CATEGORY_CHANGE_MANUAL)
         schedule_exemption_sync(player.socio_id, previous_category, player.categoria)
         if "estado" in validated_data:
             player.activate_member_if_inactive()

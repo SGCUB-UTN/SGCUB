@@ -109,6 +109,10 @@ def person_name(person):
     return f"{person.nombre} {person.apellido}"
 
 
+CATEGORY_CHANGE_MANUAL = "manual"
+CATEGORY_CHANGE_AUTOMATIC = "automatica"
+
+
 def get_anio_actual():
     return date.today().year
 
@@ -509,6 +513,30 @@ class Jugador(LeaveDateMixin, models.Model):
             detail["cobro_social_desde"] = self.social_only_from
         description = f"Baja {'completa' if leave_type == TIPO_BAJA_COMPLETA else 'deportiva'} del jugador {name}"
         return Accion.JUGADOR_BAJA, description, entity, self.socio, detail
+
+    def record_category_change(self, previous, previous_secondary, origin):
+        changes = [
+            {"campo": label, "antes": before.nombre if before else "", "despues": after.nombre if after else ""}
+            for label, before, after in (
+                ("Categoría", previous, self.categoria),
+                ("Categoría secundaria", previous_secondary, self.categoria_secundaria),
+            )
+            if getattr(before, "pk", None) != getattr(after, "pk", None)
+        ]
+        if not changes:
+            return None
+        name = person_name(self.socio.persona)
+        main = changes[0]
+        description = f"{main['campo']} de {name}: {main['antes'] or '—'} → {main['despues'] or '—'}"
+        return record_event(
+            ModuloAuditoriaChoices.PADRON,
+            Accion.JUGADOR_CATEGORIA,
+            description,
+            entity=AuditEntity(Entidad.JUGADOR, self.pk, name),
+            socio=self.socio,
+            changes=changes,
+            detail={"origen": origin},
+        )
 
     def deactivate(self, social_only_from=None):
         self.social_only_from = social_only_from

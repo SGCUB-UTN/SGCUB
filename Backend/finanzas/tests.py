@@ -1335,6 +1335,25 @@ class AuditoriaDeBajasTests(APITestCase):
 		self.assertTrue(creadas.exists())
 		self.assertEqual({evento.causa for evento in creadas}, {alta})
 
+	def test_el_cambio_de_categoria_desde_la_ficha_queda_como_manual(self):
+		anterior = self.jugador.categoria
+		nueva = Categoria.objects.create(nombre="Reserva", anio_vigente=2026, edad_maxima=99)
+
+		response = self.client.patch(f"/api/padron/jugador/{self.jugador.pk}/", {"categoria": nueva.pk}, format="json")
+		self.client.patch(f"/api/padron/jugador/{self.jugador.pk}/", {"categoria": nueva.pk}, format="json")
+
+		self.assertEqual(response.status_code, 200, response.data)
+		cambio = self.evento(AccionAuditoriaChoices.JUGADOR_CATEGORIA)
+		self.assertEqual(
+			(cambio.descripcion, cambio.cambios, cambio.detalle, cambio.socio),
+			(
+				f"Categoría de Socio Prueba: {anterior.nombre} → Reserva",
+				[{"campo": "Categoría", "antes": anterior.nombre, "despues": "Reserva"}],
+				{"origen": "manual"},
+				self.socio,
+			),
+		)
+
 	def test_guardar_sin_cambiar_el_estado_no_registra_nada(self):
 		before = EventoAuditoria.objects.filter(modulo="Padron").count()
 

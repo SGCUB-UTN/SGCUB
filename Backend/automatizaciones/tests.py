@@ -13,6 +13,7 @@ from django_q.scheduler import scheduler
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from auditoria.models import AccionAuditoriaChoices, EventoAuditoria
 from padron.models import (
     ActualizacionCategoriasEjecucion, Categoria, Genero, Jugador, Persona, RecategorizacionEjecucion, Socio,
     get_anio_actual,
@@ -363,6 +364,9 @@ class RecategorizationApiTests(APITestCase):
         self.assertIn("[SUGERENCIA ACEPTADA]", execution.registro)
         self.assertIn("por Ana Admin", execution.registro)
         self.assertEqual(repeated.status_code, status.HTTP_400_BAD_REQUEST)
+        cambio = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.JUGADOR_CATEGORIA, entidad_id=self.secondary_matches.pk)
+        self.assertEqual(cambio.detalle, {"origen": "automatica"})
+        self.assertEqual([change["campo"] for change in cambio.cambios], ["Categoría", "Categoría secundaria"])
 
     def test_keeping_current_category_leaves_player_untouched(self):
         execution = self.run_execution()
@@ -373,6 +377,7 @@ class RecategorizationApiTests(APITestCase):
         self.playing_up.refresh_from_db()
         self.assertEqual(self.playing_up.categoria, self.categories["9NA"])
         self.assertEqual(response.data["resultado"]["categoria_nueva"]["nombre"], "9NA")
+        self.assertFalse(EventoAuditoria.objects.filter(accion=AccionAuditoriaChoices.JUGADOR_CATEGORIA, entidad_id=self.playing_up.pk).exists())
 
     def test_editing_validates_categories_like_the_player_form(self):
         execution = self.run_execution()
@@ -401,6 +406,8 @@ class RecategorizationApiTests(APITestCase):
         self.assertEqual(self.promoted.categoria_secundaria, self.categories["9NA"])
         self.assertEqual(edited.data["resultado"]["tipo"], "exito")
         self.assertEqual(edited.data["resultado"]["decision"], "editada")
+        cambio = EventoAuditoria.objects.filter(accion=AccionAuditoriaChoices.JUGADOR_CATEGORIA, entidad_id=self.promoted.pk).latest("evento_id")
+        self.assertEqual(cambio.detalle, {"origen": "manual"})
 
     def test_accept_all_resolves_every_pending_result_and_finishes_the_run(self):
         execution = self.run_execution()

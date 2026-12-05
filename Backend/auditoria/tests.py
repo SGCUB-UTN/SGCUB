@@ -402,6 +402,15 @@ class AuditApiTests(APITestCase):
         )
         self.assertEqual(len(self.listed(incluir_automaticas="true")), 5)
 
+    def test_a_person_history_shows_everything_but_the_routine(self):
+        baja = self.leave_with_consequences()
+        sistema = record_event(Modulo.PADRON, Accion.JUGADOR_CATEGORIA, "Categoría", socio=self.socio)
+        record_event(Modulo.FINANZAS, Accion.CUOTA_CREADA, "Cuota", socio=self.socio)
+
+        listed = self.listed(socio_id=self.socio.pk, excluir_rutina="true")
+
+        self.assertEqual(listed, [sistema.pk, baja.pk, EventoAuditoria.objects.get(accion=Accion.SOCIO_ALTA).pk])
+
     def test_a_filter_finds_the_action_through_its_consequences(self):
         baja = self.leave_with_consequences()
         record(user=self.cajera)
