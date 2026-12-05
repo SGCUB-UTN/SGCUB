@@ -307,10 +307,11 @@ class LigaSerializer(serializers.ModelSerializer):
     abreviatura = serializers.CharField(max_length=10)
     en_uso = serializers.SerializerMethodField()
     cantidad_jugadores = serializers.SerializerMethodField()
+    tiene_documentacion = serializers.BooleanField(read_only=True, default=False)
 
     class Meta:
         model = Liga
-        fields = ["liga_id", "nombre", "abreviatura", "en_uso", "cantidad_jugadores"]
+        fields = ["liga_id", "nombre", "abreviatura", "en_uso", "cantidad_jugadores", "tiene_documentacion"]
 
     def unique_value(self, field, value, message):
         duplicated = Liga.objects.filter(**{f"{field}__iexact": value})
@@ -1044,17 +1045,24 @@ class JugadorTableSerializer(serializers.ModelSerializer):
     estado = EstadoDeportivoSerializer(read_only=True)
     tipo_baja = serializers.CharField(source="deactivation_type", read_only=True, allow_null=True)
     documentacion = serializers.SerializerMethodField()
+    tiene_documentacion = serializers.SerializerMethodField()
 
     class Meta:
         model = Jugador
         fields = [
-            "jugador_id", "socio", "categoria", "categoria_secundaria", "ligas", "estado", "tipo_baja", "documentacion",
+            "jugador_id", "socio", "categoria", "categoria_secundaria", "ligas", "estado", "tipo_baja", "documentacion", "tiene_documentacion",
         ]
         read_only_fields = fields
 
     def get_documentacion(self, player):
         statuses = self.context.get("document_statuses")
         return statuses.get(player.socio.persona_id) if statuses is not None else None
+
+    def get_tiene_documentacion(self, player):
+        personas_with_docs = self.context.get("personas_with_docs")
+        if personas_with_docs is None:
+            return False
+        return player.socio.persona_id in personas_with_docs
 
 
 class JugadorSerializerDetail(serializers.ModelSerializer):

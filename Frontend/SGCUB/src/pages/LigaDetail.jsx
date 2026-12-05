@@ -47,8 +47,8 @@ function LigaDetail() {
   }
 
   const reloadJugadores = async () => {
-    const jugadores = await getJugadoresByLiga(id)
-    setDetail((current) => ({ ...current, jugadores }))
+    const [liga, jugadores] = await Promise.all([getLiga(id), getJugadoresByLiga(id)])
+    setDetail((current) => ({ ...current, liga, jugadores }))
   }
 
   const openRemoval = (jugador) => {
@@ -84,20 +84,20 @@ function LigaDetail() {
         title={liga.nombre}
         metadata={[
           { label: 'Abreviatura', value: liga.abreviatura },
-          { label: 'Jugadores', value: jugadores.length },
+          { label: 'Jugadores', value: jugadores.filter((jugador) => jugador.tipo_baja !== 'completa').length },
         ]}
       />
 
       <div className="flex flex-col gap-4 min-w-0">
         <TabHeader
           title="Jugadores"
-          description="Jugadores activos y de baja parcial registrados en la liga."
+          description="Jugadores registrados en la liga. Por defecto se muestran los activos y los de baja parcial."
           actions={<PrimaryButton icon="person_add" onClick={openAdd}>Agregar jugador</PrimaryButton>}
         />
         {jugadores.length === 0 ? (
           <CategoriaEmptyState icon="groups" title="Sin jugadores" description="Todavía no hay jugadores registrados en esta liga." />
         ) : (
-          <LigaJugadoresTable jugadores={jugadores} ligaNombre={liga.nombre} onRemove={openRemoval} />
+          <LigaJugadoresTable jugadores={jugadores} liga={liga} onRemove={openRemoval} />
         )}
       </div>
 

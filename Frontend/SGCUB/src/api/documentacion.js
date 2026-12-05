@@ -1,5 +1,6 @@
 import { api } from './conf'
 import { errorDetailFrom, savePdfResponse, saveZipResponse } from './download'
+import { ligaFileSlug, ligaScopeParams, categoriaFileSlug } from './planillas'
 
 export const getDocumentos = async (personaId) => {
   const { data } = await api.get('documental/documentos/', { params: { persona_id: personaId } })
@@ -135,18 +136,34 @@ export const downloadPadronDocumentalPdf = async (filters) => {
   savePdfResponse(response, 'reporte-documental.pdf')
 }
 
-export const downloadCategoriaDocumentosZip = async (categoriaId, categoriaNombre = '') => {
+export const downloadCategoriaDocumentosZip = async (categoriaOrId, nombreOrIds, maybeJugadorIds) => {
+  const isObject = typeof categoriaOrId === 'object' && categoriaOrId !== null
+  const categoria = isObject ? categoriaOrId : { categoria_id: categoriaOrId, nombre: nombreOrIds }
+  const jugadorIds = isObject ? nombreOrIds : maybeJugadorIds
   try {
-    const response = await api.get(`documental/zip/categoria/${categoriaId}/`, {
+    const response = await api.get(`documental/zip/categoria/${categoria.categoria_id}/`, {
+      params: ligaScopeParams(jugadorIds),
       responseType: 'blob',
     })
-    const fallback = categoriaNombre
-      ? `documentacion_categoria_${categoriaNombre.toLowerCase().replace(/\s+/g, '_')}.zip`
-      : `documentacion_categoria_${categoriaId}.zip`
+    const fallback = categoria.nombre
+      ? `documentacion_${categoriaFileSlug(categoria, jugadorIds)}.zip`
+      : `documentacion_categoria_${categoria.categoria_id}${jugadorIds ? '_filtrado' : ''}.zip`
     saveZipResponse(response, fallback)
-    return response
+    return { totalVencidos: response.headers['x-documentos-vencidos'] }
   } catch (error) {
     throw await errorDetailFrom(error)
   }
 }
 
+export const downloadLigaDocumentosZip = async (liga, jugadorIds) => {
+  try {
+    const response = await api.get(`documental/zip/liga/${liga.liga_id}/`, {
+      params: ligaScopeParams(jugadorIds),
+      responseType: 'blob',
+    })
+    saveZipResponse(response, `documentacion_${ligaFileSlug(liga, jugadorIds)}.zip`)
+    return { totalVencidos: response.headers['x-documentos-vencidos'] }
+  } catch (error) {
+    throw await errorDetailFrom(error)
+  }
+}

@@ -8,9 +8,9 @@ import { matchesSearch } from '../shared/search'
 export const ALL_CATEGORIES = 'todas'
 
 const TABS = [
-  { id: ALL_CATEGORIES, label: 'Todas', icon: 'sports_soccer' },
-  { id: 'M', label: 'Masculinas', icon: 'man', tone: GENERO_TAB_TONES.M },
-  { id: 'F', label: 'Femeninas', icon: 'woman', tone: GENERO_TAB_TONES.F },
+  { id: ALL_CATEGORIES, label: 'Todas', shortLabel: 'Todas', icon: 'sports_soccer' },
+  { id: 'M', label: 'Masculinas', shortLabel: 'M', icon: 'man', tone: GENERO_TAB_TONES.M },
+  { id: 'F', label: 'Femeninas', shortLabel: 'F', icon: 'woman', tone: GENERO_TAB_TONES.F },
 ]
 
 function CategoriasTable({ data, isLoading, error, genero, onGeneroChange, search, onSearchChange, onRetry }) {
