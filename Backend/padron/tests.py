@@ -1454,6 +1454,7 @@ class PadronViewTests(APITestCase):
         self.assertEqual(
             [(evento.accion, evento.usuario, evento.entidad_etiqueta) for evento in eventos],
             [
+                (AccionAuditoriaChoices.DOCENTE_ALTA, None, f"Legajo {docente.legajo}"),
                 (AccionAuditoriaChoices.DOCENTE_BAJA, self.user, f"Legajo {docente.legajo}"),
                 (AccionAuditoriaChoices.DOCENTE_REACTIVADO, self.user, f"Legajo {docente.legajo}"),
             ],

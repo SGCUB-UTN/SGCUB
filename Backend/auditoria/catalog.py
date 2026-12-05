@@ -32,10 +32,13 @@ ACTION_MODULES = {
         Accion.CONFIGURACION_REVERTIDA,
     ],
     Modulo.PADRON: [
+        Accion.SOCIO_ALTA,
         Accion.SOCIO_BAJA,
         Accion.SOCIO_REACTIVADO,
+        Accion.JUGADOR_ALTA,
         Accion.JUGADOR_BAJA,
         Accion.JUGADOR_REACTIVADO,
+        Accion.DOCENTE_ALTA,
         Accion.DOCENTE_BAJA,
         Accion.DOCENTE_REACTIVADO,
     ],
@@ -87,10 +90,14 @@ def action_tone(action):
     return ACTION_TONES.get(action, TONO_NEUTRO)
 
 
+MIGRATED_KEY = "migrado_de"
+
+
 def automatic_events():
-    return Q(usuario__isnull=True, autorizante__isnull=True, autorizante_nombre="") | Q(accion__in=ROUTINE_ACTIONS)
+    no_one = Q(usuario__isnull=True, autorizante__isnull=True, autorizante_nombre="") & ~Q(detalle__has_key=MIGRATED_KEY)
+    return no_one | Q(accion__in=ROUTINE_ACTIONS)
 
 
 def is_automatic(event):
     no_one = event.usuario_id is None and event.autorizante_id is None and not event.autorizante_nombre
-    return no_one or event.accion in ROUTINE_ACTIONS
+    return (no_one and MIGRATED_KEY not in event.detalle) or event.accion in ROUTINE_ACTIONS

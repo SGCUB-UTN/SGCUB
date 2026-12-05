@@ -278,6 +278,7 @@ def persona_detail(request, pk):
 
 @extend_schema(tags=["Padron / Socio"], request=SocioSerializer, responses=SocioSerializer)
 @api_view(["GET", "POST"])
+@with_request_user
 def socio_list_create(request):
     if request.method == "GET":
         view = request.query_params.get("vista")
@@ -580,6 +581,7 @@ def jugador_detail(request, pk):
 
 @extend_schema(tags=["Padron / Docente"], request=DocenteSerializer, responses=DocenteSerializer)
 @api_view(["GET", "POST"])
+@with_request_user
 def docente_list_create(request):
     if request.method == "GET":
         view = request.query_params.get("vista")

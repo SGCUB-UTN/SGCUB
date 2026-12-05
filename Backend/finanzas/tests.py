@@ -18,6 +18,7 @@ from django_q.tasks import async_task, fetch
 from rest_framework.test import APITestCase
 
 from auditoria.models import AccionAuditoriaChoices, EventoAuditoria
+from auditoria.services import audit_context
 from usuarios.testing import authorizer_id
 from padron.models import (
 	ESTADO_ADMINISTRATIVO_INACTIVO,
@@ -1319,10 +1320,27 @@ class AuditoriaDeBajasTests(APITestCase):
 		self.assertTrue(creadas.exists())
 		self.assertTrue({evento.causa for evento in creadas} <= {jugador, socio})
 
+	def test_el_alta_queda_registrada_con_la_primera_cuota_como_consecuencia(self):
+		with self.captureOnCommitCallbacks(execute=True), audit_context(self.usuario):
+			nuevo = crear_socio("72000102", con_jugador=True)
+
+		alta = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.SOCIO_ALTA, socio=nuevo)
+		self.assertEqual(
+			(alta.usuario, alta.causa, alta.descripcion, alta.entidad_id),
+			(self.usuario, None, "Alta del socio Socio Prueba", nuevo.pk),
+		)
+		jugador = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.JUGADOR_ALTA, socio=nuevo)
+		self.assertEqual((jugador.usuario, jugador.detalle), (self.usuario, {"categoria": "Categoria 72000102"}))
+		creadas = self.consecuencias(AccionAuditoriaChoices.CUOTA_CREADA).filter(socio=nuevo)
+		self.assertTrue(creadas.exists())
+		self.assertEqual({evento.causa for evento in creadas}, {alta})
+
 	def test_guardar_sin_cambiar_el_estado_no_registra_nada(self):
+		before = EventoAuditoria.objects.filter(modulo="Padron").count()
+
 		self.client.patch(f"/api/padron/socio/{self.socio.pk}/", {"estado_administrativo": self.socio.estado_administrativo_id}, format="json")
 
-		self.assertFalse(EventoAuditoria.objects.filter(modulo="Padron").exists())
+		self.assertEqual(EventoAuditoria.objects.filter(modulo="Padron").count(), before)
 
 
 class CategoriaExentaTests(TestCase):
@@ -5581,9 +5599,11 @@ class FinancialAuditTests(PagoTestBase):
 		self.assertEqual(entry.monto, Decimal("200.00"))
 
 	def test_failed_operations_leave_no_trace(self):
+		before = EventoAuditoria.objects.count()
+
 		self.pagar([self.agosto], "5000.00")
 
-		self.assertFalse(EventoAuditoria.objects.exists())
+		self.assertEqual(EventoAuditoria.objects.count(), before)
 
 	def test_automatic_tasks_are_audited_as_system(self):
 		socio = crear_socio("49100001")

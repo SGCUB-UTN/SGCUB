@@ -41,10 +41,13 @@ class AccionAuditoriaChoices(models.TextChoices):
     NOTA_CREDITO_EMITIDA = "NotaCreditoEmitida", "Nota de crédito emitida"
     DEVOLUCION_REGISTRADA = "DevolucionRegistrada", "Devolución manual registrada"
     DEVOLUCION_CANCELADA = "DevolucionCancelada", "Devolución cancelada"
+    SOCIO_ALTA = "SocioAlta", "Alta de socio"
     SOCIO_BAJA = "SocioBaja", "Baja de socio"
     SOCIO_REACTIVADO = "SocioReactivado", "Socio reactivado"
+    JUGADOR_ALTA = "JugadorAlta", "Alta de jugador"
     JUGADOR_BAJA = "JugadorBaja", "Baja de jugador"
     JUGADOR_REACTIVADO = "JugadorReactivado", "Jugador reactivado"
+    DOCENTE_ALTA = "DocenteAlta", "Alta de docente"
     DOCENTE_BAJA = "DocenteBaja", "Baja de docente"
     DOCENTE_REACTIVADO = "DocenteReactivado", "Docente reactivado"
 

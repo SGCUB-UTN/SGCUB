@@ -969,9 +969,10 @@ class JugadorSerializer(serializers.ModelSerializer):
             contact_data["jugador"] = player
             VinculoFamiliarSerializer().create(contact_data)
         
-        transaction.on_commit(
-            lambda socio_id=player.socio_id: create_or_update_player_current_cuota(socio_id)
-        )
+        with audit_context(cause=player.status_event):
+            transaction.on_commit(preserve_audit_context(
+                lambda socio_id=player.socio_id: create_or_update_player_current_cuota(socio_id)
+            ))
         return player
 
     @transaction.atomic

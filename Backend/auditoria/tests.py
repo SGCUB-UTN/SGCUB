@@ -7,12 +7,13 @@ from django.db import connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APITestCase
 from unittest.mock import patch
 
-from padron.models import Persona, Socio
+from padron.models import Categoria, Docente, Jugador, Persona, Socio
 
-from .catalog import ACTION_MODULES
+from .catalog import ACTION_MODULES, is_automatic
 
 from .models import (
     AccionAuditoriaChoices as Accion,
@@ -186,10 +187,7 @@ def at(day, hour):
     return datetime(2026, 11, day, hour, tzinfo=dt_timezone.utc)
 
 
-class MigrateExistingRecordsTests(TransactionTestCase):
-    migrate_from = [("auditoria", "0001_initial")]
-    migrate_to = [("auditoria", "0002_migrar_registros_existentes")]
-
+class MigrationTestCase(TransactionTestCase):
     def migrate(self, targets):
         executor = MigrationExecutor(connection)
         executor.loader.build_graph()
@@ -200,6 +198,11 @@ class MigrateExistingRecordsTests(TransactionTestCase):
 
     def tearDown(self):
         self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+
+class MigrateExistingRecordsTests(MigrationTestCase):
+    migrate_from = [("auditoria", "0001_initial")]
+    migrate_to = [("auditoria", "0002_migrar_registros_existentes")]
 
     def test_moves_both_logs_resolving_entity_reason_and_authorizer(self):
         old_apps = self.migrate(self.migrate_from)
@@ -297,6 +300,56 @@ class MigrateExistingRecordsTests(TransactionTestCase):
         self.assertFalse(old_apps.get_model("auditoria", "EventoAuditoria").objects.exists())
 
 
+class MigrateAltasAndBajasTests(MigrationTestCase):
+    before = [("auditoria", "0003_acciones_de_alta")]
+    after = [("auditoria", "0004_migrar_altas_y_bajas")]
+
+    def raw(self, instance):
+        instance.save_base(raw=True)
+        return instance
+
+    def person(self, dni, name):
+        return Persona.objects.create(nombre=name, apellido="Paz", dni=dni)
+
+    def test_creates_the_existing_altas_and_bajas_without_repeating_the_recorded_ones(self):
+        self.migrate(self.before)
+        activo = self.raw(Socio(persona=self.person("45000001", "Juan"), fecha_alta=date(2020, 3, 1), numero_socio=1))
+        de_baja = self.raw(Socio(
+            persona=self.person("45000002", "Ana"), fecha_alta=date(2019, 1, 1), fecha_baja=date(2025, 6, 30), numero_socio=2,
+        ))
+        jugador = self.raw(Jugador(
+            socio=activo, categoria=Categoria.objects.create(nombre="Primera"), fecha_baja=date(2026, 2, 1),
+        ))
+        docente = self.raw(Docente(persona=self.person("45000003", "Luz"), legajo=7, fecha_ingreso=date(2021, 4, 1)))
+        registrada = record_event(
+            Modulo.PADRON, Accion.SOCIO_BAJA, "Baja del socio Ana Paz", entity=AuditEntity(Entidad.SOCIO, de_baja.pk),
+        )
+
+        self.migrate(self.after)
+
+        migrated = EventoAuditoria.objects.filter(detalle__migrado_de="padron")
+        self.assertEqual(
+            sorted((event.accion, event.entidad_id, timezone.localtime(event.fecha).date()) for event in migrated),
+            sorted([
+                (Accion.SOCIO_ALTA, activo.pk, date(2020, 3, 1)),
+                (Accion.SOCIO_ALTA, de_baja.pk, date(2019, 1, 1)),
+                (Accion.JUGADOR_BAJA, jugador.pk, date(2026, 2, 1)),
+                (Accion.DOCENTE_ALTA, docente.pk, date(2021, 4, 1)),
+            ]),
+        )
+        baja_jugador = migrated.get(accion=Accion.JUGADOR_BAJA)
+        self.assertEqual(
+            (baja_jugador.descripcion, baja_jugador.detalle["tipo_baja"], baja_jugador.socio_id),
+            ("Baja deportiva del jugador Juan Paz", "parcial", activo.pk),
+        )
+        self.assertFalse(any(is_automatic(event) for event in migrated))
+
+        self.migrate(self.before)
+
+        self.assertFalse(EventoAuditoria.objects.filter(detalle__migrado_de="padron").exists())
+        self.assertTrue(EventoAuditoria.objects.filter(pk=registrada.pk).exists())
+
+
 class AuditApiTests(APITestCase):
     def setUp(self):
         User = get_user_model()
@@ -347,7 +400,7 @@ class AuditApiTests(APITestCase):
                 "socio": {"id": self.socio.pk, "nombre": "Lucía Núñez", "numero": self.socio.numero_socio, "dni": "40111222"},
             },
         )
-        self.assertEqual(len(self.listed(incluir_automaticas="true")), 4)
+        self.assertEqual(len(self.listed(incluir_automaticas="true")), 5)
 
     def test_a_filter_finds_the_action_through_its_consequences(self):
         baja = self.leave_with_consequences()
