@@ -84,7 +84,7 @@ export default function Sidebar({ collapsed, onToggle, mobile = false, mobileOpe
   const padronActive = matches(['/padron/socios', '/padron/jugadores', '/padron/docentes', '/padron/categorias', '/padron/ligas', '/docentes', '/categorias']);
   const comunicacionesActive = matches(['/comunicaciones']);
   const reportesActive = matches(['/padron/reportes', '/morosidad', '/becados']);
-  const ajustesActive = matches(['/usuarios', '/automatizaciones', '/configuracion']);
+  const ajustesActive = matches(['/usuarios', '/automatizaciones', '/configuracion', '/auditoria']);
 
   const [openSections, setOpenSections] = useState({
     finanzas: finanzasActive,
@@ -350,6 +350,12 @@ export default function Sidebar({ collapsed, onToggle, mobile = false, mobileOpe
                   <span className="app-sidebar-subitem-main">
                     <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">autorenew</span>
                     <span className="app-sidebar-label text-base">Automatizaciones</span>
+                  </span>
+                </NavLink>
+                <NavLink to="/auditoria" className={({ isActive }) => `app-sidebar-link flex items-center justify-between px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors ${isActive ? 'app-sidebar-link--active' : ''}`}>
+                  <span className="app-sidebar-subitem-main">
+                    <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">history</span>
+                    <span className="app-sidebar-label text-base">Auditoría</span>
                   </span>
                 </NavLink>
               </div>

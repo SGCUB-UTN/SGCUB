@@ -18,18 +18,22 @@ export default function TablePagination({ page, totalPages, rowsPerPage, onPageC
   return (
     <div className="p-4 border-t border-outline-variant/20 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-on-surface-variant">
       <div className="flex items-center gap-2">
-        <label className="font-label-md" htmlFor={id}>Filas por página:</label>
-        <select
-          className="h-8 px-2 bg-surface-container-low border border-outline-variant/40 rounded text-on-surface font-body-sm text-sm focus:outline-none focus:border-primary cursor-pointer"
-          id={id}
-          value={rowsPerPage}
-          onChange={(event) => onRowsPerPageChange(Number(event.target.value))}
-        >
-          {options.map((option) => (
-            <option key={option} value={option}>{option}</option>
-          ))}
-        </select>
-        <span className="ml-2">Página {page} de {totalPages}</span>
+        {onRowsPerPageChange && (
+          <>
+            <label className="font-label-md" htmlFor={id}>Filas por página:</label>
+            <select
+              className="h-8 px-2 mr-2 bg-surface-container-low border border-outline-variant/40 rounded text-on-surface font-body-sm text-sm focus:outline-none focus:border-primary cursor-pointer"
+              id={id}
+              value={rowsPerPage}
+              onChange={(event) => onRowsPerPageChange(Number(event.target.value))}
+            >
+              {options.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
+          </>
+        )}
+        <span>Página {page} de {totalPages}</span>
       </div>
       <div className="flex items-center gap-1">
         <button
