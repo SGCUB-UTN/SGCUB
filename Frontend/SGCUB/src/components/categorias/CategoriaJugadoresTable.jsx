@@ -9,7 +9,10 @@ import ClearFiltersButton from '../shared/ClearFiltersButton'
 import DataTable from '../shared/DataTable'
 import ExportMenu from '../shared/ExportMenu'
 import FilterSelect from '../shared/FilterSelect'
+import LigaDocumentosMenu from '../ligas/LigaDocumentosMenu'
+import MultiFilter from '../reportes/MultiFilter'
 import TableMessageRow from '../shared/TableMessageRow'
+import useCategoriaDownloads from '../../hooks/useCategoriaDownloads'
 import { formatExportAmount } from '../shared/listExport'
 import {
   ACCOUNT_FILTERS,
@@ -25,6 +28,33 @@ import { formatDni, isActiveStatus } from '../personas/format'
 
 const NO_LEAGUE = 'sin_liga'
 const COLUMN_COUNT = 7
+const STATUS_ACTIVE = 'activo'
+const STATUS_PARTIAL = 'baja_parcial'
+const STATUS_FULL = 'baja'
+const STATUS_OPTIONS = [
+  { value: STATUS_ACTIVE, label: 'Activos' },
+  { value: STATUS_FULL, label: 'De baja' },
+  { value: STATUS_PARTIAL, label: 'Baja parcial' },
+]
+const DEFAULT_STATUSES = [STATUS_ACTIVE, STATUS_PARTIAL]
+
+const playerStatus = (jugador) => {
+  if (jugador.tipo_baja === 'completa') return STATUS_FULL
+  if (jugador.tipo_baja === 'parcial') return STATUS_PARTIAL
+  return STATUS_ACTIVE
+}
+const matchesStatus = (jugador, statuses) => statuses.length === 0 || statuses.includes(playerStatus(jugador))
+const sameStatuses = (a, b) => a.length === b.length && a.every((value) => b.includes(value))
+const statusDescription = (statuses) => (statuses.length === 0
+  ? null
+  : `Estado: ${STATUS_OPTIONS.filter((option) => statuses.includes(option.value)).map((option) => option.label).join(', ')}`)
+
+const stateLabel = (jugador) => {
+  const status = playerStatus(jugador)
+  if (status === STATUS_FULL) return 'De baja'
+  if (status === STATUS_PARTIAL) return 'Baja parcial'
+  return jugador.estado?.nombre ?? 'Activo'
+}
 
 const fullName = (jugador) => `${jugador.socio?.nombre ?? ''} ${jugador.socio?.apellido ?? ''}`.trim()
 const leagueAbbreviations = (jugador) => (jugador.ligas ?? []).map((liga) => liga.abreviatura).join(', ')
@@ -37,7 +67,7 @@ const EXPORT_COLUMNS = [
   { header: 'Documentación', value: (jugador) => DOCUMENTATION_LABELS[jugador.documentacion?.estado] },
   { header: 'Deuda', value: (jugador) => formatExportAmount(accountDebt(jugador.socio?.cuenta)) },
   { header: 'Cuotas vencidas', value: (jugador) => jugador.socio?.cuenta?.cuotas_vencidas ?? 0 },
-  { header: 'Estado', value: (jugador) => jugador.estado?.nombre ?? 'Sin estado' },
+  { header: 'Estado', value: stateLabel },
 ]
 
 const leagueOptions = (jugadores) => {
@@ -65,8 +95,9 @@ function LeaguesText({ ligas = [] }) {
   return <span title={ligas.map((liga) => liga.nombre).join(', ')}>{ligas.map((liga) => liga.abreviatura).join(', ')}</span>
 }
 
-function CategoriaJugadoresTable({ jugadores, categoriaNombre }) {
+function CategoriaJugadoresTable({ jugadores, categoria }) {
   const navigate = useNavigate()
+  const [statuses, setStatuses] = useState(DEFAULT_STATUSES)
   const [league, setLeague] = useState(ALL)
   const [documentation, setDocumentation] = useState(ALL)
   const [account, setAccount] = useState(ALL)
@@ -74,22 +105,41 @@ function CategoriaJugadoresTable({ jugadores, categoriaNombre }) {
   const leagues = useMemo(() => leagueOptions(jugadores), [jugadores])
   const hasPlayersWithoutLeague = jugadores.some((jugador) => !jugador.ligas?.length)
   const filtered = useMemo(() => jugadores.filter((jugador) => (
-    matchesLeague(jugador, league)
+    matchesStatus(jugador, statuses)
+    && matchesLeague(jugador, league)
     && matchesDocumentationFilter(jugador.documentacion, documentation)
     && matchesAccountFilter(jugador.socio?.cuenta, account)
-  )), [jugadores, league, documentation, account])
+  )), [jugadores, statuses, league, documentation, account])
 
-  const hasFilters = league !== ALL || documentation !== ALL || account !== ALL
+  const hasFilters = !sameStatuses(statuses, DEFAULT_STATUSES) || league !== ALL || documentation !== ALL || account !== ALL
   const clearFilters = () => {
+    setStatuses(DEFAULT_STATUSES)
     setLeague(ALL)
     setDocumentation(ALL)
     setAccount(ALL)
   }
 
+  const {
+    isDownloadingPlanillas,
+    isDownloadingDocumentacion,
+    downloadPlanillas,
+    downloadDocumentacion,
+  } = useCategoriaDownloads()
+  const target = { categoria, jugadorIds: hasFilters ? filtered.map((jugador) => jugador.jugador_id) : null }
+  const scopeText = hasFilters ? 'Jugadores filtrados' : 'Toda la categoría'
+  const noPlayers = filtered.length === 0
+  const hasDocumentation = filtered.some((jugador) => jugador.tiene_documentacion)
+  const planillasDisabledReason = noPlayers ? 'No hay jugadores para descargar' : null
+  const zipDisabledReason = planillasDisabledReason
+    || (!hasDocumentation ? 'No hay documentos ni fotos cargadas' : null)
+
   return (
     <div className="min-w-0 bg-surface-container-lowest border border-outline-variant/30 rounded-lg shadow-sm">
       <div className="p-4 border-b border-outline-variant/20 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
         <div className="flex flex-1 min-w-0 flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+          <div className="w-full sm:w-48">
+            <MultiFilter label="Estado" options={STATUS_OPTIONS} value={statuses} onChange={setStatuses} width={240} />
+          </div>
           <FilterSelect
             className={FILTER_CLASS}
             width="sm:w-56"
@@ -121,17 +171,28 @@ function CategoriaJugadoresTable({ jugadores, categoriaNombre }) {
           </FilterSelect>
           <ClearFiltersButton onClick={clearFilters} visible={hasFilters} />
         </div>
-        <ExportMenu
-          title={`Jugadores de ${categoriaNombre}`}
-          filename={`jugadores-${String(categoriaNombre ?? '').trim().toLowerCase().replace(/\s+/g, '-')}`}
-          columns={EXPORT_COLUMNS}
-          items={filtered}
-          filters={[
-            leagueLabel(league, leagues),
-            filterLabel(DOCUMENTATION_FILTERS, documentation, 'Documentación'),
-            filterLabel(ACCOUNT_FILTERS, account, 'Cuenta'),
-          ]}
-        />
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
+          <LigaDocumentosMenu
+            scopeText={scopeText}
+            busy={isDownloadingPlanillas(target) || isDownloadingDocumentacion(target)}
+            planillasDisabledReason={planillasDisabledReason}
+            zipDisabledReason={zipDisabledReason}
+            onPlanillas={() => downloadPlanillas(target)}
+            onDocumentacion={() => downloadDocumentacion(target)}
+          />
+          <ExportMenu
+            title={`Jugadores de ${categoria.nombre}`}
+            filename={`jugadores-${String(categoria.nombre ?? '').trim().toLowerCase().replace(/\s+/g, '-')}`}
+            columns={EXPORT_COLUMNS}
+            items={filtered}
+            filters={[
+              !sameStatuses(statuses, DEFAULT_STATUSES) && statusDescription(statuses),
+              leagueLabel(league, leagues),
+              filterLabel(DOCUMENTATION_FILTERS, documentation, 'Documentación'),
+              filterLabel(ACCOUNT_FILTERS, account, 'Cuenta'),
+            ]}
+          />
+        </div>
       </div>
 
       <DataTable
@@ -172,7 +233,7 @@ function CategoriaJugadoresTable({ jugadores, categoriaNombre }) {
             <td className="hidden md:table-cell py-3 px-4">
               <ActiveStatusBadge
                 isActive={isActiveStatus(jugador.estado?.nombre)}
-                label={jugador.estado?.nombre ?? 'Sin estado'}
+                label={stateLabel(jugador)}
               />
             </td>
           </tr>

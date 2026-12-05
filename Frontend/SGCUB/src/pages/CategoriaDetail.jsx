@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getCategoria } from '../api/categorias'
 import { deleteDocenteCategoria, docenteCategoriaByCategoria } from '../api/docenteCategoria'
-import useCategoriaDownloads from '../hooks/useCategoriaDownloads'
 import { getCargosDocente } from '../api/docentes'
 import { getJugadoresByCategoria } from '../api/jugadores'
 import AssignDocenteModal from '../components/categorias/AssignDocenteModal'
@@ -45,14 +44,6 @@ function CategoriaDetail() {
   const [modalKey, setModalKey] = useState(0)
   const [isAssignOpen, setIsAssignOpen] = useState(false)
   const [removal, setRemoval] = useState({ opened: false, docenteCategoria: null })
-  const {
-    isDownloadingPlanillas,
-    isDownloadingDocumentacion,
-    downloadPlanillas,
-    downloadDocumentacion,
-  } = useCategoriaDownloads()
-  const downloadingPlanillas = isDownloadingPlanillas(categoria)
-  const downloadingZip = isDownloadingDocumentacion(categoria)
 
   useEffect(() => {
     let active = true
@@ -131,48 +122,18 @@ function CategoriaDetail() {
       id: 'jugadores',
       label: 'Jugadores',
       icon: 'groups',
-      badge: { label: jugadores?.length ?? 0, tono: 'neutro' },
+      badge: { label: jugadores?.filter((j) => j.tipo_baja !== 'completa').length ?? 0, tono: 'neutro' },
       content: (
         <div className="flex flex-col gap-4 min-w-0">
           <TabHeader
             title="Jugadores"
-            description={`Total asignado a esta categoría: ${jugadores?.length ?? 0}`}
-            actions={(
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex" title={!jugadores?.length ? 'No hay jugadores en esta categoría' : 'Descargar planillas de los jugadores con apto vigente'}>
-                  <button
-                    type="button"
-                    onClick={() => downloadPlanillas(categoria)}
-                    disabled={downloadingPlanillas || !jugadores?.length}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium border border-outline-variant/40 hover:bg-surface-container-low text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    <span className={`material-symbols-outlined text-[18px] ${downloadingPlanillas ? 'animate-spin' : ''}`}>
-                      {downloadingPlanillas ? 'progress_activity' : 'description'}
-                    </span>
-                    <span>{downloadingPlanillas ? 'Descargando...' : 'Planillas de jugadores'}</span>
-                  </button>
-                </span>
-                <span className="inline-flex" title={!jugadores?.length || !categoria?.tiene_documentacion ? 'No hay documentos ni fotos cargadas en esta categoría' : 'Descargar documentación de los jugadores en ZIP'}>
-                  <button
-                    type="button"
-                    onClick={() => downloadDocumentacion(categoria)}
-                    disabled={downloadingZip || !jugadores?.length || !categoria?.tiene_documentacion}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium border border-outline-variant/40 hover:bg-surface-container-low text-on-surface-variant transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    <span className={`material-symbols-outlined text-[18px] ${downloadingZip ? 'animate-spin' : ''}`}>
-                      {downloadingZip ? 'progress_activity' : 'folder_zip'}
-                    </span>
-                    <span>{downloadingZip ? 'Descargando...' : 'Documentación (ZIP)'}</span>
-                  </button>
-                </span>
-              </div>
-            )}
+            description={`Total en esta categoría: ${jugadores?.filter((j) => j.tipo_baja !== 'completa').length ?? 0}`}
           />
           {!jugadores && <ErrorAlert message="No se pudieron cargar los jugadores de la categoría." />}
           {jugadores?.length === 0 && (
             <CategoriaEmptyState icon="groups" title="Sin jugadores" description="Todavía no hay jugadores en esta categoría." />
           )}
-          {jugadores?.length > 0 && <CategoriaJugadoresTable jugadores={jugadores} categoriaNombre={categoria.nombre} />}
+          {jugadores?.length > 0 && <CategoriaJugadoresTable jugadores={jugadores} categoria={categoria} />}
         </div>
       ),
     },
