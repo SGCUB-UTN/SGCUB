@@ -5,10 +5,10 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import Categoria, ESTADO_DEPORTIVO_ACTIVO, Jugador, Liga
+from .models import Categoria, Jugador, Liga
 from .planillas_eligibility import apto_fisico_vencimiento, tiene_apto_fisico_vigente
 from .planillas_pdf import generar_planilla_jugador_pdf, generar_planillas_categoria_pdf
-from .services import LeagueScopeError, league_scope, name_slug
+from .services import ACTIVE_OR_PARTIAL_LEAVE, LeagueScopeError, category_scope, league_scope
 
 
 @extend_schema(tags=["Padron / Planillas"])
@@ -65,6 +65,7 @@ def exportar_planilla_jugador_view(request, pk):
 PLANILLA_RELATED = (
     "socio__persona__genero",
     "socio__persona__domicilio__localidad",
+    "socio__estado_administrativo",
     "categoria",
     "categoria_secundaria",
     "estado",
@@ -73,7 +74,7 @@ PLANILLA_RELATED = (
 
 def planillas_response(jugadores_qs, group_label, file_slug):
     jugadores = list(
-        jugadores_qs.filter(estado__nombre=ESTADO_DEPORTIVO_ACTIVO)
+        jugadores_qs.filter(ACTIVE_OR_PARTIAL_LEAVE)
         .select_related(*PLANILLA_RELATED)
         .order_by("socio__persona__apellido", "socio__persona__nombre")
     )
@@ -96,11 +97,11 @@ def planillas_response(jugadores_qs, group_label, file_slug):
 @api_view(["GET"])
 def exportar_planillas_categoria_view(request, pk):
     categoria = get_object_or_404(Categoria, pk=pk)
-    return planillas_response(
-        Jugador.objects.filter(categoria=categoria),
-        f"la categoría '{categoria.nombre}'",
-        name_slug(categoria.nombre),
-    )
+    try:
+        scope = category_scope(categoria, request.query_params.get("jugadores"))
+    except LeagueScopeError as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return planillas_response(scope.jugadores, scope.label, scope.slug)
 
 
 @extend_schema(tags=["Padron / Planillas"])

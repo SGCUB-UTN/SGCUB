@@ -407,9 +407,9 @@ def download_zip(request, persona_id):
 
 
 def players_zip_response(jugadores_qs, group_label, file_name):
-    from padron.models import ESTADO_DEPORTIVO_ACTIVO
+    from padron.services import ACTIVE_OR_PARTIAL_LEAVE
     jugadores = list(
-        jugadores_qs.filter(estado__nombre=ESTADO_DEPORTIVO_ACTIVO).select_related("socio__persona")
+        jugadores_qs.filter(ACTIVE_OR_PARTIAL_LEAVE).select_related("socio__persona")
     )
 
     zip_buffer = io.BytesIO()
@@ -454,13 +454,14 @@ def players_zip_response(jugadores_qs, group_label, file_name):
 @extend_schema(tags=["Documental / Exportar"])
 @api_view(["GET"])
 def download_categoria_zip(request, categoria_id):
-    from padron.models import Categoria, Jugador
+    from padron.models import Categoria
+    from padron.services import category_scope
     categoria = get_object_or_404(Categoria, pk=categoria_id)
-    return players_zip_response(
-        Jugador.objects.filter(categoria=categoria),
-        f"la categoría {categoria.nombre}",
-        f"documentacion_categoria_{name_slug(categoria.nombre)}.zip",
-    )
+    try:
+        scope = category_scope(categoria, request.query_params.get("jugadores"))
+    except LeagueScopeError as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return players_zip_response(scope.jugadores, scope.label, f"documentacion_{scope.slug}.zip")
 
 
 @extend_schema(tags=["Documental / Exportar"])
