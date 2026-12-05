@@ -955,3 +955,29 @@ class CategoriaZipDownloadTests(APITestCase):
         url = reverse("download_liga_zip", args=[liga.pk])
         self.assertEqual(self.client.get(url, {"jugadores": "abc"}).status_code, 400)
         self.assertEqual(self.client.get(url, {"jugadores": ","}).status_code, 400)
+
+    def test_zip_omite_documentos_vencidos_e_incluye_baja_completa(self):
+        estado_vencido, _ = EstadoDocumento.objects.get_or_create(nombre="Vencido")
+        tipo_segundo = TipoDocumento.objects.exclude(pk=self.tipo_doc.pk).first() or TipoDocumento.objects.create(nombre="Seguro")
+
+        doc_vigente = Documento(persona=self.persona, tipo_documento=self.tipo_doc, estado_documento=self.estado_doc, nombre="ficha.pdf")
+        doc_vigente.archivoUrl.save("ficha.pdf", ContentFile(b"%PDF mock"), save=True)
+        doc_vencido = Documento(
+            persona=self.persona,
+            tipo_documento=tipo_segundo,
+            estado_documento=estado_vencido,
+            nombre="seguro.pdf",
+            fecha_vencimiento=timezone.now() - timedelta(days=5),
+        )
+        doc_vencido.archivoUrl.save("seguro.pdf", ContentFile(b"%PDF vencido"), save=True)
+
+        # Baja completa del socio
+        self.jugador.socio.deactivate()
+
+        res = self.client.get(reverse("download_categoria_zip", args=[self.categoria.pk]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["X-Documentos-Vencidos"], "1")
+        with zipfile.ZipFile(io.BytesIO(res.content)) as z:
+            nombres = z.namelist()
+            self.assertEqual(len(nombres), 1)
+            self.assertIn("Gomez_Pedro", nombres[0])

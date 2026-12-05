@@ -362,10 +362,10 @@ def players_have_documentation(group_field):
     ).exclude(socio__persona__foto="")
     has_doc = Documento.objects.filter(
         active_or_partial_doc,
+        Q(fecha_vencimiento__isnull=True) | Q(fecha_vencimiento__gte=timezone.now()),
         **{f"persona__socio__jugador__{group_field}": OuterRef("pk")},
-        estado_documento__nombre="Vigente",
         archivoUrl__isnull=False,
-    ).exclude(archivoUrl="")
+    ).exclude(archivoUrl="").exclude(estado_documento__nombre="Vencido")
     return ExpressionWrapper(Exists(has_photo) | Exists(has_doc), output_field=BooleanField())
 
 
@@ -535,11 +535,12 @@ def jugador_list_create(request):
             )
             with_doc = set(
                 Documento.objects.filter(
+                    Q(fecha_vencimiento__isnull=True) | Q(fecha_vencimiento__gte=timezone.now()),
                     persona_id__in=persona_ids,
-                    estado_documento__nombre="Vigente",
                     archivoUrl__isnull=False,
                 )
                 .exclude(archivoUrl="")
+                .exclude(estado_documento__nombre="Vencido")
                 .values_list("persona_id", flat=True)
             )
             context = {

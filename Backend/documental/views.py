@@ -406,14 +406,19 @@ def download_zip(request, persona_id):
     return response
 
 
+def _is_document_expired(doc, now):
+    if doc.estado_documento and doc.estado_documento.nombre == "Vencido":
+        return True
+    return doc.fecha_vencimiento is not None and doc.fecha_vencimiento < now
+
+
 def players_zip_response(jugadores_qs, group_label, file_name):
-    from padron.services import ACTIVE_OR_PARTIAL_LEAVE
-    jugadores = list(
-        jugadores_qs.filter(ACTIVE_OR_PARTIAL_LEAVE).select_related("socio__persona")
-    )
+    jugadores = list(jugadores_qs.select_related("socio__persona"))
 
     zip_buffer = io.BytesIO()
     files_added = 0
+    expired_omitted = 0
+    now = timezone.now()
 
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
         for jugador in jugadores:
@@ -432,6 +437,9 @@ def players_zip_response(jugadores_qs, group_label, file_name):
 
             for doc in docs:
                 if doc.archivoUrl and doc.archivoUrl.storage.exists(doc.archivoUrl.name):
+                    if _is_document_expired(doc, now):
+                        expired_omitted += 1
+                        continue
                     file_path = doc.archivoUrl.path
                     tipo_slug = doc.tipo_documento.nombre.strip().replace(" ", "_") if doc.tipo_documento else "Documento"
                     ext = os.path.splitext(file_path)[1] or ""
@@ -440,14 +448,17 @@ def players_zip_response(jugadores_qs, group_label, file_name):
                     files_added += 1
 
     if files_added == 0:
-        return Response(
-            {'detail': f'No hay documentos ni fotos cargadas para los jugadores de {group_label}.'},
-            status=status.HTTP_404_NOT_FOUND,
+        detail = (
+            f'Todos los documentos cargados para los jugadores de {group_label} están vencidos.'
+            if expired_omitted > 0
+            else f'No hay documentos ni fotos cargadas para los jugadores de {group_label}.'
         )
+        return Response({'detail': detail}, status=status.HTTP_404_NOT_FOUND)
 
     response = HttpResponse(zip_buffer.getvalue(), content_type='application/zip')
     response['Content-Disposition'] = f'attachment; filename="{file_name}"'
-    response["Access-Control-Expose-Headers"] = "Content-Disposition"
+    response["Access-Control-Expose-Headers"] = "Content-Disposition, X-Documentos-Vencidos"
+    response["X-Documentos-Vencidos"] = str(expired_omitted)
     return response
 
 
