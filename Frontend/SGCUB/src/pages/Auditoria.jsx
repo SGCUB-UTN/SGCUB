@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { getEventosAuditoria, getOpcionesAuditoria } from '../api/auditoria'
+import { downloadEventosAuditoria, getEventosAuditoria, getOpcionesAuditoria } from '../api/auditoria'
 import AuditFilters from '../components/auditoria/AuditFilters'
 import AuditTable from '../components/auditoria/AuditTable'
 import { filtersFromParams, hasCustomFilters, paramsFromFilters, requestParams } from '../components/auditoria/filterParams'
 import LoadErrorBanner from '../components/shared/LoadErrorBanner'
 import PageHeader from '../components/shared/PageHeader'
+import ReportExportMenu from '../components/shared/ReportExportMenu'
 import SectionHeading from '../components/shared/SectionHeading'
 import { HeadingSkeleton, LineSkeletons, SkeletonStatus, TableSkeletonRows } from '../components/shared/Skeleton'
 import TablePagination from '../components/shared/TablePagination'
@@ -95,12 +96,21 @@ function Auditoria() {
 
   const { data, error } = result
   const canClear = hasCustomFilters(filters)
+  const exportAs = (format) => {
+    const params = JSON.parse(requestKey)
+    delete params.page
+    return downloadEventosAuditoria(params, format)
+  }
   const socioName = filters.socio && data?.results.find((evento) => String(evento.socio?.id) === filters.socio)?.socio.nombre
 
   return (
     <div className="w-full flex flex-col gap-5 pb-8">
       <div>
-        <PageHeader breadcrumb={[{ label: 'Ajustes' }, { label: 'Auditoría' }]} title="Auditoría" />
+        <PageHeader
+          breadcrumb={[{ label: 'Ajustes' }, { label: 'Auditoría' }]}
+          title="Auditoría"
+          actions={<ReportExportMenu onExport={exportAs} disabled={isLoading || !data?.count} />}
+        />
         <p className="text-base text-on-surface-variant max-w-3xl">
           Todo lo que se registró en el sistema: quién lo hizo, quién lo autorizó y por qué.
         </p>

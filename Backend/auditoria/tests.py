@@ -518,6 +518,37 @@ class AuditApiTests(APITestCase):
         self.assertEqual(historial.data["entidad"]["id"], original.pk)
         self.assertEqual([event["evento_id"] for event in historial.data["eventos"]], [otorgada.pk])
 
+    def test_exports_the_listed_actions_with_the_same_filters(self):
+        baja = self.leave_with_consequences()
+        record(user=self.tesorero, authorizer=self.cajera, reason="Situación económica", amount=Decimal("1500.00"))
+
+        csv = self.client.get(reverse("auditoria-eventos-csv"), {"usuario": self.cajera.pk})
+        pdf = self.client.get(reverse("auditoria-eventos-pdf"), {"q": "económica"})
+
+        self.assertEqual(csv.status_code, 200)
+        self.assertRegex(csv["Content-Disposition"], r'attachment; filename="auditoria-\d{8}-\d{4}\.csv"')
+        lines = csv.content.decode("utf-8-sig").strip().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith("Fecha;Hora;Módulo;Acción;Descripción"))
+        row = lines[1].split(";")
+        self.assertEqual(row[3:9], ["Baja de socio", baja.descripcion, "", "Ana Pérez", "", str(self.socio.numero_socio)])
+        self.assertEqual(row[13:], ["2", "No"])
+        self.assertEqual(pdf.status_code, 200)
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+        self.assertIn(b"Situaci", pdf.content)
+
+    def test_export_rejects_invalid_filters_and_too_many_actions(self):
+        response = self.client.get(reverse("auditoria-eventos-csv"), {"desde": "ayer"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("desde", response.data)
+
+        record(user=self.cajera)
+        record(user=self.cajera)
+        with patch("auditoria.views.EXPORT_LIMIT", 1):
+            response = self.client.get(reverse("auditoria-eventos-pdf"))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Acotá el período", response.data["detail"])
+
     def test_history_of_a_catalog_item_by_its_label_and_its_errors(self):
         alta = record_event(
             Modulo.CONFIGURACION, Accion.CATALOGO_ALTA, "Alta", entity=AuditEntity(Entidad.CATALOGO, None, "Liga Amateur"),

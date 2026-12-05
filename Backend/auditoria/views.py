@@ -3,8 +3,10 @@ from datetime import datetime
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
+from django.http import HttpResponse
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import api_view
@@ -13,6 +15,7 @@ from rest_framework.response import Response
 from padron.search import normalize_text, normalized_field
 
 from .catalog import ACTION_MODULES, ROUTINE_ACTIONS, action_tone, automatic_events
+from .export import audit_filename, render_audit_csv, render_audit_pdf
 from .models import AccionAuditoriaChoices, EntidadAuditoriaChoices, EventoAuditoria, ModuloAuditoriaChoices
 from .serializers import (
     EventoAuditoriaSerializer,
@@ -24,6 +27,7 @@ from .serializers import (
 )
 
 PAGE_SIZE = 50
+EXPORT_LIMIT = 5000
 SEARCH_FIELDS = (
     "descripcion",
     "motivo",
@@ -176,6 +180,53 @@ def evento_list(request):
         "page_size": PAGE_SIZE,
         "total_pages": page.paginator.num_pages,
     })
+
+
+def export_summary(params):
+    return {
+        "desde": date_param(params, "desde"),
+        "hasta": date_param(params, "hasta"),
+        "modulo": params.get("modulo"),
+        "acciones": requested_actions(params),
+        "usuario": positive_id(params, "usuario", ""),
+        "autorizante": positive_id(params, "autorizante", ""),
+        "socio_id": positive_id(params, "socio_id", ""),
+        "q": params.get("q", "").strip(),
+        "automaticas": params.get("incluir_automaticas") in ("true", "1"),
+    }
+
+
+def audit_download(request, extension, content_type, render):
+    try:
+        roots = root_events(request.query_params)
+    except FilterError as error:
+        return Response(error.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    listed = events().filter(pk__in=roots.values("pk")).annotate(consecuencias_count=Count("consecuencias"))
+    if listed.count() > EXPORT_LIMIT:
+        return Response(
+            {"detail": f"Hay más de {EXPORT_LIMIT} acciones con estos filtros. Acotá el período o filtrá más para exportar."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    generated_at = timezone.now()
+    content = render(list(listed.order_by("-fecha", "-evento_id")), export_summary(request.query_params), generated_at)
+    response = HttpResponse(content, content_type=content_type)
+    response["Content-Disposition"] = f'attachment; filename="{audit_filename(timezone.localtime(generated_at), extension)}"'
+    return response
+
+
+@extend_schema(tags=["Auditoría"], responses={(200, "application/pdf"): bytes})
+@api_view(["GET"])
+def evento_list_pdf(request):
+    """The listed actions, with the same filters, as a PDF."""
+    return audit_download(request, "pdf", "application/pdf", render_audit_pdf)
+
+
+@extend_schema(tags=["Auditoría"], responses={(200, "text/csv"): bytes})
+@api_view(["GET"])
+def evento_list_csv(request):
+    """The listed actions, with the same filters, as a CSV for Excel."""
+    return audit_download(request, "csv", "text/csv; charset=utf-8", render_audit_csv)
 
 
 @extend_schema(tags=["Auditoría"], responses=EventoConConsecuenciasSerializer)
