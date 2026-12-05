@@ -20,3 +20,30 @@ export const openFile = async (path, onMissing) => {
     onMissing?.()
   }
 }
+
+const getFilenameFromPath = (path) => {
+  const clean = (path || '').split('?')[0].split('/').pop()
+  return clean ? decodeURIComponent(clean) : 'documento'
+}
+
+export const downloadFile = async (path, filename, onMissing) => {
+  const url = getMediaUrl(path)
+  try {
+    const response = await fetch(url)
+    if (!response.ok) {
+      onMissing?.()
+      return
+    }
+    const blob = await response.blob()
+    const objectUrl = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = objectUrl
+    link.download = filename || getFilenameFromPath(path)
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 500)
+  } catch {
+    onMissing?.()
+  }
+}

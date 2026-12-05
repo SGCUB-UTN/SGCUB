@@ -20,4 +20,5 @@ urlpatterns = [
     path('padron/reporte/', views.padron_documental_pdf, name='padron_documental_pdf'),
     path('zip/<int:persona_id>/', views.download_zip, name='download_zip'),
     path('zip/categoria/<int:categoria_id>/', views.download_categoria_zip, name='download_categoria_zip'),
+    path('zip/liga/<int:liga_id>/', views.download_liga_zip, name='download_liga_zip'),
 ]

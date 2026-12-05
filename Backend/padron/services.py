@@ -15,6 +15,7 @@ from .models import (
     ActualizacionCategoriasEjecucion,
     Categoria,
     Jugador,
+    Liga,
     RecategorizacionEjecucion,
     RecategorizacionResultado,
     get_anio_actual,
@@ -237,10 +238,16 @@ def classify_player(player, ladders, current_year, last_run_year):
     return result
 
 
+ACTIVE_OR_PARTIAL_LEAVE = (
+    Q(estado__nombre=ESTADO_DEPORTIVO_ACTIVO)
+    | ~Q(socio__estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_INACTIVO)
+)
+
+
 def players_to_recategorize():
     return (
         Jugador.objects
-        .filter(Q(estado__nombre=ESTADO_DEPORTIVO_ACTIVO) | ~Q(socio__estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_INACTIVO))
+        .filter(ACTIVE_OR_PARTIAL_LEAVE)
         .select_related("socio__persona__genero", "categoria", "categoria_secundaria")
     )
 
@@ -616,3 +623,52 @@ def update_categories_year(user, executed_by):
         raise
     record_task_history(CATEGORY_UPDATE_TASK, True, started, args=(update.pk,), result=update.registro)
     return update
+
+
+class LeagueScopeError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class LeagueScope:
+    jugadores: object
+    label: str
+    slug: str
+
+
+def name_slug(name):
+    return name.strip().lower().replace(" ", "_")
+
+
+def _scoped_players(jugadores, label, slug, raw_player_ids):
+    if raw_player_ids is None or not str(raw_player_ids).strip():
+        return LeagueScope(jugadores, label, slug)
+    try:
+        player_ids = {int(part) for part in str(raw_player_ids).split(",") if part.strip()}
+    except ValueError:
+        raise LeagueScopeError("Los jugadores seleccionados no son válidos.")
+    if not player_ids:
+        raise LeagueScopeError("Los jugadores seleccionados no son válidos.")
+    return LeagueScope(
+        jugadores.filter(pk__in=player_ids),
+        f"los jugadores filtrados de {label}",
+        f"{slug}_filtrado",
+    )
+
+
+def league_scope(liga: Liga, raw_player_ids):
+    return _scoped_players(
+        liga.jugadores.all(),
+        f"la liga '{liga.nombre}'",
+        f"liga_{name_slug(liga.abreviatura or liga.nombre)}",
+        raw_player_ids,
+    )
+
+
+def category_scope(categoria: Categoria, raw_player_ids):
+    return _scoped_players(
+        Jugador.objects.filter(Q(categoria=categoria) | Q(categoria_secundaria=categoria)).distinct(),
+        f"la categoría '{categoria.nombre}'",
+        f"categoria_{name_slug(categoria.nombre)}",
+        raw_player_ids,
+    )

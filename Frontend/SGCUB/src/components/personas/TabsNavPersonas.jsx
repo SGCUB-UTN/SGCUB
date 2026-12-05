@@ -52,12 +52,19 @@ export default function PersonTabs({ tabs = [], defaultTab, value, onChange, pan
               tabIndex={isSelected ? 0 : -1}
               aria-controls={`panel-${tab.id}`}
               onClick={() => selectTab(tab.id)}
-              className={`relative inline-flex items-center gap-2 px-4 py-3 text-base rounded-t-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60 transition-colors cursor-pointer whitespace-nowrap ${
+              className={`relative inline-flex items-center gap-2 ${tab.shortLabel ? 'px-3 sm:px-4' : 'px-4'} py-3 text-base rounded-t-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60 transition-colors cursor-pointer whitespace-nowrap ${
                 isSelected ? `${tone.text} font-semibold` : `text-on-surface-variant ${tone.hover}`
               }`}
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">{tab.icon}</span>
-              <span>{tab.label}</span>
+              {tab.shortLabel ? (
+                <>
+                  <span className="sm:hidden" aria-hidden="true">{tab.shortLabel}</span>
+                  <span className="sr-only sm:not-sr-only">{tab.label}</span>
+                </>
+              ) : (
+                <span>{tab.label}</span>
+              )}
               {[tab.badge].flat().filter(Boolean).map((badge, index) => (
                 <StatusBadge key={index}
                  badge={badge} />

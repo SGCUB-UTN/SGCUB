@@ -1029,7 +1029,7 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_204_NO_CONTENT, self.client.delete(f"/api/padron/liga/{liga_id}/").status_code)
         self.assertEqual(3, HistorialConfiguracion.objects.filter(seccion="Personas", campo__startswith="Liga").count())
 
-    def test_liga_cuenta_y_lista_activos_y_baja_parcial_sin_baja_completa(self):
+    def test_liga_cuenta_activos_y_baja_parcial_y_lista_todos(self):
         liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
         activo = self.crear_jugador_orm()
         parcial = self.crear_jugador_orm(categoria=activo.categoria)
@@ -1042,8 +1042,11 @@ class PadronViewTests(APITestCase):
         response = self.client.get("/api/padron/liga/")
         self.assertEqual([(liga.pk, 2, True)], [(row["liga_id"], row["cantidad_jugadores"], row["en_uso"]) for row in response.data])
 
-        response = self.client.get("/api/padron/jugador/", {"liga": liga.pk})
-        self.assertEqual({activo.pk, parcial.pk}, {row["jugador_id"] for row in response.data})
+        response = self.client.get("/api/padron/jugador/", {"liga": liga.pk, "vista": "listado"})
+        self.assertEqual(
+            {(activo.pk, None), (parcial.pk, "parcial"), (completa.pk, "completa")},
+            {(row["jugador_id"], row["tipo_baja"]) for row in response.data},
+        )
 
     def test_jugador_post_socio_inexistente(self):
         categoria = self.crear_categoria_orm()
@@ -2895,6 +2898,26 @@ class PlanillasJugadorTests(APITestCase):
         self.assertIn("planilla_jugador_10101010_Messi.pdf", res_pdf["Content-Disposition"])
         self.assertTrue(res_pdf.content.startswith(b"%PDF"))
 
+    def test_exportacion_bloqueada_baja_completa_aunque_tenga_apto(self):
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_baja.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_baja.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+        self.jugador1.socio.deactivate()
+
+        url_estado = reverse("jugador-planilla-estado", args=[self.jugador1.pk])
+        res_estado = self.client.get(url_estado)
+        self.assertEqual(res_estado.status_code, status.HTTP_200_OK)
+        self.assertFalse(res_estado.data["apto_fisico_vigente"])
+
+        url_planilla = reverse("jugador-planilla", args=[self.jugador1.pk])
+        res_pdf = self.client.get(url_planilla)
+        self.assertEqual(res_pdf.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_exportacion_categoria_sin_aptos_falla(self):
         url = reverse("categoria-planillas", args=[self.categoria.pk])
         res = self.client.get(url)
@@ -2919,3 +2942,127 @@ class PlanillasJugadorTests(APITestCase):
         self.assertEqual(res["X-Total-Aptos"], "1")
         self.assertEqual(res["X-Total-Excluidos"], "0")
         self.assertTrue(res.content.startswith(b"%PDF"))
+
+    def test_planillas_incluye_baja_parcial_con_etiqueta_y_soporta_filtro_en_categoria(self):
+        import pypdfium2 as pdfium
+        from padron.models import ESTADO_DEPORTIVO_INACTIVO
+
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_2026.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+        inactivo, _ = EstadoDeportivo.objects.get_or_create(nombre=ESTADO_DEPORTIVO_INACTIVO)
+        self.jugador1.estado = inactivo
+        self.jugador1.save()
+
+        res = self.client.get(
+            reverse("categoria-planillas", args=[self.categoria.pk]),
+            {"jugadores": str(self.jugador1.pk)},
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("planillas_jugadores_categoria_primera_division_filtrado.pdf", res["Content-Disposition"])
+        pdf_doc = pdfium.PdfDocument(res.content)
+        text = "".join(pdf_doc[i].get_textpage().get_text_range() for i in range(len(pdf_doc)))
+        self.assertIn("FICHA DE JUGADOR (BAJA PARCIAL)", text)
+
+    def test_exportacion_liga_sin_aptos_falla(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador1.ligas.add(liga)
+        res = self.client.get(reverse("liga-planillas", args=[liga.pk]))
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("la liga 'Liga Platense'", res.data["detail"])
+
+    def test_exportacion_liga_con_aptos_retorna_pdf_consolidado(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador1.ligas.add(liga)
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_2026.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+
+        res = self.client.get(reverse("liga-planillas", args=[liga.pk]))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("planillas_jugadores_liga_lp.pdf", res["Content-Disposition"])
+        self.assertEqual(res["X-Total-Aptos"], "1")
+        self.assertEqual(res["X-Total-Excluidos"], "0")
+        self.assertTrue(res.content.startswith(b"%PDF"))
+
+    def test_planillas_incluye_baja_parcial_con_etiqueta_y_soporta_filtro_en_categoria(self):
+        import pypdfium2 as pdfium
+        from padron.models import ESTADO_DEPORTIVO_INACTIVO
+
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_2026.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+        inactivo, _ = EstadoDeportivo.objects.get_or_create(nombre=ESTADO_DEPORTIVO_INACTIVO)
+        self.jugador1.estado = inactivo
+        self.jugador1.save()
+
+        res = self.client.get(
+            reverse("categoria-planillas", args=[self.categoria.pk]),
+            {"jugadores": str(self.jugador1.pk)},
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("planillas_jugadores_categoria_primera_division_filtrado.pdf", res["Content-Disposition"])
+        pdf_doc = pdfium.PdfDocument(res.content)
+        text = "".join(pdf_doc[i].get_textpage().get_text_range() for i in range(len(pdf_doc)))
+        self.assertIn("FICHA DE JUGADOR (BAJA PARCIAL)", text)
+
+    def test_exportacion_liga_filtra_por_jugadores(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador1.ligas.add(liga)
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_2026.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+        url = reverse("liga-planillas", args=[liga.pk])
+
+        res = self.client.get(url, {"jugadores": str(self.jugador1.pk)})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn("planillas_jugadores_liga_lp_filtrado.pdf", res["Content-Disposition"])
+
+        res = self.client.get(url, {"jugadores": "999999"})
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("los jugadores filtrados de la liga 'Liga Platense'", res.data["detail"])
+
+    def test_exportacion_liga_con_jugadores_invalidos_falla(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        url = reverse("liga-planillas", args=[liga.pk])
+        res = self.client.get(url, {"jugadores": "1,abc"})
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(res.data["detail"], "Los jugadores seleccionados no son válidos.")
+
+    def test_lista_de_ligas_indica_si_tiene_documentacion(self):
+        liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
+        self.jugador1.ligas.add(liga)
+        res = self.client.get(reverse("liga-list"))
+        self.assertFalse(res.data[0]["tiene_documentacion"])
+
+        doc = self.Documento(
+            persona=self.persona1,
+            tipo_documento=self.tipo_apto,
+            estado_documento=self.estado_vigente,
+            nombre="apto_2026.pdf",
+            fecha_vencimiento=timezone.now() + timedelta(days=90),
+        )
+        doc.archivoUrl.save("apto_2026.pdf", ContentFile(b"%PDF-1.4 mock content"), save=True)
+
+        res = self.client.get(reverse("liga-detail", args=[liga.pk]))
+        self.assertTrue(res.data["tiene_documentacion"])
