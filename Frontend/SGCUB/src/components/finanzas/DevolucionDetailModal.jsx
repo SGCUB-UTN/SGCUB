@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Modal } from '@mantine/core'
+import ViewHistoryButton from '../auditoria/ViewHistoryButton'
 import DownloadComprobanteButton from './DownloadComprobanteButton'
 import WhatsAppComprobanteButton from './WhatsAppComprobanteButton'
 import ReciboDevolucion, { RefundResponsable } from './ReciboDevolucion'
@@ -54,6 +55,7 @@ function DevolucionDetailContent({ devolucion: initialDevolucion, opened, onClos
 
         <div className="shrink-0 pt-3 border-t border-outline-variant/30 flex flex-wrap items-center justify-end gap-2">
           <ViewFinancesButton socio={devolucion.socio} onNavigate={onClose} />
+          <ViewHistoryButton entidad={{ tipo: 'Devolucion', id: devolucion.devolucion_id, etiqueta: devolucion.codigo }} />
           {!readOnly && !cancelled && <CancelRefundButton onClick={() => setCancelling(true)} />}
           {!cancelled && (
             <>

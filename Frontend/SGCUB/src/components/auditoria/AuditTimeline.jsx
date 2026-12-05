@@ -5,6 +5,7 @@ import { ListSkeleton } from '../shared/Skeleton'
 import { TONOS_BADGE } from '../shared/statusTones'
 import { actionIcon, consequencesText, formatFullDate } from './auditFormat'
 import { Amount, ChangesTable, ConsequenceList, People, SUBHEADING_CLASS } from './AuditParts'
+import ViewReceiptButton from './ViewReceiptButton'
 
 export function ConsequencesLoader({ eventoId, count, title }) {
   const [state, setState] = useState({ eventos: null, error: false })
@@ -101,7 +102,12 @@ function TimelineStep({ evento, last, extra }) {
         )}
         {evento.cambios?.length > 0 && <ChangesTable cambios={evento.cambios} />}
         <StepConsequences evento={evento} />
-        {extra}
+        {(extra || evento.comprobante_id) && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {extra}
+            <ViewReceiptButton comprobanteId={evento.comprobante_id} />
+          </div>
+        )}
       </div>
     </li>
   )

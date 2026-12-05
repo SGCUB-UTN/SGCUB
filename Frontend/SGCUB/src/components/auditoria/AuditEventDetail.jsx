@@ -1,15 +1,13 @@
-import { useState } from 'react'
-import { SecondaryButton } from '../personas/tabs/parts'
 import { DetailList } from '../shared/ExpandableRow'
 import { formatPeriod } from '../shared/periodFormat'
 import { LEAVE_TYPES, entityText, formatFullDate } from './auditFormat'
-import AuditHistoryModal from './AuditHistoryModal'
 import { Amount, ChangesTable, People } from './AuditParts'
 import { ConsequencesLoader } from './AuditTimeline'
+import ViewHistoryButton from './ViewHistoryButton'
+import ViewReceiptButton from './ViewReceiptButton'
 
 export default function AuditEventDetail({ evento }) {
   const { detalle, entidad } = evento
-  const [historyOpen, setHistoryOpen] = useState(false)
   const hasHistory = Boolean(entidad && (entidad.id || entidad.etiqueta))
   return (
     <div className="flex flex-col gap-5">
@@ -31,12 +29,10 @@ export default function AuditEventDetail({ evento }) {
       )}
       {evento.cambios?.length > 0 && <ChangesTable cambios={evento.cambios} />}
       {evento.consecuencias_count > 0 && <ConsequencesLoader eventoId={evento.evento_id} count={evento.consecuencias_count} title="Qué hizo el sistema como consecuencia" />}
-      {hasHistory && (
-        <div>
-          <SecondaryButton icon="timeline" onClick={() => setHistoryOpen(true)}>
-            Ver historial de {entityText(entidad)}
-          </SecondaryButton>
-          <AuditHistoryModal entidad={entidad} opened={historyOpen} onClose={() => setHistoryOpen(false)} />
+      {(hasHistory || evento.comprobante_id) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {hasHistory && <ViewHistoryButton entidad={entidad} label={`Ver historial de ${entityText(entidad)}`} />}
+          <ViewReceiptButton comprobanteId={evento.comprobante_id} />
         </div>
       )}
     </div>

@@ -43,22 +43,33 @@ function Summary({ historial }) {
 }
 
 function HistoryContent({ entidad }) {
-  const [state, setState] = useState({ historial: null, error: '' })
+  const [state, setState] = useState({ historial: null, error: '', empty: false })
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
     getHistorialAuditoria(entidad)
-      .then((historial) => active && setState({ historial, error: '' }))
-      .catch((requestError) => active && setState({ historial: null, error: errorMessage(requestError) }))
+      .then((historial) => active && setState({ historial, error: '', empty: false }))
+      .catch((requestError) => active && setState({
+        historial: null,
+        error: errorMessage(requestError),
+        empty: requestError.response?.status === 404,
+      }))
     return () => { active = false }
   }, [entidad, attempt])
 
   const retry = () => {
-    setState({ historial: null, error: '' })
+    setState({ historial: null, error: '', empty: false })
     setAttempt((current) => current + 1)
   }
 
+  if (state.empty) {
+    return (
+      <p className="py-6 text-base text-on-surface-variant">
+        Todavía no hay acciones registradas para esta transacción. Las anteriores a la auditoría unificada no figuran.
+      </p>
+    )
+  }
   if (state.error) return <LoadErrorBanner message={state.error} onRetry={retry} />
   if (!state.historial) return <ListSkeleton label="Cargando el historial..." rows={4} avatar />
 

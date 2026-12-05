@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getEventosAuditoria } from '../../../api/auditoria'
-import AuditHistoryModal from '../../auditoria/AuditHistoryModal'
 import AuditTimeline from '../../auditoria/AuditTimeline'
+import ViewHistoryButton from '../../auditoria/ViewHistoryButton'
 import { entityText } from '../../auditoria/auditFormat'
 import LoadErrorBanner from '../../shared/LoadErrorBanner'
 import SegmentedControl from '../../shared/SegmentedControl'
@@ -35,7 +35,6 @@ export default function HistoryTab({ socioId }) {
   const [state, setState] = useState({ key: null, eventos: [], page: 0, totalPages: 0, error: '' })
   const [attempt, setAttempt] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [history, setHistory] = useState(null)
   const isLoading = state.key !== requestKey
 
   useEffect(() => {
@@ -66,12 +65,7 @@ export default function HistoryTab({ socioId }) {
   const transactionLink = (evento) => {
     const { entidad } = evento
     if (!entidad || PERSON_ENTITIES.has(entidad.tipo) || !(entidad.id || entidad.etiqueta)) return null
-    return (
-      <button type="button" onClick={() => setHistory(entidad)} className={`${TEXT_BUTTON_CLASS} self-start text-base`}>
-        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">timeline</span>
-        Historial de {entityText(entidad)}
-      </button>
-    )
+    return <ViewHistoryButton entidad={entidad} label={`Historial de ${entityText(entidad)}`} variant="text" />
   }
 
   return (
@@ -127,8 +121,6 @@ export default function HistoryTab({ socioId }) {
           )}
         </div>
       )}
-
-      {history && <AuditHistoryModal entidad={history} opened onClose={() => setHistory(null)} />}
     </div>
   )
 }

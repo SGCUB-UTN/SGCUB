@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
@@ -13,7 +14,14 @@ from padron.search import normalize_text, normalized_field
 
 from .catalog import ACTION_MODULES, ROUTINE_ACTIONS, action_tone, automatic_events
 from .models import AccionAuditoriaChoices, EntidadAuditoriaChoices, EventoAuditoria, ModuloAuditoriaChoices
-from .serializers import EventoAuditoriaSerializer, EventoConConsecuenciasSerializer, socio_summary, user_summary
+from .serializers import (
+    EventoAuditoriaSerializer,
+    EventoConConsecuenciasSerializer,
+    receipt_ids,
+    socio_summary,
+    user_summary,
+    with_related,
+)
 
 PAGE_SIZE = 50
 SEARCH_FIELDS = (
@@ -137,6 +145,14 @@ def root_events(params):
     return roots
 
 
+def scholarship_root(scholarship_id):
+    Beca = apps.get_model("finanzas", "Beca")
+    root = scholarship_id
+    while previous := Beca.objects.filter(pk=root).values_list("beca_anterior_id", flat=True).first():
+        root = previous
+    return root
+
+
 @extend_schema(tags=["Auditoría"], responses=EventoAuditoriaSerializer(many=True))
 @api_view(["GET"])
 def evento_list(request):
@@ -152,7 +168,9 @@ def evento_list(request):
     listed = events().filter(pk__in=roots.values("pk")).annotate(consecuencias_count=Count("consecuencias"))
     page = Paginator(listed.order_by("-fecha", "-evento_id"), PAGE_SIZE).get_page(page_number)
     return Response({
-        "results": EventoAuditoriaSerializer(page.object_list, many=True).data,
+        "results": EventoAuditoriaSerializer(
+            page.object_list, many=True, context={"comprobantes": receipt_ids(page.object_list)},
+        ).data,
         "count": page.paginator.count,
         "page": page.number,
         "page_size": PAGE_SIZE,
@@ -164,7 +182,8 @@ def evento_list(request):
 @api_view(["GET"])
 def evento_detail(request, pk):
     event = get_object_or_404(with_consequences(events()), pk=pk)
-    return Response(EventoConConsecuenciasSerializer(event).data)
+    context = {"comprobantes": receipt_ids(with_related([event]))}
+    return Response(EventoConConsecuenciasSerializer(event, context=context).data)
 
 
 @extend_schema(tags=["Auditoría"], responses=EventoConConsecuenciasSerializer(many=True))
@@ -184,6 +203,8 @@ def historial(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    if entity_type == EntidadAuditoriaChoices.BECA and entity_id:
+        entity_id = scholarship_root(entity_id)
     steps = events().filter(entidad_tipo=entity_type)
     steps = steps.filter(entidad_id=entity_id) if entity_id else steps.filter(entidad_id__isnull=True, entidad_etiqueta=label)
     steps = list(with_consequences(steps).order_by("fecha", "evento_id"))
@@ -200,7 +221,9 @@ def historial(request):
             "etiqueta": latest.entidad_etiqueta,
         },
         "socio": socio_summary(socio),
-        "eventos": EventoConConsecuenciasSerializer(steps, many=True).data,
+        "eventos": EventoConConsecuenciasSerializer(
+            steps, many=True, context={"comprobantes": receipt_ids(with_related(steps))},
+        ).data,
     })
 
 

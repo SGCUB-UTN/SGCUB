@@ -11,6 +11,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from unittest.mock import patch
 
+from finanzas.models import Beca, Comprobante, Pago
 from padron.models import Categoria, Docente, Jugador, Persona, Socio
 
 from .catalog import ACTION_MODULES, is_automatic
@@ -494,6 +495,28 @@ class AuditApiTests(APITestCase):
         self.assertEqual([event["evento_id"] for event in response.data["eventos"]], [otorgada.pk, cancelada.pk])
         self.assertEqual(response.data["eventos"][0]["autorizante"]["nombre"], "Carlos Gómez")
         self.assertEqual(response.data["eventos"][1]["causa"]["evento_id"], baja.pk)
+
+    def test_payment_events_bring_their_receipt_and_a_renewed_scholarship_leads_to_its_history(self):
+        pago = Pago.objects.create()
+        comprobante = Comprobante.objects.create(pago=pago, fecha_emision=date(2026, 12, 1), numero=1, monto_total=Decimal("90.00"))
+        cobro = record_event(
+            Modulo.FINANZAS, Accion.PAGO_REGISTRADO, "Cobro", user=self.cajera, entity=AuditEntity(Entidad.PAGO, pago.pk, "C-1"),
+        )
+        original = Beca.objects.create(socio=self.socio, monto=Decimal("100.00"), fecha_aplicacion=date(2026, 10, 1), motivo="Uno")
+        renovada = Beca.objects.create(
+            socio=self.socio, monto=Decimal("50.00"), fecha_aplicacion=date(2026, 11, 1), motivo="Dos", beca_anterior=original,
+        )
+        otorgada = record(user=self.cajera, entity=AuditEntity(Entidad.BECA, original.pk, f"Beca #{original.pk}"))
+
+        listado = self.client.get(reverse("auditoria-eventos")).data["results"]
+        detalle = self.client.get(reverse("auditoria-evento-detail", args=[cobro.pk])).data
+        historial = self.client.get(reverse("auditoria-historial"), {"entidad_tipo": Entidad.BECA, "entidad_id": renovada.pk})
+
+        self.assertEqual({event["evento_id"]: event["comprobante_id"] for event in listado}, {cobro.pk: comprobante.pk, otorgada.pk: None})
+        self.assertEqual(detalle["comprobante_id"], comprobante.pk)
+        self.assertEqual(historial.status_code, 200, historial.data)
+        self.assertEqual(historial.data["entidad"]["id"], original.pk)
+        self.assertEqual([event["evento_id"] for event in historial.data["eventos"]], [otorgada.pk])
 
     def test_history_of_a_catalog_item_by_its_label_and_its_errors(self):
         alta = record_event(

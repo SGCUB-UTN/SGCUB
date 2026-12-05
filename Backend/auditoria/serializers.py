@@ -1,8 +1,27 @@
+from django.apps import apps
 from rest_framework import serializers
 
 from .catalog import action_tone, is_automatic
-from .models import EventoAuditoria
+from .models import EntidadAuditoriaChoices, EventoAuditoria
 from .services import display_name
+
+PAYMENT_ENTITIES = (EntidadAuditoriaChoices.PAGO, EntidadAuditoriaChoices.INGRESO)
+
+
+def receipt_ids(events):
+    payments = {event.entidad_id for event in events if event.entidad_tipo in PAYMENT_ENTITIES and event.entidad_id}
+    if not payments:
+        return {}
+    Comprobante = apps.get_model("finanzas", "Comprobante")
+    return dict(Comprobante.objects.filter(pago_id__in=payments).values_list("pago_id", "comprobante_id"))
+
+
+def with_related(events):
+    return [
+        related
+        for event in events
+        for related in (event, *([event.causa] if event.causa_id else []), *event.consecuencias.all())
+    ]
 
 
 def user_summary(user, name=""):
@@ -34,6 +53,7 @@ class EventoAuditoriaSerializer(serializers.ModelSerializer):
     socio = serializers.SerializerMethodField()
     entidad = serializers.SerializerMethodField()
     consecuencias_count = serializers.SerializerMethodField()
+    comprobante_id = serializers.SerializerMethodField()
 
     class Meta:
         model = EventoAuditoria
@@ -58,6 +78,7 @@ class EventoAuditoriaSerializer(serializers.ModelSerializer):
             "consecuencias_count",
             "cambios",
             "detalle",
+            "comprobante_id",
         ]
 
     def get_tono(self, event):
@@ -92,6 +113,14 @@ class EventoAuditoriaSerializer(serializers.ModelSerializer):
         count = getattr(event, "consecuencias_count", None)
         return count if count is not None else event.consecuencias.count()
 
+    def get_comprobante_id(self, event):
+        if event.entidad_tipo not in PAYMENT_ENTITIES or not event.entidad_id:
+            return None
+        receipts = self.context.get("comprobantes")
+        if receipts is None:
+            receipts = receipt_ids([event])
+        return receipts.get(event.entidad_id)
+
 
 class EventoConConsecuenciasSerializer(EventoAuditoriaSerializer):
     causa = serializers.SerializerMethodField()
@@ -101,10 +130,10 @@ class EventoConConsecuenciasSerializer(EventoAuditoriaSerializer):
         fields = [*EventoAuditoriaSerializer.Meta.fields, "causa", "consecuencias"]
 
     def get_causa(self, event):
-        return EventoAuditoriaSerializer(event.causa).data if event.causa_id else None
+        return EventoAuditoriaSerializer(event.causa, context=self.context).data if event.causa_id else None
 
     def get_consecuencias(self, event):
-        return EventoAuditoriaSerializer(event.consecuencias.all(), many=True).data
+        return EventoAuditoriaSerializer(event.consecuencias.all(), many=True, context=self.context).data
 
     def get_consecuencias_count(self, event):
         return len(event.consecuencias.all())
