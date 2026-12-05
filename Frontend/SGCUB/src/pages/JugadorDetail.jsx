@@ -11,6 +11,7 @@ import PersonalDataTab from '../components/personas/tabs/PersonalDataTab'
 import FamilyTab from '../components/personas/tabs/FamilyTab'
 import { FinancialStatement } from '../components/personas/tabs/FinancialTab'
 import DocumentationTab from '../components/personas/tabs/DocumentationTab'
+import HistoryTab from '../components/personas/tabs/HistoryTab'
 import { EmptyState } from '../components/personas/tabs/parts'
 import { LoadingFile, ErrorFile } from '../components/personas/FileStatus'
 import { exemptCategory, memberStatuses } from '../components/personas/profileStatus'
@@ -337,6 +338,14 @@ function JugadorDetail() {
       content: socio.socio_id
         ? <FinancialStatement socio={socio} finances={finances} exemptCategory={categoriaExenta} readOnly={!activo} />
         : <EmptyState icon="account_balance_wallet" title="Sin datos de socio" description="El jugador no tiene un socio asociado." />,
+    },
+    {
+      id: 'historial',
+      label: 'Historial',
+      icon: 'history',
+      content: socio.socio_id
+        ? <HistoryTab socioId={socio.socio_id} />
+        : <EmptyState icon="history" title="Sin datos de socio" description="El jugador no tiene un socio asociado." />,
     },
   ]
 

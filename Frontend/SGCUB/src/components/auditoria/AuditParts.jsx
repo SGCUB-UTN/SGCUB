@@ -34,8 +34,12 @@ function PersonName({ persona }) {
   )
 }
 
+const CATEGORY_ORIGINS = { manual: 'Cambio manual', automatica: 'Recategorización automática' }
+
 export function People({ evento }) {
   const { usuario, autorizante } = evento
+  const origin = CATEGORY_ORIGINS[evento.detalle?.origen]
+  if (origin) return <span className="text-on-surface-variant">{origin}</span>
   if (!usuario && !autorizante) return <span className="text-on-surface-variant">Sistema</span>
   return (
     <span className="flex flex-col gap-1">

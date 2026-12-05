@@ -126,16 +126,10 @@ export default function FamilyTab({
     ))
     if (duplicated) throw new Error(`Esta persona ya figura entre los contactos del ${etiquetaTitular}.`)
   }
-
-  const description = mostrarResponsableLegal
-    ? `Personas vinculadas al ${etiquetaTitular} para notificaciones y responsabilidad legal`
-    : `Personas vinculadas al ${etiquetaTitular} para notificaciones y contacto de emergencia`
-
   return (
     <div className="flex flex-col">
       <TabHeader
         title="Familiares y contactos"
-        description={description}
       />
 
       <div className={`mt-6 ${TAB_CARD_CLASS}`}>

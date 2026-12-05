@@ -6,6 +6,7 @@ import PersonHeader, { ActivateButton, DeactivateButton, LockedProfileNotice, Pa
 import PersonTabs from '../components/personas/TabsNavPersonas'
 import PersonalDataTab from '../components/personas/tabs/PersonalDataTab'
 import { FinancialStatement } from '../components/personas/tabs/FinancialTab'
+import HistoryTab from '../components/personas/tabs/HistoryTab'
 import { LoadingFile, ErrorFile } from '../components/personas/FileStatus'
 import { memberStatuses } from '../components/personas/profileStatus'
 import { yearsSince, isActiveStatus, formatDni, formatDate, formatNumber, yearsText, getErrorMessage } from '../components/personas/format'
@@ -160,6 +161,12 @@ function SocioDetail() {
       icon: 'account_balance_wallet',
       badge: cuotaBadges,
       content: <FinancialStatement socio={socio} finances={finances} readOnly={!activo} />,
+    },
+    {
+      id: 'historial',
+      label: 'Historial',
+      icon: 'history',
+      content: <HistoryTab socioId={socio.socio_id} />,
     },
   ]
 
