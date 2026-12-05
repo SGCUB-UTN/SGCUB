@@ -6,7 +6,7 @@ const DOCUMENTACION = 'documentacion'
 
 const excludedDescription = (excluded) => {
   if (excluded <= 0) return undefined
-  return `Se ${excluded === 1 ? 'omitió' : 'omitieron'} ${excluded} jugador${excluded > 1 ? 'es' : ''} sin apto físico vigente.`
+  return `No se descargaron todas las planillas: se ${excluded === 1 ? 'omitió' : 'omitieron'} ${excluded} jugador${excluded > 1 ? 'es' : ''} sin apto físico vigente.`
 }
 
 const expiredDocsDescription = (expired) => {
@@ -25,17 +25,19 @@ export default function useBulkDownloads(source) {
     try {
       if (kind === PLANILLAS) {
         const res = await source.planillas(target)
+        const excluded = Number(res?.totalExcluidos || 0)
         showToast({
-          tone: 'success',
+          tone: excluded > 0 ? 'warning' : 'success',
           title: `Planillas de ${label} descargadas`,
-          description: excludedDescription(Number(res?.totalExcluidos || 0)),
+          description: excludedDescription(excluded),
         })
       } else {
         const res = await source.documentacion(target)
+        const expired = Number(res?.totalVencidos || 0)
         showToast({
-          tone: 'success',
+          tone: expired > 0 ? 'warning' : 'success',
           title: `Documentación de ${label} descargada`,
-          description: expiredDocsDescription(Number(res?.totalVencidos || 0)),
+          description: expiredDocsDescription(expired),
         })
       }
     } catch (err) {

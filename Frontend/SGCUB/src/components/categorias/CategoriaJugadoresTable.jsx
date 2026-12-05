@@ -146,12 +146,12 @@ function CategoriaJugadoresTable({ jugadores, categoria }) {
           </div>
           <FilterSelect
             className={FILTER_CLASS}
-            width="sm:w-40"
+            width="sm:w-32"
             value={league}
             onChange={(event) => setLeague(event.target.value)}
             aria-label="Filtrar por liga"
           >
-            <option value={ALL}>Todas las ligas</option>
+            <option value={ALL}>Ligas</option>
             {leagues.map((liga) => <option key={liga.liga_id} value={String(liga.liga_id)}>{liga.abreviatura || liga.nombre}</option>)}
             {hasPlayersWithoutLeague && <option value={NO_LEAGUE}>Sin liga</option>}
           </FilterSelect>
