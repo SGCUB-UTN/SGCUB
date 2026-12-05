@@ -84,7 +84,7 @@ export default function Sidebar({ collapsed, onToggle, mobile = false, mobileOpe
   const padronActive = matches(['/padron/socios', '/padron/jugadores', '/padron/docentes', '/padron/categorias', '/padron/ligas', '/docentes', '/categorias']);
   const comunicacionesActive = matches(['/comunicaciones']);
   const reportesActive = matches(['/padron/reportes', '/morosidad', '/becados']);
-  const ajustesActive = matches(['/usuarios', '/automatizaciones', '/configuracion', '/auditoria']);
+  const ajustesActive = matches(['/usuarios', '/automatizaciones', '/configuracion']);
 
   const [openSections, setOpenSections] = useState({
     finanzas: finanzasActive,
@@ -318,6 +318,13 @@ export default function Sidebar({ collapsed, onToggle, mobile = false, mobileOpe
               </div>
             </details>
 
+            <NavLink to="/auditoria" className={({ isActive }) => `app-sidebar-link app-sidebar-section flex items-center justify-between px-space-sm py-2 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-medium transition-colors ${isActive ? 'app-sidebar-section--active' : ''}`}>
+              <div className="flex items-center gap-space-sm">
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">history</span>
+                <span className="app-sidebar-label text-base font-semibold text-on-surface">Auditoría</span>
+              </div>
+            </NavLink>
+
             <details
               open={openSections.ajustes}
               onToggle={(e) => {
@@ -350,12 +357,6 @@ export default function Sidebar({ collapsed, onToggle, mobile = false, mobileOpe
                   <span className="app-sidebar-subitem-main">
                     <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">autorenew</span>
                     <span className="app-sidebar-label text-base">Automatizaciones</span>
-                  </span>
-                </NavLink>
-                <NavLink to="/auditoria" className={({ isActive }) => `app-sidebar-link flex items-center justify-between px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors ${isActive ? 'app-sidebar-link--active' : ''}`}>
-                  <span className="app-sidebar-subitem-main">
-                    <span className="app-sidebar-subitem-icon material-symbols-outlined" aria-hidden="true">history</span>
-                    <span className="app-sidebar-label text-base">Auditoría</span>
                   </span>
                 </NavLink>
               </div>

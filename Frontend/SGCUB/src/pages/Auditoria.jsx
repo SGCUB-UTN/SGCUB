@@ -8,7 +8,7 @@ import LoadErrorBanner from '../components/shared/LoadErrorBanner'
 import PageHeader from '../components/shared/PageHeader'
 import ReportExportMenu from '../components/shared/ReportExportMenu'
 import SectionHeading from '../components/shared/SectionHeading'
-import { HeadingSkeleton, LineSkeletons, SkeletonStatus, TableSkeletonRows } from '../components/shared/Skeleton'
+import { HeadingSkeleton, SkeletonBlock, SkeletonStatus, TableSkeletonRows } from '../components/shared/Skeleton'
 import TablePagination from '../components/shared/TablePagination'
 import { formatCount } from '../components/cuota/cuotaPeriod'
 import { PANEL_BODY_CLASS, PANEL_CLASS, PANEL_HEADING_CLASS } from '../components/shared/panel'
@@ -23,7 +23,18 @@ const errorMessage = (requestError, fallback) => {
 function FiltersSkeleton() {
   return (
     <SkeletonStatus label="Cargando los filtros...">
-      <LineSkeletons count={3} className="flex flex-col gap-4" />
+      <div className="flex flex-col gap-6">
+        <SkeletonBlock className="h-10 w-full sm:max-w-xl" />
+        <div className="grid gap-x-10 gap-y-6 md:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((group) => (
+            <div key={group} className="flex flex-col gap-3">
+              <SkeletonBlock soft className="h-3.5 w-16" />
+              <SkeletonBlock className="h-10 w-full" />
+              <SkeletonBlock className="h-10 w-full" />
+            </div>
+          ))}
+        </div>
+      </div>
     </SkeletonStatus>
   )
 }
@@ -107,7 +118,7 @@ function Auditoria() {
     <div className="w-full flex flex-col gap-5 pb-8">
       <div>
         <PageHeader
-          breadcrumb={[{ label: 'Ajustes' }, { label: 'Auditoría' }]}
+          breadcrumb={[{ label: 'Auditoría' }]}
           title="Auditoría"
           actions={<ReportExportMenu onExport={exportAs} disabled={isLoading || !data?.count} />}
         />

@@ -3,12 +3,12 @@ import { useId } from 'react'
 // Select de las barras de filtros. La flecha nativa queda pegada al borde e ignora el padding,
 // así que se oculta (appearance-none) y se dibuja una propia con margen a la derecha.
 // `etiqueta` muestra un texto fijo a la izquierda (p. ej. "Estado:") para que se entienda qué filtra.
-export default function FilterSelect({ etiqueta, className = '', width, children, ...props }) {
+export default function FilterSelect({ etiqueta, labelClassName = '', className = '', width, children, ...props }) {
   const id = useId()
   return (
     <div className={`flex items-center gap-2 w-full min-w-0 max-w-full ${width ?? 'sm:w-auto'}`}>
       {etiqueta && (
-        <label htmlFor={id} className="text-base font-medium text-on-surface-variant whitespace-nowrap">
+        <label htmlFor={id} className={`text-base font-medium text-on-surface-variant whitespace-nowrap ${labelClassName}`}>
           {etiqueta}
         </label>
       )}
