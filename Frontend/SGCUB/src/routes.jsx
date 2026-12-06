@@ -36,6 +36,7 @@ import NotificacionDetail from './pages/NotificacionDetail'
 import Automatizaciones from './pages/Automatizaciones'
 import RecategorizacionRevision from './pages/RecategorizacionRevision'
 import Configuracion from './pages/Configuracion'
+import Auditoria from './pages/Auditoria'
 import NotFound from './pages/NotFound'
 export const router = createBrowserRouter([
   {
@@ -194,6 +195,10 @@ export const router = createBrowserRouter([
           {
             path: 'usuarios',
             element: <Usuarios />,
+          },
+          {
+            path: 'auditoria',
+            element: <Auditoria />,
           },
           {
             path: 'automatizaciones',

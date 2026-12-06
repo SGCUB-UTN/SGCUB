@@ -7,7 +7,7 @@ from drf_spectacular.utils import extend_schema
 from django.db.models import Max, OuterRef, Subquery
 
 from configuracion.models import ConfiguracionGeneral
-from configuracion.services import Seccion, record_catalog_update, record_change
+from configuracion.services import Seccion, record_catalog_created, record_catalog_deleted, record_catalog_update
 
 from padron.models import Persona
 from padron.services import LeagueScopeError, league_scope, name_slug
@@ -105,7 +105,7 @@ def tipo_documento_list(request):
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     tipo = serializer.save()
-    record_change(Seccion.DOCUMENTACION, f"Tipo de documento {tipo.nombre}", "", "Alta", request_user(request))
+    record_catalog_created(Seccion.DOCUMENTACION, f"Tipo de documento {tipo.nombre}", request_user(request))
     return Response(TipoDocumentoSerializer(tipo).data, status=status.HTTP_201_CREATED)
 
 
@@ -125,7 +125,7 @@ def tipo_documento_detail(request, pk):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         tipo.delete()
-        record_change(Seccion.DOCUMENTACION, f"Tipo de documento {tipo.nombre}", "Existente", "Eliminado", request_user(request))
+        record_catalog_deleted(Seccion.DOCUMENTACION, f"Tipo de documento {tipo.nombre}", request_user(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     before = {field: getattr(tipo, field) for field in DOCUMENT_TYPE_FIELDS}
@@ -165,7 +165,7 @@ def create_template(request, tipo_id):
         titulo=tipo.nombre,
         talon_leyenda=default_template_legend(tipo.nombre),
     )
-    record_change(Seccion.DOCUMENTACION, f"Plantilla {tipo.nombre}", "", "Alta", request_user(request))
+    record_catalog_created(Seccion.DOCUMENTACION, f"Plantilla {tipo.nombre}", request_user(request))
     return Response(PlantillaDocumentoSerializer(plantilla).data, status=status.HTTP_201_CREATED)
 
 
@@ -197,7 +197,7 @@ def plantilla_documento_detail(request, pk):
         return Response(PlantillaDocumentoSerializer(plantilla).data)
     if request.method == "DELETE":
         plantilla.delete()
-        record_change(Seccion.DOCUMENTACION, label, "Existente", "Eliminada", request_user(request))
+        record_catalog_deleted(Seccion.DOCUMENTACION, label, request_user(request), "Eliminada")
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     before = {field: getattr(plantilla, field) for field in TEMPLATE_FIELDS}

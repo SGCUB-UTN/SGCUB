@@ -1,7 +1,6 @@
 from django.contrib import admin
 
-from .models import ConfiguracionGeneral, HistorialConfiguracion
+from .models import ConfiguracionGeneral
 
 
 admin.site.register(ConfiguracionGeneral)
-admin.site.register(HistorialConfiguracion)

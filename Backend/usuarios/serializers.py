@@ -53,6 +53,19 @@ def _to_drf_error(validator, value):
         raise serializers.ValidationError(error.messages)
 
 
+class AuthorizerField(serializers.PrimaryKeyRelatedField):
+    default_error_messages = {
+        "required": "Elegí quién autoriza.",
+        "null": "Elegí quién autoriza.",
+        "does_not_exist": "El usuario elegido no existe o está dado de baja.",
+        "incorrect_type": "El usuario elegido no es válido.",
+    }
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("queryset", User.objects.filter(is_active=True))
+        super().__init__(**kwargs)
+
+
 class AutorizanteSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     full_name = serializers.SerializerMethodField()

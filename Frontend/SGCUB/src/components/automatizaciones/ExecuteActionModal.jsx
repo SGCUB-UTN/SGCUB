@@ -37,6 +37,7 @@ function ExecuteActionForm({ id, description, confirmLabel, confirmIcon, savingL
           id={`${id}-executed-by`}
           value={executedBy}
           onChange={setExecutedBy}
+          by="name"
           invalid={showErrors && Boolean(executedByError)}
         />
       </Campo>

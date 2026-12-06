@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cancelBeca } from '../../api/becas'
+import ViewHistoryButton from '../auditoria/ViewHistoryButton'
 import DataTable from '../shared/DataTable'
 import TablePagination from '../shared/TablePagination'
 import usePagination from '../../hooks/usePagination'
@@ -193,6 +194,9 @@ function BenefitDetail({ row }) {
         </DetailSection>
       )}
       {row.cancellation && <CancellationDetail row={row} />}
+      {isScholarship && (
+        <ViewHistoryButton entidad={{ tipo: 'Beca', id: row.target.beca.beca_id }} label="Ver historial de la beca" variant="text" />
+      )}
     </div>
   )
 }

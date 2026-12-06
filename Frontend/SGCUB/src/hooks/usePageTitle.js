@@ -22,6 +22,7 @@ const TITLES = [
   ['/usuarios', 'Usuarios'],
   ['/configuracion', 'Configuración'],
   ['/automatizaciones', 'Automatizaciones'],
+  ['/auditoria', 'Auditoría'],
 ]
 
 const findTitle = (pathname) => {

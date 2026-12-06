@@ -6,14 +6,22 @@ from django.db import transaction
 from django.db.models import Max, Prefetch, Q, Sum
 from django.utils import timezone
 
+from auditoria.models import AccionAuditoriaChoices as Accion
+from auditoria.services import current_user
 from padron.contacts import family_contacts
 from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
 from .allocation import allocate_payment, charge_order, concept_totals
-from .audit import record_transaction
+from .audit import (
+    configuration_entity,
+    cuota_entity,
+    payment_entity,
+    record_transaction,
+    refund_entity,
+    scholarship_entity,
+)
 from .generators import PERIOD_FORMAT, GeneradorItemsCuota, benefit_reason, exempt_category, scholarships_for_period
 from .models import (
-    AccionAuditoriaChoices as Accion,
     Beca,
     Comprobante,
     ConceptoItemChoices,
@@ -198,7 +206,7 @@ def create_cuota(socio, period, first_due_date=None, second_due_date=None, confi
         user,
         socio=socio,
         amount=amount,
-        reference=f"Cuota {period}",
+        entity=cuota_entity(cuota),
         detail={"cuota_id": cuota.pk, "items": [{"concepto": item.concepto, "monto": item.monto} for item in items]},
     )
     if amount <= 0:
@@ -348,7 +356,7 @@ def cancel_scholarships_on_leave(socio, user=None):
         scholarship.save(update_fields=[
             "estado", "fecha_cancelacion", "motivo_cancelacion", "cancelado_por", "usuario_cancelacion",
         ])
-        record_scholarship(Accion.BECA_CANCELADA, scholarship, "Baja del socio", actor, user, socio)
+        record_scholarship(Accion.BECA_CANCELADA, scholarship, "Baja del socio", user, user, socio)
     return len(active)
 
 
@@ -373,6 +381,7 @@ def annul_cuotas_after_leave(socio, user=None):
 
 
 def sync_cuotas_with_member_state(socio_id, user=None):
+    user = user or current_user()
     socio = Socio.objects.get(pk=socio_id)
     if socio.is_inactive:
         return annul_cuotas_after_leave(socio, user)
@@ -413,11 +422,12 @@ def stop_sports_charge(socio_id, from_period, user=None):
         _refresh_cuota_after_items_change(cuota, socio_id, "Beca recalculada por la baja deportiva", user=user)
         record_transaction(
             Accion.ITEM_ANULADO,
-            f"Cuota deportiva quitada de la cuota {cuota.periodo}: {SPORTS_LEAVE_REASON.lower()}",
+            f"Cuota deportiva quitada de la cuota {cuota.periodo}",
             user,
             socio=cuota.movimiento.cuenta_corriente.socio,
             amount=sum((item.monto for item in items), Decimal("0.00")),
-            reference=f"Cuota {cuota.periodo}",
+            reason=SPORTS_LEAVE_REASON,
+            entity=cuota_entity(cuota),
             detail={"cuota_id": cuota.pk, "item_cuota_ids": [item.pk for item in items]},
         )
         updated += 1
@@ -506,7 +516,7 @@ def issue_settlement_receipt(cuota, user=None):
         user,
         socio=account.socio,
         amount=Decimal("0.00"),
-        reference=receipt_code(receipt),
+        entity=payment_entity(payment, receipt_code(receipt)),
         detail={"pago_id": payment.pk, "cuota_id": cuota.pk},
     )
     return receipt
@@ -532,7 +542,7 @@ def delete_cuota(cuota, user=None):
         user,
         socio=account.socio,
         amount=movement.monto,
-        reference=f"Cuota {cuota.periodo}",
+        entity=cuota_entity(cuota),
         detail={"cuota_id": cuota.pk},
     )
     Imputacion.objects.filter(movimiento_destino=movement).update(periodo=cuota.periodo, movimiento_destino=None)
@@ -543,6 +553,10 @@ def user_name(user):
     if user is None:
         return "Sistema"
     return (user.get_full_name().strip() or user.username)[:120]
+
+
+def authorizer_name(authorizer):
+    return authorizer[:120] if isinstance(authorizer, str) else user_name(authorizer)
 
 
 def affected_cuotas(period):
@@ -579,7 +593,7 @@ def update_cuota_amounts(cuota, configuration, reason, authorized_by, user):
                 fecha_aplicacion=item.fecha_aplicacion,
                 monto=amount,
                 motivo=benefit_reason(reason),
-                autorizado_por=authorized_by,
+                autorizado_por=authorizer_name(authorized_by),
             )
             changed = True
     return changed
@@ -687,7 +701,7 @@ def notificar_modificacion_cuota_evento(cuota, motivo, nuevo_monto=None):
 def apply_configuration_to_cuota(cuota_id, configuration, user=None):
     cuota = lock_cuota(cuota_id)
     reason = f"Actualización de la configuración vigente desde {configuration.periodo_vigencia}"
-    authorized_by = user_name(user)
+    authorized_by = user
     amounts_changed = update_cuota_amounts(cuota, configuration, reason, authorized_by, user)
     dates_changed = update_cuota_due_dates(cuota, configuration, reason, authorized_by, user)
     if not (amounts_changed or dates_changed):
@@ -708,20 +722,34 @@ def apply_configuration_to_cuota(cuota_id, configuration, user=None):
 
 
 @transaction.atomic
-def create_configuration_version(parameters, user=None, responsable=""):
+def create_configuration_version(parameters, user=None, responsable="", reverted=None):
     """Creates the version and updates every unpaid cuota (partially paid included) it applies to."""
-    configuration = ConfiguracionFinanciera.objects.create(**parameters, usuario_creacion=user, responsable=responsable[:120])
+    configuration = ConfiguracionFinanciera.objects.create(
+        **parameters, usuario_creacion=user, responsable=authorizer_name(responsable),
+    )
     configuration.cuotas_actualizadas = sum(
         apply_configuration_to_cuota(cuota_id, configuration, user)
         for cuota_id in affected_cuotas(configuration.periodo_vigencia).values_list("pk", flat=True)
     )
     configuration.save(update_fields=["cuotas_actualizadas"])
+    updated = f"{configuration.cuotas_actualizadas} cuotas actualizadas"
+    if reverted is None:
+        action = Accion.CONFIGURACION_VERSIONADA
+        description = f"Configuración vigente desde {configuration.periodo_vigencia}; {updated}"
+    else:
+        action = Accion.CONFIGURACION_REVERTIDA
+        description = f"Configuración desde {configuration.periodo_vigencia} revertida a la versión anterior; {updated}"
     record_transaction(
-        Accion.CONFIGURACION_VERSIONADA,
-        f"Configuración vigente desde {configuration.periodo_vigencia}; {configuration.cuotas_actualizadas} cuotas actualizadas",
+        action,
+        description,
         user,
         responsable,
-        detail={"configuracion_id": configuration.pk, **configuration.parameters()},
+        entity=configuration_entity(reverted or configuration),
+        detail={
+            "configuracion_id": configuration.pk,
+            **({"configuracion_revertida_id": reverted.pk} if reverted else {}),
+            **configuration.parameters(),
+        },
     )
     return configuration
 
@@ -736,7 +764,8 @@ def revert_configuration_version(version, user=None, responsable=""):
     return create_configuration_version(
         parameters,
         user=user,
-        responsable=(responsable or version.responsable or user_name(user))[:120],
+        responsable=responsable or version.responsable or user,
+        reverted=version,
     )
 
 
@@ -1206,17 +1235,18 @@ def waive_late_fees(cuotas, reason, authorized_by, socio, user=None):
             fecha_aplicacion=timezone.localdate(),
             monto=amount,
             motivo=benefit_reason(reason),
-            autorizado_por=authorized_by,
+            autorizado_por=authorizer_name(authorized_by),
         )
         sync_cuota_charge(cuota)
         record_transaction(
             Accion.CONDONACION_MORA,
-            f"Recargo por mora de la cuota {cuota.periodo} condonado: {reason}",
+            f"Recargo por mora de la cuota {cuota.periodo} condonado",
             user,
             authorized_by,
             socio=socio,
             amount=amount,
-            reference=f"Cuota {cuota.periodo}",
+            reason=reason,
+            entity=cuota_entity(cuota),
         )
 
 
@@ -1224,9 +1254,11 @@ def payment_methods_detail(payment_methods):
     return [{"medio_de_pago": method["medio_de_pago"], "monto": method["monto"]} for method in payment_methods]
 
 
-def discount_payment_items(cuotas, item_ids, socio, user):
-    if not item_ids:
+def discount_payment_items(cuotas, discount, socio, user):
+    if not discount:
         return
+
+    item_ids, reason, authorized_by = discount["item_cuota_ids"], discount["motivo"], discount["autorizado_por"]
 
     items = list(
         ItemCuota.objects.select_for_update()
@@ -1258,24 +1290,25 @@ def discount_payment_items(cuotas, item_ids, socio, user):
 
         for item in selected_items:
             label = item.motivo or item.get_concepto_display()
-            reason = benefit_reason(f"Descuento por quitar: {label}")
             ItemCuota.objects.create(
                 cuota=cuota,
                 concepto=ConceptoItemChoices.DESCUENTO_UNICO,
                 es_descuento=True,
                 fecha_aplicacion=timezone.localdate(),
                 monto=item.monto,
-                motivo=reason,
-                autorizado_por="",
+                motivo=benefit_reason(reason),
+                autorizado_por=authorizer_name(authorized_by),
             )
             record_transaction(
                 Accion.DESCUENTO_ASIGNADO,
                 f"Detalle de {label.lower()} descontado de la cuota {cuota.periodo}",
                 user,
+                authorized_by,
                 socio=socio,
                 amount=item.monto,
-                reference=f"Cuota {cuota.periodo}",
-                detail={"cuota_id": cuota.pk, "item_cuota_id": item.pk, "motivo": reason},
+                reason=reason,
+                entity=cuota_entity(cuota),
+                detail={"cuota_id": cuota.pk, "item_cuota_id": item.pk},
             )
         sync_cuota_charge(cuota)
 
@@ -1283,7 +1316,7 @@ def discount_payment_items(cuotas, item_ids, socio, user):
 @transaction.atomic
 def register_payment(
     socio_id, cuota_ids, payment_methods, total, note="", user=None, late_fee_waiver=None, credit_note=None,
-    item_cuota_ids_descuento=None,
+    item_discount=None,
 ):
     """Registers a payment of cuotas. `credit_note` refunds, in the same operation, the excess of a
     payment reverted to be charged again: {comprobante_id, monto, medio_de_pago, motivo, responsable}.
@@ -1295,7 +1328,7 @@ def register_payment(
     if late_fee_waiver:
         waived = [cuota for cuota in cuotas if cuota.pk in set(late_fee_waiver["cuota_ids"])]
         waive_late_fees(waived, late_fee_waiver["motivo"], late_fee_waiver["autorizado_por"], account.socio, user)
-    discount_payment_items(cuotas, item_cuota_ids_descuento or [], account.socio, user)
+    discount_payment_items(cuotas, item_discount, account.socio, user)
     cuotas = lock_account_cuotas(account, cuota_ids)
     pending = pending_amounts(cuotas)
     payable_cuotas = [cuota for cuota in cuotas if pending[cuota.pk] > 0]
@@ -1318,7 +1351,7 @@ def register_payment(
         user,
         socio=account.socio,
         amount=total,
-        reference=receipt_code(receipt),
+        entity=payment_entity(payment, receipt_code(receipt)),
         detail={
             "pago_id": payment.pk,
             "medios": payment_methods_detail(payment_methods),
@@ -1362,7 +1395,7 @@ def register_income(socio_id, concept, payment_methods, total, user=None):
         user,
         socio=account.socio,
         amount=total,
-        reference=receipt_code(receipt),
+        entity=payment_entity(payment, receipt_code(receipt), income=True),
         detail={"pago_id": payment.pk, "medios": payment_methods_detail(payment_methods)},
     )
     try:
@@ -1417,7 +1450,7 @@ def revert_payment(payment_id, reason, responsable, user=None, today=None, outco
     payment.estado_pago = EstadoPagoChoices.ANULADO
     payment.motivo_anulacion = reason
     payment.fecha_anulacion = timezone.now()
-    payment.responsable_anulacion = responsable[:120]
+    payment.responsable_anulacion = authorizer_name(responsable)
     payment.usuario_anulacion = user
     payment.save(update_fields=[
         "estado_pago", "motivo_anulacion", "fecha_anulacion", "responsable_anulacion", "usuario_anulacion",
@@ -1434,12 +1467,13 @@ def revert_payment(payment_id, reason, responsable, user=None, today=None, outco
 
     record_transaction(
         Accion.INGRESO_ANULADO if income else Accion.PAGO_REVERTIDO,
-        f"{'Ingreso ' + movement.concepto if income else 'Pago de cuotas ' + ', '.join(cuota.periodo for cuota in cuotas)} anulado: {reason}",
+        f"{'Ingreso ' + movement.concepto if income else 'Pago de cuotas ' + ', '.join(cuota.periodo for cuota in cuotas)} anulado",
         user,
         responsable,
         socio=account.socio,
         amount=receipt.monto_total,
-        reference=receipt_code(receipt),
+        reason=reason,
+        entity=payment_entity(payment, receipt_code(receipt), income=income),
         detail={"pago_id": payment.pk, "cuotas": [cuota.periodo for cuota in cuotas], "desenlace": outcome or None},
     )
     if refund_method:
@@ -1472,17 +1506,19 @@ def create_refund(kind, account, concept, amount, payment_method, responsable, u
         concepto=concept[:200],
         monto=amount,
         medio_de_pago=payment_method,
-        responsable=responsable[:120],
+        responsable=authorizer_name(responsable),
         usuario=user,
     )
     record_transaction(
         Accion.NOTA_CREDITO_EMITIDA if kind == TipoDevolucionChoices.NOTA_CREDITO else Accion.DEVOLUCION_REGISTRADA,
-        f"{refund.get_tipo_display()}: {concept}",
+        f"{refund.get_tipo_display()} sobre el comprobante {receipt_code(cancelled_receipt)}"
+        if cancelled_receipt else refund.get_tipo_display(),
         user,
         responsable,
         socio=account.socio,
         amount=amount,
-        reference=refund_code(refund),
+        reason=concept,
+        entity=refund_entity(refund, refund_code(refund)),
         detail={
             "devolucion_id": refund.pk,
             "medio_de_pago": payment_method,
@@ -1532,19 +1568,20 @@ def cancel_refund(refund_id, reason, responsable, user=None):
     refund.estado = EstadoDevolucionChoices.CANCELADA
     refund.fecha_cancelacion = timezone.now()
     refund.motivo_cancelacion = reason[:200]
-    refund.cancelado_por = responsable[:120]
+    refund.cancelado_por = authorizer_name(responsable)
     refund.usuario_cancelacion = user
     refund.save(update_fields=[
         "estado", "fecha_cancelacion", "motivo_cancelacion", "cancelado_por", "usuario_cancelacion",
     ])
     record_transaction(
         Accion.DEVOLUCION_CANCELADA,
-        f"{refund.get_tipo_display()} cancelada: {reason}",
+        f"{refund.get_tipo_display()} cancelada",
         user,
         responsable,
         socio=refund.cuenta_corriente.socio,
         amount=refund.monto,
-        reference=refund_code(refund),
+        reason=reason,
+        entity=refund_entity(refund, refund_code(refund)),
         detail={
             "devolucion_id": refund.pk,
             "comprobante_anulado": receipt_code(refund.comprobante_anulado) if refund.comprobante_anulado_id else None,
@@ -1641,7 +1678,7 @@ def apply_cuota_surcharges(cuota_id, today=None, configuration=None, user=None):
                 user,
                 socio=cuota.movimiento.cuenta_corriente.socio,
                 amount=item.monto,
-                reference=f"Cuota {cuota.periodo}",
+                entity=cuota_entity(cuota),
                 detail={"cuota_id": cuota.pk, "vencimiento": number},
             )
         if surcharges:
@@ -1649,31 +1686,6 @@ def apply_cuota_surcharges(cuota_id, today=None, configuration=None, user=None):
             cuota.movimiento.refresh_from_db(fields=["monto"])
         refresh_cuota_state(cuota, pending_amounts([cuota])[cuota.pk], today)
         return surcharges
-
-
-@transaction.atomic
-def reschedule_cuota(cuota_id, first_due_date, second_due_date, today=None, user=None):
-    cuota = lock_cuota(cuota_id)
-    ensure_cuota_without_payments(cuota)
-    if (cuota.fecha_venc1, cuota.fecha_venc2) != (first_due_date, second_due_date):
-        record_transaction(
-            Accion.CUOTA_REPROGRAMADA,
-            f"Vencimientos de la cuota {cuota.periodo}: {cuota.fecha_venc1:%d/%m/%Y} y {cuota.fecha_venc2:%d/%m/%Y} "
-            f"pasan a {first_due_date:%d/%m/%Y} y {second_due_date:%d/%m/%Y}",
-            user,
-            socio=cuota.movimiento.cuenta_corriente.socio,
-            reference=f"Cuota {cuota.periodo}",
-            detail={"cuota_id": cuota.pk},
-        )
-        cuota.fecha_venc1 = first_due_date
-        cuota.fecha_venc2 = second_due_date
-        cuota.recargos_aplicados = 0
-        cuota.save(update_fields=["fecha_venc1", "fecha_venc2", "recargos_aplicados"])
-        deleted, _ = cuota.items.filter(concepto=ConceptoItemChoices.MORA).delete()
-        if deleted:
-            sync_cuota_charge(cuota)
-        notificar_modificacion_cuota_evento(cuota, "Reprogramación de fechas de vencimiento")
-    apply_cuota_surcharges(cuota.pk, today, user=user)
 
 
 def stale_state_filter(today):
@@ -1733,7 +1745,7 @@ def annul_item(item, reason, authorized_by="", user=None):
     item.estado = EstadoItemCuotaChoices.ANULADO
     item.fecha_anulacion = timezone.now()
     item.motivo_anulacion = benefit_reason(reason)
-    item.anulado_por = authorized_by
+    item.anulado_por = authorizer_name(authorized_by)
     item.usuario_anulacion = user
     item.save(update_fields=["estado", "fecha_anulacion", "motivo_anulacion", "anulado_por", "usuario_anulacion"])
 
@@ -1766,17 +1778,18 @@ def assign_benefit(
             fecha_aplicacion=start_date,
             monto=amount,
             motivo=benefit_reason(reason),
-            autorizado_por=authorized_by,
+            autorizado_por=authorizer_name(authorized_by),
         )
         sync_cuota_charge(cuota)
         record_transaction(
             action,
-            f"Descuento en la cuota {cuota.periodo}: {reason}",
+            f"Descuento en la cuota {cuota.periodo}",
             user,
             authorized_by,
             socio=cuota.movimiento.cuenta_corriente.socio,
             amount=amount,
-            reference=f"Cuota {cuota.periodo}",
+            reason=reason,
+            entity=cuota_entity(cuota),
             detail={"cuota_id": cuota.pk, "item_cuota_id": item.pk},
         )
         return None, item
@@ -1799,12 +1812,13 @@ def scholarship_terms(scholarship):
 def record_scholarship(action, scholarship, reason, authorized_by, user, socio):
     record_transaction(
         action,
-        f"Beca #{scholarship.pk} ({scholarship_terms(scholarship)}): {reason}",
+        f"Beca {scholarship_terms(scholarship)}",
         user,
         authorized_by,
         socio=socio,
         amount=scholarship.monto,
-        reference=f"Beca #{scholarship.pk}",
+        reason=reason,
+        entity=scholarship_entity(scholarship),
         detail={"beca_id": scholarship.pk, "porcentaje": scholarship.porcentaje, "monto": scholarship.monto},
     )
 
@@ -1823,7 +1837,7 @@ def create_scholarship(socio_id, mode, value, start_date, end_date, reason, auth
         fecha_aplicacion=start_date,
         fecha_fin=end_date,
         motivo=reason,
-        autorizado_por=authorized_by,
+        autorizado_por=authorizer_name(authorized_by),
         usuario=user,
         estado=scholarship_state(end_date),
     )
@@ -1989,7 +2003,7 @@ def cancel_scholarship(scholarship_id, reason, authorized_by, user=None, today=N
     scholarship.estado = EstadoBecaChoices.CANCELADA
     scholarship.fecha_cancelacion = timezone.now()
     scholarship.motivo_cancelacion = benefit_reason(reason)
-    scholarship.cancelado_por = authorized_by
+    scholarship.cancelado_por = authorizer_name(authorized_by)
     scholarship.usuario_cancelacion = user
     scholarship.save(update_fields=[
         "estado", "fecha_cancelacion", "motivo_cancelacion", "cancelado_por", "usuario_cancelacion",
@@ -2007,14 +2021,14 @@ def update_scholarship(scholarship_id, mode, value, start_date, end_date, reason
     unchanged = (
         previous.monto == monto and previous.porcentaje == porcentaje
         and previous.fecha_aplicacion == start_date and previous.fecha_fin == end_date
-        and previous.motivo == reason and previous.autorizado_por == authorized_by
+        and previous.motivo == reason and previous.autorizado_por == authorizer_name(authorized_by)
     )
     if unchanged:
         return previous
     previous.estado = EstadoBecaChoices.CANCELADA
     previous.fecha_cancelacion = timezone.now()
     previous.motivo_cancelacion = SCHOLARSHIP_UPDATED_REASON
-    previous.cancelado_por = authorized_by
+    previous.cancelado_por = authorizer_name(authorized_by)
     previous.usuario_cancelacion = user
     previous.save(update_fields=[
         "estado", "fecha_cancelacion", "motivo_cancelacion", "cancelado_por", "usuario_cancelacion",
@@ -2038,12 +2052,26 @@ def update_scholarship(scholarship_id, mode, value, start_date, end_date, reason
     return scholarship
 
 
+@transaction.atomic
 def finish_expired_scholarships(today=None):
     today = today or timezone.localdate()
-    finished = Beca.objects.filter(estado=EstadoBecaChoices.APLICADA, fecha_fin__lt=today).update(
-        estado=EstadoBecaChoices.FINALIZADA,
+    expired = list(
+        Beca.objects.select_for_update(of=("self",))
+        .filter(estado=EstadoBecaChoices.APLICADA, fecha_fin__lt=today)
+        .select_related("socio", "beca_anterior")
+        .order_by("pk")
     )
-    return {"fecha": today.isoformat(), "becas_finalizadas": finished}
+    Beca.objects.filter(pk__in=[scholarship.pk for scholarship in expired]).update(estado=EstadoBecaChoices.FINALIZADA)
+    for scholarship in expired:
+        record_transaction(
+            Accion.BECA_FINALIZADA,
+            f"Beca {scholarship_terms(scholarship)} finalizada al cumplirse su fecha de fin",
+            socio=scholarship.socio,
+            amount=scholarship.monto,
+            entity=scholarship_entity(scholarship),
+            detail={"beca_id": scholarship.pk, "fecha_fin": scholarship.fecha_fin},
+        )
+    return {"fecha": today.isoformat(), "becas_finalizadas": len(expired)}
 
 
 REMOVABLE_BENEFITS = (ConceptoItemChoices.BECA, ConceptoItemChoices.DESCUENTO_UNICO)
@@ -2065,7 +2093,7 @@ def remove_late_fee(cuota, item, reason, authorized_by, user):
         fecha_aplicacion=timezone.localdate(),
         monto=amount,
         motivo=benefit_reason(reason),
-        autorizado_por=authorized_by,
+        autorizado_por=authorizer_name(authorized_by),
         vencimiento=item.vencimiento,
     )
 
@@ -2075,7 +2103,7 @@ def annul_benefit(cuota, item, reason, authorized_by, user):
         ExclusionBeca.objects.get_or_create(
             beca_id=item.beca_id,
             periodo=cuota.periodo,
-            defaults={"motivo": benefit_reason(reason), "autorizado_por": authorized_by, "usuario": user},
+            defaults={"motivo": benefit_reason(reason), "autorizado_por": authorizer_name(authorized_by), "usuario": user},
         )
     annul_item(item, reason, authorized_by, user)
 
@@ -2131,12 +2159,13 @@ def revert_benefit_settlement(cuota_id, reason, responsable, user=None, today=No
     apply_cuota_surcharges(cuota.pk, today, user=user)
     record_transaction(
         Accion.PAGO_REVERTIDO,
-        f"Saldo de la cuota {cuota.periodo} con {item.get_concepto_display().lower()} revertido: {reason}",
+        f"Saldo de la cuota {cuota.periodo} con {item.get_concepto_display().lower()} revertido",
         user,
         responsable,
         socio=account.socio,
         amount=item.monto,
-        reference=f"Cuota {cuota.periodo}",
+        reason=reason,
+        entity=cuota_entity(cuota),
         detail={"cuota_id": cuota.pk, "item_cuota_id": item.pk, "desenlace": DesenlaceReversionChoices.NUNCA_INGRESO},
     )
     return cuota
@@ -2160,12 +2189,13 @@ def remove_cuota_item(item_id, reason, authorized_by, user=None):
     sync_cuota_charge(cuota)
     record_transaction(
         Accion.ITEM_ANULADO,
-        f"{item.get_concepto_display()} quitado de la cuota {cuota.periodo}: {reason}",
+        f"{item.get_concepto_display()} quitado de la cuota {cuota.periodo}",
         user,
         authorized_by,
         socio=cuota.movimiento.cuenta_corriente.socio,
         amount=item.monto,
-        reference=f"Cuota {cuota.periodo}",
+        reason=reason,
+        entity=cuota_entity(cuota),
         detail={"cuota_id": cuota.pk, "item_cuota_id": item.pk},
     )
     return item

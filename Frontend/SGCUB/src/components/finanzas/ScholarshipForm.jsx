@@ -19,6 +19,7 @@ function ScholarshipForm({ socio = null, onSuccess }) {
   const [mode, setMode] = useState(PERCENTAGE)
   const [value, setValue] = useState('')
   const [authorizer, setAuthorizer] = useState('')
+  const [authorizerName, setAuthorizerName] = useState('')
   const [reason, setReason] = useState('')
   const [showErrors, setShowErrors] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -126,7 +127,7 @@ function ScholarshipForm({ socio = null, onSuccess }) {
           <FormSection icon="verified_user" title="Autorización" disabled={!socio}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
               <Campo id="benefit-authorizer" label="Autorizado por" requerido error={fieldError('authorizer')}>
-                <AuthorizerSelect id="benefit-authorizer" value={authorizer} onChange={setAuthorizer} invalid={Boolean(fieldError('authorizer'))} />
+                <AuthorizerSelect id="benefit-authorizer" value={authorizer} onChange={(id, name) => { setAuthorizer(id); setAuthorizerName(name) }} invalid={Boolean(fieldError('authorizer'))} />
               </Campo>
               <Campo id="benefit-reason" label="Motivo" requerido error={fieldError('reason')}>
                 <input
@@ -151,7 +152,7 @@ function ScholarshipForm({ socio = null, onSuccess }) {
               <SummaryLine label="Valor" value={valueLabel} />
               <SummaryLine label="Desde" value={startPeriod ? formatPeriod(startPeriod) : '—'} />
               <SummaryLine label="Hasta" value={noEndDate ? 'Sin fecha de finalización' : endPeriod ? formatPeriod(endPeriod) : '—'} />
-              <SummaryLine label="Autoriza" value={authorizer || '—'} />
+              <SummaryLine label="Autoriza" value={authorizerName || '—'} />
             </TicketSection>
           </div>
 

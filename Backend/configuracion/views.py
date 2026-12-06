@@ -2,7 +2,7 @@ import json
 
 from django.db import transaction
 from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
@@ -11,10 +11,11 @@ from finanzas.models import ConfiguracionFinanciera
 from finanzas.serializers import ConfiguracionFinancieraSerializer, VersionConfiguracionFinancieraSerializer
 from finanzas.services import create_configuration_version
 from padron.models import Categoria
+from usuarios.serializers import AuthorizerField
 
-from .models import ConfiguracionGeneral, HistorialConfiguracion
+from .models import ConfiguracionGeneral
 from .serializers import ConfiguracionGeneralSerializer, HistorialConfiguracionSerializer
-from .services import update_exempt_categories, update_general_configuration
+from .services import configuration_events, update_exempt_categories, update_general_configuration
 
 
 @extend_schema(tags=["Configuracion"], responses=ConfiguracionGeneralSerializer)
@@ -26,10 +27,7 @@ def configuracion_general(request):
 @extend_schema(tags=["Configuracion"], responses=HistorialConfiguracionSerializer(many=True))
 @api_view(["GET"])
 def historial_configuracion(request):
-    changes = HistorialConfiguracion.objects.select_related("usuario")
-    section = request.query_params.get("seccion")
-    if section:
-        changes = changes.filter(seccion=section)
+    changes = configuration_events(request.query_params.get("seccion"))
     return Response(HistorialConfiguracionSerializer(changes[:500], many=True).data)
 
 
@@ -94,7 +92,6 @@ def guardar_configuracion(request):
     ):
         return Response({"detail": "Los datos enviados no son válidos."}, status=status.HTTP_400_BAD_REQUEST)
     general_changes = dict(general_changes)
-    responsable = str(payload.get("responsable") or "").strip()
     remove_logo = bool(payload.get("quitar_logo"))
     if "club_logo" in request.FILES:
         general_changes["club_logo"] = request.FILES["club_logo"]
@@ -103,8 +100,10 @@ def guardar_configuracion(request):
     exempt_categories, exempt_errors = validate_exempt_categories(exempt_changes)
     if exempt_errors:
         errors["categorias_exentas"] = exempt_errors
-    if not responsable:
-        errors["responsable"] = ["Indicá quién es el responsable de los cambios."]
+    try:
+        responsable = AuthorizerField().run_validation(payload.get("responsable"))
+    except serializers.ValidationError as error:
+        errors["responsable"] = error.detail
     if not (general_changes or financial_changes or remove_logo or exempt_categories or exempt_errors):
         errors["detail"] = ["No hay cambios para guardar."]
 

@@ -7,6 +7,8 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from rest_framework import serializers
 
+from usuarios.serializers import AuthorizerField
+
 from .generators import PERIOD_FORMAT
 from .models import (
     CONFIGURATION_FIELDS,
@@ -26,7 +28,6 @@ from .models import (
     ItemCuota,
     MovimientoCuenta,
     Pago,
-    RegistroAuditoria,
     TipoDevolucionChoices,
     TipoMovimientoChoices,
     EstadoComprobanteChoices,
@@ -143,15 +144,29 @@ class CondonacionMoraSerializer(serializers.Serializer):
         child=serializers.IntegerField(min_value=1),
         allow_empty=False,
     )
-    autorizado_por = serializers.CharField(max_length=120, trim_whitespace=True)
+    autorizado_por = AuthorizerField()
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
+
+
+class DescuentoDetallesSerializer(serializers.Serializer):
+    item_cuota_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+    )
+    autorizado_por = AuthorizerField()
+    motivo = serializers.CharField(max_length=180, trim_whitespace=True)
+
+    def validate_item_cuota_ids(self, value):
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("No se deben repetir detalles para descontar.")
+        return value
 
 
 class NotaCreditoSerializer(serializers.Serializer):
     monto = serializers.DecimalField(**AMOUNT_FIELD)
     medio_de_pago = serializers.CharField(max_length=40, validators=[validate_payment_method])
     motivo = serializers.CharField(max_length=200, trim_whitespace=True)
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
 
 
 class NotaCreditoPagoSerializer(NotaCreditoSerializer):
@@ -172,7 +187,7 @@ class IngresoSerializer(serializers.Serializer):
 
 class ReversionPagoSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=500, trim_whitespace=True)
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
     desenlace = serializers.ChoiceField(choices=DesenlaceReversionChoices.choices, required=False)
     # Refund method of the credit note for the whole receipt, only for that outcome
     medio_de_pago = serializers.CharField(max_length=40, required=False, validators=[validate_payment_method])
@@ -188,7 +203,7 @@ class ReversionPagoSerializer(serializers.Serializer):
 
 class ReversionSaldoSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=500, trim_whitespace=True)
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
     desenlace = serializers.ChoiceField(choices=DesenlaceReversionChoices.choices, required=False)
 
     def validate_desenlace(self, value):
@@ -204,12 +219,12 @@ class DevolucionManualSerializer(serializers.Serializer):
     concepto = serializers.CharField(max_length=200, trim_whitespace=True)
     monto = serializers.DecimalField(**AMOUNT_FIELD)
     medio_de_pago = serializers.CharField(max_length=40, validators=[validate_payment_method])
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
 
 
 class CancelacionDevolucionSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
-    responsable = serializers.CharField(max_length=120, trim_whitespace=True)
+    responsable = AuthorizerField()
 
 
 class RegistroPagoSerializer(serializers.Serializer):
@@ -217,11 +232,6 @@ class RegistroPagoSerializer(serializers.Serializer):
     cuota_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
         allow_empty=False,
-    )
-    item_cuota_ids_descuento = serializers.ListField(
-        child=serializers.IntegerField(min_value=1),
-        required=False,
-        default=list,
     )
     monto_total = serializers.DecimalField(
         max_digits=10,
@@ -231,16 +241,12 @@ class RegistroPagoSerializer(serializers.Serializer):
     medios = MedioPagoSerializer(many=True, allow_empty=False)
     observacion = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
     condonacion_mora = CondonacionMoraSerializer(required=False, allow_null=True, default=None)
+    descuento_detalles = DescuentoDetallesSerializer(required=False, allow_null=True, default=None)
     nota_credito = NotaCreditoPagoSerializer(required=False, allow_null=True, default=None)
 
     def validate_cuota_ids(self, value):
         if len(value) != len(set(value)):
             raise serializers.ValidationError("No se deben repetir cuotas.")
-        return value
-
-    def validate_item_cuota_ids_descuento(self, value):
-        if len(value) != len(set(value)):
-            raise serializers.ValidationError("No se deben repetir detalles para descontar.")
         return value
 
     def validate(self, attrs):
@@ -322,9 +328,9 @@ class CuotaSerializer(serializers.ModelSerializer):
         return pending_amounts([obj])[obj.pk]
 
 
-def validate_due_dates(attrs, instance=None):
-    first = attrs.get("fecha_venc1", getattr(instance, "fecha_venc1", None))
-    second = attrs.get("fecha_venc2", getattr(instance, "fecha_venc2", None))
+def validate_due_dates(attrs):
+    first = attrs.get("fecha_venc1")
+    second = attrs.get("fecha_venc2")
     if first and second and second < first:
         raise serializers.ValidationError({
             "fecha_venc2": "El segundo vencimiento no puede ser anterior al primero."
@@ -347,15 +353,6 @@ class CuotaCreateSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         return validate_due_dates(attrs)
-
-
-class CuotaUpdateSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Cuota
-        fields = ["fecha_venc1", "fecha_venc2"]
-
-    def validate(self, attrs):
-        return validate_due_dates(attrs, self.instance)
 
 
 def item_description(item):
@@ -740,26 +737,6 @@ def user_display_name(user):
     return (user.get_full_name().strip() or user.username) if user else None
 
 
-class RegistroAuditoriaSerializer(serializers.ModelSerializer):
-    accion_nombre = serializers.CharField(source="get_accion_display", read_only=True)
-    usuario_nombre = serializers.SerializerMethodField()
-    socio = serializers.SerializerMethodField()
-
-    class Meta:
-        model = RegistroAuditoria
-        fields = [
-            "registro_auditoria_id", "fecha", "accion", "accion_nombre", "descripcion",
-            "usuario", "usuario_nombre", "responsable", "socio", "monto", "referencia", "detalle",
-        ]
-        read_only_fields = fields
-
-    def get_usuario_nombre(self, obj):
-        return user_display_name(obj.usuario) or "Sistema"
-
-    def get_socio(self, obj):
-        return socio_data(obj.socio) if obj.socio_id else None
-
-
 class ConfiguracionFinancieraSerializer(serializers.ModelSerializer):
     usuario_nombre = serializers.SerializerMethodField()
 
@@ -841,7 +818,7 @@ class OtorgarBecaSerializer(serializers.Serializer):
     fecha_aplicacion = serializers.DateField()
     fecha_fin = serializers.DateField(required=False, allow_null=True, default=None)
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
-    autorizado_por = serializers.CharField(max_length=120, trim_whitespace=True)
+    autorizado_por = AuthorizerField()
 
     def validate(self, attrs):
         errors = {}
@@ -862,7 +839,7 @@ class EdicionDescuentoSerializer(serializers.Serializer):
     modalidad = serializers.ChoiceField(choices=ModalidadMontoChoices.choices)
     valor = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.01"))
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
-    autorizado_por = serializers.CharField(max_length=120, trim_whitespace=True)
+    autorizado_por = AuthorizerField()
 
     def validate(self, attrs):
         if attrs["modalidad"] == ModalidadMontoChoices.PORCENTAJE and not Decimal("1") <= attrs["valor"] <= Decimal("100"):
@@ -872,7 +849,7 @@ class EdicionDescuentoSerializer(serializers.Serializer):
 
 class AnulacionSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=180, trim_whitespace=True)
-    autorizado_por = serializers.CharField(max_length=120, trim_whitespace=True)
+    autorizado_por = AuthorizerField()
 
 
 class ExclusionBecaSerializer(serializers.ModelSerializer):

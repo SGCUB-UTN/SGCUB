@@ -23,7 +23,8 @@ from decimal import Decimal
 from io import StringIO
 from unittest.mock import Mock, patch
 
-from configuracion.models import HistorialConfiguracion
+from auditoria.models import AccionAuditoriaChoices, EventoAuditoria
+from configuracion.services import configuration_events
 from .models import (
     ActualizacionCategoriasEjecucion,
     Liga,
@@ -1027,7 +1028,7 @@ class PadronViewTests(APITestCase):
 
         jugador.ligas.clear()
         self.assertEqual(status.HTTP_204_NO_CONTENT, self.client.delete(f"/api/padron/liga/{liga_id}/").status_code)
-        self.assertEqual(3, HistorialConfiguracion.objects.filter(seccion="Personas", campo__startswith="Liga").count())
+        self.assertEqual(3, configuration_events().filter(detalle__seccion="Personas", cambios__0__campo__startswith="Liga").count())
 
     def test_liga_cuenta_activos_y_baja_parcial_y_lista_todos(self):
         liga = Liga.objects.create(nombre="Liga Platense", abreviatura="LP")
@@ -1441,6 +1442,24 @@ class PadronViewTests(APITestCase):
         self.assertEqual("Inactivo", response.data["estado_nombre"])
         self.assertTrue(Docente.objects.filter(pk=docente.pk).exists())
 
+    def test_la_baja_y_la_reactivacion_del_docente_quedan_en_auditoria(self):
+        docente = self.crear_docente_orm()
+        activo = EstadoAdministrativo.objects.get(nombre="Activo")
+
+        self.client.delete(f"/api/padron/docente/{docente.pk}/", format="json")
+        self.client.patch(f"/api/padron/docente/{docente.pk}/", {"estado": activo.pk}, format="json")
+        self.client.patch(f"/api/padron/docente/{docente.pk}/", {"estado": activo.pk}, format="json")
+
+        eventos = EventoAuditoria.objects.filter(entidad_tipo="Docente", entidad_id=docente.pk).order_by("fecha")
+        self.assertEqual(
+            [(evento.accion, evento.usuario, evento.entidad_etiqueta) for evento in eventos],
+            [
+                (AccionAuditoriaChoices.DOCENTE_ALTA, None, f"Legajo {docente.legajo}"),
+                (AccionAuditoriaChoices.DOCENTE_BAJA, self.user, f"Legajo {docente.legajo}"),
+                (AccionAuditoriaChoices.DOCENTE_REACTIVADO, self.user, f"Legajo {docente.legajo}"),
+            ],
+        )
+
     def test_docente_categoria_post_con_cargo(self):
         docente = self.crear_docente_orm()
         categoria = self.crear_categoria_orm()
@@ -1662,8 +1681,8 @@ class PadronViewTests(APITestCase):
         self.assertEqual("Coordinador general", res.data["nombre"])
         self.assertFalse(res.data["en_uso"])
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Cargo docente Coordinador general", valor_nuevo="Alta"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Cargo docente Coordinador general", cambios__0__despues="Alta"
             ).exists()
         )
 
@@ -1672,8 +1691,8 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_200_OK, res.status_code)
         self.assertEqual("Coordinador de juveniles", res.data["nombre"])
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Cargo docente Coordinador general", valor_nuevo="Coordinador de juveniles"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Cargo docente Coordinador general", cambios__0__despues="Coordinador de juveniles"
             ).exists()
         )
 
@@ -1681,8 +1700,8 @@ class PadronViewTests(APITestCase):
         res = self.client.delete(f"/api/padron/cargo-docente/{cargo_id}/")
         self.assertEqual(status.HTTP_204_NO_CONTENT, res.status_code)
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Cargo docente Coordinador de juveniles", valor_nuevo="Eliminado"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Cargo docente Coordinador de juveniles", cambios__0__despues="Eliminado"
             ).exists()
         )
 
@@ -1700,8 +1719,8 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_200_OK, res.status_code)
         self.assertEqual("Quilmes Centro", res.data["nombre"])
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Localidad Quilmes Oeste"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Localidad Quilmes Oeste"
             ).exists()
         )
 
@@ -1710,8 +1729,8 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_201_CREATED, res.status_code)
         barrio_id = res.data["barrio_id"]
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Barrio La Colonia", valor_nuevo__icontains="Alta"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Barrio La Colonia", cambios__0__despues__icontains="Alta"
             ).exists()
         )
 
@@ -1749,8 +1768,8 @@ class PadronViewTests(APITestCase):
 
         # Check audit log
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Vínculo familiar Padrino"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Vínculo familiar Padrino"
             ).exists()
         )
 
@@ -1787,8 +1806,8 @@ class PadronViewTests(APITestCase):
         res = self.client.delete(f"/api/padron/obra-social/{pk}/")
         self.assertEqual(status.HTTP_204_NO_CONTENT, res.status_code)
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Obra social Sancor"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Obra social Sancor"
             ).exists()
         )
 
@@ -1823,8 +1842,8 @@ class PadronViewTests(APITestCase):
         res = self.client.delete(f"/api/padron/talle-indumentaria/{pk}/")
         self.assertEqual(status.HTTP_204_NO_CONTENT, res.status_code)
         self.assertTrue(
-            HistorialConfiguracion.objects.filter(
-                seccion="Personas", campo__icontains="Talle 14"
+            configuration_events().filter(
+                detalle__seccion="Personas", cambios__0__campo__icontains="Talle 14"
             ).exists()
         )
 
@@ -2066,6 +2085,10 @@ class RecategorizationServiceTests(TestCase):
         self.assertEqual(self.categories["2016"], execution.resultados.get(jugador=promoted).categoria_anterior)
         self.assertIn("Última ejecución previa: 2025", execution.registro)
         self.assertIn("2 exitosos | 1 pendientes | 0 errores", execution.registro)
+        cambio = EventoAuditoria.objects.get(accion=AccionAuditoriaChoices.JUGADOR_CATEGORIA, entidad_id=promoted.pk)
+        self.assertEqual(cambio.cambios, [{"campo": "Categoría", "antes": "2016", "despues": "2015"}])
+        self.assertEqual(cambio.detalle, {"origen": "automatica"})
+        self.assertFalse(EventoAuditoria.objects.filter(accion=AccionAuditoriaChoices.JUGADOR_CATEGORIA, entidad_id=pending.pk).exists())
 
     def test_run_without_pending_reviews_is_finished(self):
         self.create_player(2015, self.categories["2015"])
