@@ -3,8 +3,8 @@ from rest_framework import serializers
 from padron.models import Barrio, Localidad
 from padron.serializers import validate_barrio_localidad
 
-from .models import ConfiguracionGeneral, HistorialConfiguracion
-from .services import merged_address
+from .models import ConfiguracionGeneral, SeccionConfiguracionChoices
+from .services import change_fields, merged_address
 
 MAX_LOGO_SIZE = 2 * 1024 * 1024
 REQUIRED_ADDRESS_FIELDS = {"calle": "domicilio_calle", "numero": "domicilio_numero", "localidad": "domicilio_localidad"}
@@ -60,23 +60,32 @@ class ConfiguracionGeneralSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class HistorialConfiguracionSerializer(serializers.ModelSerializer):
-    seccion_nombre = serializers.CharField(source="get_seccion_display", read_only=True)
+class HistorialConfiguracionSerializer(serializers.Serializer):
+    historial_configuracion_id = serializers.IntegerField(source="evento_id")
+    seccion = serializers.SerializerMethodField()
+    seccion_nombre = serializers.SerializerMethodField()
+    campo = serializers.SerializerMethodField()
+    valor_anterior = serializers.SerializerMethodField()
+    valor_nuevo = serializers.SerializerMethodField()
+    fecha = serializers.DateTimeField()
+    responsable = serializers.CharField(source="autorizante_nombre")
     usuario_nombre = serializers.SerializerMethodField()
 
-    class Meta:
-        model = HistorialConfiguracion
-        fields = [
-            "historial_configuracion_id",
-            "seccion",
-            "seccion_nombre",
-            "campo",
-            "valor_anterior",
-            "valor_nuevo",
-            "fecha",
-            "responsable",
-            "usuario_nombre",
-        ]
+    def get_seccion(self, obj) -> str:
+        return change_fields(obj)["seccion"]
+
+    def get_seccion_nombre(self, obj) -> str:
+        section = self.get_seccion(obj)
+        return SeccionConfiguracionChoices(section).label if section in SeccionConfiguracionChoices.values else section
+
+    def get_campo(self, obj) -> str:
+        return change_fields(obj)["campo"]
+
+    def get_valor_anterior(self, obj) -> str:
+        return change_fields(obj)["valor_anterior"]
+
+    def get_valor_nuevo(self, obj) -> str:
+        return change_fields(obj)["valor_nuevo"]
 
     def get_usuario_nombre(self, obj) -> str | None:
         user = obj.usuario

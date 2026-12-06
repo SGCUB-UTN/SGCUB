@@ -1,5 +1,4 @@
 
-from datetime import datetime
 from decimal import Decimal
 
 from django.db.models import OuterRef, Subquery, Sum
@@ -7,13 +6,14 @@ from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
-from configuracion.services import Seccion, record_catalog_update, record_change
+from configuracion.services import Seccion, record_catalog_created, record_catalog_deleted, record_catalog_update
 from padron.models import Socio
 from padron.search import normalize_text
+from usuarios.serializers import AuthorizerField
 
 from .models import (
 	Beca,
@@ -32,7 +32,6 @@ from .models import (
 	MovimientoCuenta,
 	OrigenEjecucionChoices,
 	Pago,
-	RegistroAuditoria,
 	MedioPago,
 )
 from .delinquency import ReporteMorosidadInvalidoError, delinquency_report, parse_delinquency_params
@@ -66,7 +65,6 @@ from .serializers import (
 	CuentaCorrienteSerializer,
 	CuotaCreateSerializer,
 	CuotaSerializer,
-	CuotaUpdateSerializer,
 	EjecucionTareaCuotaDetalleSerializer,
 	EjecucionTareaCuotaSerializer,
 	RegistroPagoSerializer,
@@ -82,7 +80,6 @@ from .serializers import (
 	ReversionPagoSerializer,
 	ReversionSaldoSerializer,
 	PagoSerializer,
-	RegistroAuditoriaSerializer,
 	CuentaCorrienteEstadoSerializer,
 	ComprobanteDetalleSerializer,
 	concept_in_use,
@@ -104,15 +101,12 @@ from .services import (
 	create_credit_note,
 	create_cuota,
 	create_manual_refund,
-	delete_cuota,
-	ensure_cuota_without_payments,
 	grant_scholarship,
 	parse_period,
 	pending_amounts,
 	register_income,
 	register_payment,
 	remove_cuota_item,
-	reschedule_cuota,
 	revert_configuration_version,
 	revert_benefit_settlement,
 	revert_payment,
@@ -121,10 +115,6 @@ from .services import (
 )
 from .period_summary import period_cuota_rows, period_summary, requested_period
 from .tasks import run_cuota_generation, run_manual_surcharges
-
-
-def _cuota_con_pagos(error):
-	return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
 
 
 def _cuotas_queryset():
@@ -173,34 +163,10 @@ def aplicar_recargos_manual(request):
 	return Response(run_manual_surcharges(user=request.user), status=status.HTTP_200_OK)
 
 
-@extend_schema(tags=["Finanzas/Cuota"], request=CuotaUpdateSerializer, responses=CuotaSerializer)
-@api_view(["GET", "PUT", "PATCH", "DELETE"])
+@extend_schema(tags=["Finanzas/Cuota"], responses=CuotaSerializer)
+@api_view(["GET"])
 def cuota_detail(request, pk):
-	cuota = get_object_or_404(_cuotas_queryset(), pk=pk)
-	if request.method == "GET":
-		return Response(CuotaSerializer(cuota).data)
-
-	try:
-		if request.method == "DELETE":
-			delete_cuota(cuota, _current_user(request))
-			return Response(status=status.HTTP_204_NO_CONTENT)
-		ensure_cuota_without_payments(cuota)
-	except CuotaConPagosError as error:
-		return _cuota_con_pagos(error)
-
-	serializer = CuotaUpdateSerializer(cuota, data=request.data, partial=request.method == "PATCH")
-	if not serializer.is_valid():
-		return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-	try:
-		reschedule_cuota(
-			pk,
-			serializer.validated_data.get("fecha_venc1", cuota.fecha_venc1),
-			serializer.validated_data.get("fecha_venc2", cuota.fecha_venc2),
-			user=_current_user(request),
-		)
-	except CuotaConPagosError as error:
-		return _cuota_con_pagos(error)
-	return Response(CuotaSerializer(_cuotas_queryset().get(pk=pk)).data)
+	return Response(CuotaSerializer(get_object_or_404(_cuotas_queryset(), pk=pk)).data)
 
 
 @extend_schema(tags=["Finanzas/ItemCuota"], responses=ItemCuotaSerializer)
@@ -307,7 +273,7 @@ def registrar_pago(request):
 			request.user if request.user.is_authenticated else None,
 			data["condonacion_mora"],
 			data["nota_credito"],
-			item_cuota_ids_descuento=data["item_cuota_ids_descuento"],
+			item_discount=data["descuento_detalles"],
 		)
 	except CuentaCorriente.DoesNotExist:
 		return Response({"detail": "El socio no tiene cuenta corriente."}, status=status.HTTP_404_NOT_FOUND)
@@ -716,7 +682,7 @@ def concepto_movimiento_list_create(request):
 		return Response(ConceptoMovimientoSerializer(existing).data, status=status.HTTP_200_OK)
 
 	concept = ConceptoMovimiento.objects.create(nombre=data["nombre"], origen=data["origen"])
-	record_change(Seccion.FINANZAS, f"Concepto de movimiento {concept.nombre}", "", "Alta", request_user(request))
+	record_catalog_created(Seccion.FINANZAS, f"Concepto de movimiento {concept.nombre}", request_user(request))
 	return Response(ConceptoMovimientoSerializer(concept).data, status=status.HTTP_201_CREATED)
 
 
@@ -735,7 +701,7 @@ def concepto_movimiento_detail(request, pk):
 			status=status.HTTP_400_BAD_REQUEST,
 		)
 	concept.delete()
-	record_change(Seccion.FINANZAS, f"Concepto de movimiento {concept.nombre}", "Existente", "Eliminado", request_user(request))
+	record_catalog_deleted(Seccion.FINANZAS, f"Concepto de movimiento {concept.nombre}", request_user(request))
 	return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -743,30 +709,6 @@ def concepto_movimiento_detail(request, pk):
 @api_view(["GET"])
 def movimiento_cuenta_detail(request, pk):
 	return Response(MovimientoCuentaSerializer(get_object_or_404(MovimientoCuenta, pk=pk)).data)
-
-
-@extend_schema(tags=["Finanzas/Auditoria"], responses=RegistroAuditoriaSerializer(many=True))
-@api_view(["GET"])
-def registro_auditoria_list(request):
-	"""Financial audit trail, newest first. Filters: socio_id, accion, desde and hasta (YYYY-MM-DD)."""
-	entries = RegistroAuditoria.objects.select_related("usuario", "socio__persona", "socio__jugador").prefetch_related(
-		"socio__jugador__vinculos_familiares__persona",
-	)
-	socio_id = request.query_params.get("socio_id")
-	if socio_id:
-		if not socio_id.isdigit():
-			return Response({"detail": "El socio indicado no es válido."}, status=status.HTTP_400_BAD_REQUEST)
-		entries = entries.filter(socio_id=int(socio_id))
-	if request.query_params.get("accion"):
-		entries = entries.filter(accion=request.query_params["accion"])
-	for param, lookup in (("desde", "fecha__date__gte"), ("hasta", "fecha__date__lte")):
-		value = request.query_params.get(param)
-		if value:
-			try:
-				entries = entries.filter(**{lookup: datetime.strptime(value, "%Y-%m-%d").date()})
-			except ValueError:
-				return Response({"detail": "Las fechas deben tener el formato AAAA-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
-	return Response(RegistroAuditoriaSerializer(entries, many=True).data)
 
 
 @extend_schema(tags=["Finanzas/Imputacion"], responses=ImputacionSerializer)
@@ -824,7 +766,12 @@ def configuracion_financiera_revertir(request, pk):
 			{"detail": "Solo se puede revertir la última versión vigente para ese período."},
 			status=status.HTTP_400_BAD_REQUEST,
 		)
-	responsable = str(request.data.get("responsable") or "").strip()
+	responsable = None
+	if request.data.get("responsable") not in (None, ""):
+		try:
+			responsable = AuthorizerField().run_validation(request.data["responsable"])
+		except serializers.ValidationError as error:
+			return Response({"responsable": error.detail}, status=status.HTTP_400_BAD_REQUEST)
 	try:
 		reverted = revert_configuration_version(version, user=request_user(request), responsable=responsable)
 	except ValueError as error:
@@ -852,7 +799,7 @@ def medio_pago_list_create(request):
 	if not serializer.is_valid():
 		return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 	medio = serializer.save()
-	record_change(Seccion.FINANZAS, f"Medio de pago {medio.nombre}", "", "Alta", request_user(request))
+	record_catalog_created(Seccion.FINANZAS, f"Medio de pago {medio.nombre}", request_user(request))
 	return Response(MedioPagoAceptadoSerializer(medio).data, status=status.HTTP_201_CREATED)
 
 
@@ -869,7 +816,7 @@ def medio_pago_detail(request, pk):
 		if medio.activo and not MedioPago.objects.filter(activo=True).exclude(pk=medio.pk).exists():
 			return Response({"detail": "Tiene que quedar al menos un medio de pago habilitado."}, status=status.HTTP_400_BAD_REQUEST)
 		medio.delete()
-		record_change(Seccion.FINANZAS, f"Medio de pago {medio.nombre}", "Existente", "Eliminado", request_user(request))
+		record_catalog_deleted(Seccion.FINANZAS, f"Medio de pago {medio.nombre}", request_user(request))
 		return Response(status=status.HTTP_204_NO_CONTENT)
 
 	before = {"nombre": medio.nombre, "activo": medio.activo}

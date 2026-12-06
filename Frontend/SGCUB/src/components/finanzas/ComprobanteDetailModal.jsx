@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from '@mantine/core'
 import { getComprobante } from '../../api/comprobantes'
 import { getConfiguracionGeneral } from '../../api/configuracion'
+import ViewHistoryButton from '../auditoria/ViewHistoryButton'
 import useMediosPago from '../../hooks/useMediosPago'
 import useRevertPayment from '../../hooks/useRevertPayment'
 import { formatAmount, formatDate } from '../personas/format'
@@ -84,7 +85,7 @@ function CreditNotes({ detalle, methodLabel }) {
   )
 }
 
-function ComprobanteDetailContent({ comprobanteId, opened, onClose, onChanged, readOnly }) {
+function ComprobanteDetailContent({ comprobanteId, opened, onClose, onChanged, readOnly, zIndex, showHistory }) {
   const [state, setState] = useState({ loading: true, error: '', data: null })
   const [action, setAction] = useState(null)
   const [justReverted, setJustReverted] = useState(false)
@@ -140,6 +141,7 @@ function ComprobanteDetailContent({ comprobanteId, opened, onClose, onChanged, r
       centered
       size="xl"
       styles={MODAL_STYLES}
+      zIndex={zIndex}
     >
       {state.loading && <div className="flex-1 min-h-0 overflow-hidden"><ReceiptSkeleton /></div>}
       {state.error && <p className="text-sm text-error" role="alert">{state.error}</p>}
@@ -188,6 +190,9 @@ function ComprobanteDetailContent({ comprobanteId, opened, onClose, onChanged, r
               <p className="w-full sm:w-auto sm:mr-auto text-base text-on-surface-variant">Solo se puede revertir el último pago del socio.</p>
             )}
             <ViewFinancesButton socio={detalle.socio} onNavigate={onClose} />
+            {showHistory && (
+              <ViewHistoryButton entidad={{ tipo: isIncome ? 'Ingreso' : 'Pago', id: detalle.pago, etiqueta: detalle.codigo }} />
+            )}
             {!readOnly && detalle.revertible && (
               <button type="button" onClick={startReversal} className={`${ACTION_BUTTON_CLASS} border-error/40 text-error hover:bg-error-container/40`}>
                 <span className="material-symbols-outlined text-lg" aria-hidden="true">undo</span>
@@ -235,7 +240,7 @@ function ComprobanteDetailContent({ comprobanteId, opened, onClose, onChanged, r
   )
 }
 
-function ComprobanteDetailModal({ comprobanteId, opened, onClose, onChanged, readOnly = false }) {
+function ComprobanteDetailModal({ comprobanteId, opened, onClose, onChanged, readOnly = false, zIndex, showHistory = true }) {
   if (!comprobanteId) return null
   return (
     <ComprobanteDetailContent
@@ -245,6 +250,8 @@ function ComprobanteDetailModal({ comprobanteId, opened, onClose, onChanged, rea
       onClose={onClose}
       onChanged={onChanged}
       readOnly={readOnly}
+      zIndex={zIndex}
+      showHistory={showHistory}
     />
   )
 }

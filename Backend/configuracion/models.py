@@ -1,7 +1,5 @@
-from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
-from django.utils import timezone
 
 LOGO_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "svg"]
 
@@ -66,30 +64,3 @@ class ConfiguracionGeneral(models.Model):
     def load(cls):
         configuration = cls.objects.order_by("pk").first()
         return configuration or cls.objects.create()
-
-
-class HistorialConfiguracion(models.Model):
-    """One change made from the configuration screen: who, when, which setting and its values."""
-
-    historial_configuracion_id = models.AutoField(primary_key=True)
-    seccion = models.CharField(max_length=20, choices=SeccionConfiguracionChoices.choices)
-    campo = models.CharField(max_length=120)
-    valor_anterior = models.TextField(blank=True)
-    valor_nuevo = models.TextField(blank=True)
-    # Person who authorized the change, chosen when saving; `usuario` is who was logged in
-    responsable = models.CharField(max_length=120, blank=True)
-    fecha = models.DateTimeField(default=timezone.now)
-    usuario = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        related_name="cambios_configuracion",
-        null=True,
-        blank=True,
-    )
-
-    class Meta:
-        db_table = "historial_configuracion"
-        ordering = ["-fecha", "-pk"]
-
-    def __str__(self):
-        return f"{self.get_seccion_display()} - {self.campo}"

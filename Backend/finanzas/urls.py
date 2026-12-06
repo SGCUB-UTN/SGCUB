@@ -51,7 +51,6 @@ from .views import (
     registrar_ingreso,
     registrar_pago,
     revertir_pago,
-    registro_auditoria_list,
     resumen_financiero,
     resumen_financiero_pdf,
     socio_beca,
@@ -119,7 +118,6 @@ urlpatterns = [
     path("movimiento-cuenta/conceptos/", concepto_movimiento_list_create, name="concepto-movimiento-list"),
     path("movimiento-cuenta/conceptos/<int:pk>/", concepto_movimiento_detail, name="concepto-movimiento-detail"),
     path("movimiento-cuenta/<int:pk>/", movimiento_cuenta_detail, name="movimiento-cuenta-detail"),
-    path("auditoria/", registro_auditoria_list, name="registro-auditoria-list"),
     path("imputacion/", imputacion_list, name="imputacion-list"),
     path("imputacion/<int:pk>/", imputacion_detail, name="imputacion-detail"),
 ]

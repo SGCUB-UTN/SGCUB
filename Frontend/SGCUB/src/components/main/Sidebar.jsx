@@ -318,6 +318,13 @@ export default function Sidebar({ collapsed, onToggle, mobile = false, mobileOpe
               </div>
             </details>
 
+            <NavLink to="/auditoria" className={({ isActive }) => `app-sidebar-link app-sidebar-section flex items-center justify-between px-space-sm py-2 rounded text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface font-medium transition-colors ${isActive ? 'app-sidebar-section--active' : ''}`}>
+              <div className="flex items-center gap-space-sm">
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">history</span>
+                <span className="app-sidebar-label text-base font-semibold text-on-surface">Auditoría</span>
+              </div>
+            </NavLink>
+
             <details
               open={openSections.ajustes}
               onToggle={(e) => {

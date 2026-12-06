@@ -73,7 +73,7 @@ export function SummaryLine({ label, value, isTotal = false, valueClassName = ''
   )
 }
 
-export function AuthorizerSelect({ id, value, onChange, invalid = false }) {
+export function AuthorizerSelect({ id, value, onChange, invalid = false, by = 'id' }) {
   const [authorizers, setAuthorizers] = useState(null)
 
   useEffect(() => {
@@ -92,12 +92,17 @@ export function AuthorizerSelect({ id, value, onChange, invalid = false }) {
     <SelectConFlecha
       id={id}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => {
+        const option = event.target.selectedOptions[0]
+        onChange(event.target.value, event.target.value ? option?.text ?? '' : '')
+      }}
       disabled={!authorizers?.length}
       conError={invalid}
     >
       <option value="">{placeholder}</option>
-      {(authorizers ?? []).map((user) => <option key={user.id} value={user.full_name}>{user.full_name}</option>)}
+      {(authorizers ?? []).map((user) => (
+        <option key={user.id} value={by === 'name' ? user.full_name : String(user.id)}>{user.full_name}</option>
+      ))}
     </SelectConFlecha>
   )
 }
