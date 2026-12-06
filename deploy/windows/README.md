@@ -31,8 +31,9 @@ Para exponer la API y los archivos desde la PC del club sin abrir puertos en el 
      CREATE DATABASE sgcub_db OWNER sgcub_user;
      ```
 2. **Python 3.12** (marcar **"Add Python to PATH"** durante la instalación).
-3. **Caddy** (`caddy.exe`) y **NSSM** (`nssm.exe` — *Non-Sucking Service Manager*), copiados en `C:\tools\`.
-4. **Tailscale** para Windows.
+3. **Node.js LTS** (solo se usa para recompilar el fallback offline cuando cambia el frontend; no queda corriendo en memoria).
+4. **Caddy** (`caddy.exe`) y **NSSM** (`nssm.exe` — *Non-Sucking Service Manager*), copiados en `C:\tools\`.
+5. **Tailscale** para Windows.
 
 ---
 
@@ -78,8 +79,8 @@ Para exponer la API y los archivos desde la PC del club sin abrir puertos en el 
    DEBUG=False
    SECRET_KEY=CAMBIAR_CLAVE_LARGA_ALEATORIA
    ALLOWED_HOSTS=sgcub.clubuniversitariodeberisso.com,sgcub.vercel.app,<nombre-pc>.<red>.ts.net,localhost,127.0.0.1
-   CORS_ALLOWED_ORIGINS=https://sgcub.clubuniversitariodeberisso.com,https://sgcub.vercel.app
-   CSRF_TRUSTED_ORIGINS=https://sgcub.clubuniversitariodeberisso.com,https://sgcub.vercel.app
+   CORS_ALLOWED_ORIGINS=https://sgcub.clubuniversitariodeberisso.com,https://sgcub.vercel.app,http://localhost:8080
+   CSRF_TRUSTED_ORIGINS=https://sgcub.clubuniversitariodeberisso.com,https://sgcub.vercel.app,http://localhost:8080
 
    ADMIN_DNI=12345678
    ADMIN_PASSWORD=CAMBIAR_AL_INGRESAR
@@ -195,7 +196,7 @@ El script listo está en `C:\tools\actualizar_sgcub.ps1` (copiado de `deploy/win
 
 ### Programar actualización nocturna (Programador de tareas)
 1. Abrir **Programador de tareas** → **Crear tarea** (marcando *"Ejecutar tanto si el usuario inició sesión como si no"* y *"privilegios más altos"*).
-2. **Desencadenador:** *Diariamente* a las **03:00 AM** *(evita reiniciar el backend mientras los administrativos están operando de día)*.
+2. **Desencadenador:** *Diariamente* a las **00:00 AM** *(evita reiniciar el backend mientras los administrativos están operando de día)*.
 3. **Acción:** `powershell.exe` con argumentos `-NoProfile -ExecutionPolicy Bypass -File C:\tools\actualizar_sgcub.ps1`.
 
 *(Alternativa si necesitan despliegue inmediato al mergear: GitHub Actions Self-Hosted Runner en Windows — solo recomendable si el repositorio es privado).*
@@ -218,3 +219,18 @@ python manage.py collectstatic --noinput
 # Reiniciar servicios de Python
 Restart-Service sgcub-backend, sgcub-qcluster
 ```
+
+---
+
+## 6. Plan B offline en la PC del club (`http://localhost:8080`)
+
+Si en el club se corta internet, el backend y PostgreSQL siguen funcionando localmente. Para poder abrir el sistema desde Chrome en esa PC sin internet:
+
+1. Compilar una copia de `Frontend/SGCUB/dist/` apuntando a localhost (puede hacerse en otra PC con Node y copiar la carpeta `dist/` a `C:\sgcub\Frontend\SGCUB\dist\`):
+   ```powershell
+   cd Frontend\SGCUB
+   $env:VITE_API_URL="http://localhost:8080/api/"
+   npm run build
+   ```
+2. Verificar que `C:\sgcub\.env` incluya `http://localhost:8080` en `CORS_ALLOWED_ORIGINS` y `CSRF_TRUSTED_ORIGINS`.
+3. `C:\tools\Caddyfile` ya sirve `C:\sgcub\Frontend\SGCUB\dist` en `:8080`. Guardando **`http://localhost:8080`** en favoritos de Chrome, pueden seguir operando en la PC principal aun sin internet.

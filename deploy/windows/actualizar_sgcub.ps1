@@ -42,4 +42,17 @@ if ($changedFiles -match "^Backend/") {
     Restart-Service sgcub-backend, sgcub-qcluster
 }
 
+# ¿Cambió algo del Frontend? (mantiene actualizado el fallback offline en http://localhost:8080)
+if ($changedFiles -match "^Frontend/SGCUB/") {
+    Set-Location "C:\sgcub\Frontend\SGCUB"
+    if ($changedFiles -match "^Frontend/SGCUB/package(-lock)?\.json$") {
+        Log "Instalando dependencias de Node..."
+        npm ci
+    }
+    Log "Compilando frontend offline..."
+    $env:VITE_API_URL = "http://localhost:8080/api/"
+    npm run build
+    Remove-Item Env:VITE_API_URL -ErrorAction SilentlyContinue
+}
+
 Log "Actualización completada."
