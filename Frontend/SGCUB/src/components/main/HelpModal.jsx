@@ -7,6 +7,11 @@ const SHORTCUTS = [
   { keys: ['Esc'], action: 'Cerrar los resultados' },
 ]
 
+const WHATSAPP_CONTACTS = [
+  { name: 'Damián Alvite', phone: '+5491151108293', waNumber: '5491151108293' },
+  { name: 'Benjamín Elizalde', phone: '+5492317518020', waNumber: '5492317518020' },
+]
+
 function Kbd({ children }) {
   return (
     <kbd className="inline-flex items-center justify-center min-w-7 h-7 px-1.5 rounded-md border border-outline-variant/60 bg-surface-container-low text-on-surface text-sm font-semibold font-sans">
@@ -63,7 +68,22 @@ export default function HelpModal({ opened, onClose }) {
         </HelpSection>
 
         <HelpSection title="¿Algo no funciona?">
-          <p>Avisale a la persona responsable del sistema en el club, contando qué estabas haciendo y qué mensaje apareció.</p>
+          <p>Enviá un mensaje por WhatsApp contando qué estabas haciendo y qué pasó:</p>
+          <ul className="flex flex-col gap-1.5">
+            {WHATSAPP_CONTACTS.map(({ name, phone, waNumber }) => (
+              <li key={waNumber} className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-on-surface">{name}:</span>
+                <a
+                  href={`https://wa.me/${waNumber}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary underline underline-offset-2 hover:opacity-80"
+                >
+                  {phone}
+                </a>
+              </li>
+            ))}
+          </ul>
         </HelpSection>
       </div>
     </Modal>
