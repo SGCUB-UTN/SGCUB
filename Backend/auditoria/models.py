@@ -46,6 +46,7 @@ class AccionAuditoriaChoices(models.TextChoices):
     SOCIO_REACTIVADO = "SocioReactivado", "Socio reactivado"
     JUGADOR_ALTA = "JugadorAlta", "Alta de jugador"
     JUGADOR_BAJA = "JugadorBaja", "Baja de jugador"
+    JUGADOR_BAJA_PARCIAL = "JugadorBajaParcial", "Baja parcial de jugador"
     JUGADOR_REACTIVADO = "JugadorReactivado", "Jugador reactivado"
     JUGADOR_CATEGORIA = "JugadorCategoria", "Cambio de categoría"
     DOCENTE_ALTA = "DocenteAlta", "Alta de docente"

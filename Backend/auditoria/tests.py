@@ -352,6 +352,31 @@ class MigrateAltasAndBajasTests(MigrationTestCase):
         self.assertTrue(EventoAuditoria.objects.filter(pk=registrada.pk).exists())
 
 
+class MigratePartialLeavesTests(MigrationTestCase):
+    before = [("auditoria", "0005_accion_cambio_de_categoria")]
+    after = [("auditoria", "0006_accion_baja_parcial_de_jugador")]
+
+    def test_relabels_only_the_partial_player_leaves(self):
+        old_apps = self.migrate(self.before)
+        Evento = old_apps.get_model("auditoria", "EventoAuditoria")
+
+        def leave(leave_type):
+            return Evento.objects.create(
+                modulo="Padron", accion="JugadorBaja", descripcion="Baja", detalle={"tipo_baja": leave_type},
+            ).pk
+
+        parcial, completa = leave("parcial"), leave("completa")
+
+        self.migrate(self.after)
+
+        self.assertEqual(EventoAuditoria.objects.get(pk=parcial).accion, Accion.JUGADOR_BAJA_PARCIAL)
+        self.assertEqual(EventoAuditoria.objects.get(pk=completa).accion, Accion.JUGADOR_BAJA)
+
+        self.migrate(self.before)
+
+        self.assertEqual(Evento.objects.get(pk=parcial).accion, "JugadorBaja")
+
+
 class AuditApiTests(APITestCase):
     def setUp(self):
         User = get_user_model()

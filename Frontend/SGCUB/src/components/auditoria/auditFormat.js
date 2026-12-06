@@ -32,6 +32,7 @@ export const ACTION_ICONS = {
   SocioReactivado: 'person_add',
   JugadorAlta: 'how_to_reg',
   JugadorBaja: 'person_remove',
+  JugadorBajaParcial: 'person_remove',
   JugadorReactivado: 'person_add',
   JugadorCategoria: 'swap_vert',
   DocenteAlta: 'how_to_reg',

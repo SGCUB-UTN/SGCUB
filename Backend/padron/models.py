@@ -507,12 +507,13 @@ class Jugador(LeaveDateMixin, models.Model):
             return Accion.JUGADOR_ALTA, f"Alta del jugador {name} en {self.categoria.nombre}", entity, self.socio, detail
         if self.is_active:
             return Accion.JUGADOR_REACTIVADO, f"Reactivación del jugador {name}", entity, self.socio, None
-        leave_type = self.deactivation_type
+        leave_type = TIPO_BAJA_COMPLETA if getattr(self, "full_leave", False) else self.deactivation_type
         detail = {"tipo_baja": leave_type}
         if getattr(self, "social_only_from", None):
             detail["cobro_social_desde"] = self.social_only_from
-        description = f"Baja {'completa' if leave_type == TIPO_BAJA_COMPLETA else 'deportiva'} del jugador {name}"
-        return Accion.JUGADOR_BAJA, description, entity, self.socio, detail
+        if leave_type == TIPO_BAJA_COMPLETA:
+            return Accion.JUGADOR_BAJA, f"Baja completa del jugador {name}", entity, self.socio, detail
+        return Accion.JUGADOR_BAJA_PARCIAL, f"Baja deportiva del jugador {name}", entity, self.socio, detail
 
     def record_category_change(self, previous, previous_secondary, origin):
         changes = [
@@ -542,6 +543,16 @@ class Jugador(LeaveDateMixin, models.Model):
         self.social_only_from = social_only_from
         self.estado, _ = EstadoDeportivo.objects.get_or_create(nombre=ESTADO_DEPORTIVO_INACTIVO)
         self.save(update_fields=["estado"])
+
+    @transaction.atomic
+    def deactivate_completely(self):
+        self.full_leave = True
+        if self.is_active:
+            self.deactivate()
+        else:
+            self.status_event = self.record_status_change()
+        with audit_context(cause=self.status_event):
+            self.socio.deactivate()
 
     def __str__(self):
         return f"{self.socio.persona.nombre} {self.socio.persona.apellido} - Socio ID: {self.socio.socio_id}"

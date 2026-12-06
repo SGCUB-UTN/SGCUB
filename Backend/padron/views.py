@@ -590,7 +590,7 @@ def jugador_detail(request, pk):
 
     # Baja lógica: el registro se conserva con estado deportivo Inactivo
     if request.query_params.get("completa") == "true":
-        player.socio.deactivate()
+        player.deactivate_completely()
         player.refresh_from_db()
     else:
         try:

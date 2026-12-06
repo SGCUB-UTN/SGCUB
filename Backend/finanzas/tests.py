@@ -1263,21 +1263,20 @@ class AuditoriaDeBajasTests(APITestCase):
 	def consecuencias(self, accion):
 		return EventoAuditoria.objects.filter(accion=accion)
 
-	def test_la_baja_completa_encadena_la_baja_deportiva_las_becas_y_las_cuotas(self):
+	def test_la_baja_completa_encadena_la_baja_del_socio_las_becas_y_las_cuotas(self):
 		beca, _ = grant_scholarship(self.socio.pk, "Porcentaje", Decimal("50"), self.hoy.replace(day=1), "Hermanos", "Comisión")
 
 		with self.captureOnCommitCallbacks(execute=True):
 			response = self.client.delete(f"/api/padron/jugador/{self.jugador.pk}/?completa=true")
 
 		self.assertEqual(response.status_code, 200, response.data)
-		baja = self.evento(AccionAuditoriaChoices.SOCIO_BAJA)
+		baja = self.evento(AccionAuditoriaChoices.JUGADOR_BAJA)
 		self.assertEqual(
-			(baja.usuario, baja.causa, baja.socio, baja.entidad_tipo, baja.entidad_id),
-			(self.usuario, None, self.socio, "Socio", self.socio.pk),
+			(baja.usuario, baja.causa, baja.socio, baja.entidad_tipo, baja.entidad_id, baja.detalle, baja.descripcion),
+			(self.usuario, None, self.socio, "Jugador", self.jugador.pk, {"tipo_baja": "completa"}, "Baja completa del jugador Socio Prueba"),
 		)
-		jugador = self.evento(AccionAuditoriaChoices.JUGADOR_BAJA)
-		self.assertEqual((jugador.causa, jugador.detalle), (baja, {"tipo_baja": "completa"}))
-		self.assertEqual(jugador.descripcion, "Baja completa del jugador Socio Prueba")
+		socio = self.evento(AccionAuditoriaChoices.SOCIO_BAJA)
+		self.assertEqual((socio.causa, socio.entidad_tipo, socio.entidad_id), (baja, "Socio", self.socio.pk))
 		cancelada = self.evento(AccionAuditoriaChoices.BECA_CANCELADA)
 		self.assertEqual((cancelada.causa, cancelada.usuario), (baja, self.usuario))
 		eliminadas = self.consecuencias(AccionAuditoriaChoices.CUOTA_ELIMINADA)
@@ -1286,13 +1285,27 @@ class AuditoriaDeBajasTests(APITestCase):
 		beca.refresh_from_db()
 		self.assertEqual(beca.cancelado_por, "Ana Gómez")
 
+	def test_la_baja_completa_de_un_jugador_de_baja_parcial_registra_la_baja_del_jugador(self):
+		with self.captureOnCommitCallbacks(execute=True):
+			self.client.delete(f"/api/padron/jugador/{self.jugador.pk}/?cobro_social_desde=siguiente")
+			response = self.client.delete(f"/api/padron/jugador/{self.jugador.pk}/?completa=true")
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.assertEqual(response.data["tipo_baja"], "completa")
+		baja = self.evento(AccionAuditoriaChoices.JUGADOR_BAJA)
+		self.assertEqual(
+			(baja.usuario, baja.causa, baja.detalle, baja.descripcion),
+			(self.usuario, None, {"tipo_baja": "completa"}, "Baja completa del jugador Socio Prueba"),
+		)
+		self.assertEqual(self.evento(AccionAuditoriaChoices.SOCIO_BAJA).causa, baja)
+
 	def test_la_baja_deportiva_guarda_desde_cuando_se_cobra_solo_la_social(self):
 		siguiente = next_period_start(1).strftime("%Y-%m")
 
 		response = self.client.delete(f"/api/padron/jugador/{self.jugador.pk}/?cobro_social_desde=siguiente")
 
 		self.assertEqual(response.status_code, 200, response.data)
-		baja = self.evento(AccionAuditoriaChoices.JUGADOR_BAJA)
+		baja = self.evento(AccionAuditoriaChoices.JUGADOR_BAJA_PARCIAL)
 		self.assertEqual(
 			(baja.usuario, baja.causa, baja.detalle, baja.descripcion),
 			(self.usuario, None, {"tipo_baja": "parcial", "cobro_social_desde": siguiente}, "Baja deportiva del jugador Socio Prueba"),
