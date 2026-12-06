@@ -20,4 +20,9 @@
 		root * C:\documentacion-padron
 		file_server
 	}
+	handle {
+		root * C:\sgcub\Frontend\SGCUB\dist
+		try_files {path} /index.html
+		file_server
+	}
 }
