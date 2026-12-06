@@ -41,7 +41,44 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-# Nota: El despliegue continuo en producción (PC Windows del club) se ejecuta
+  deploy-frontend:
+    name: Desplegar Frontend en Vercel
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Frontend/SGCUB
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout del repositorio
+        if: ${{ env.VERCEL_TOKEN != '' }}
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        if: ${{ env.VERCEL_TOKEN != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar Vercel CLI
+        if: ${{ env.VERCEL_TOKEN != '' }}
+        run: npm install --global vercel@latest
+
+      - name: Descargar configuración de Vercel
+        if: ${{ env.VERCEL_TOKEN != '' }}
+        run: vercel pull --yes --environment=production --token=$VERCEL_TOKEN
+
+      - name: Compilar proyecto para producción
+        if: ${{ env.VERCEL_TOKEN != '' }}
+        run: vercel build --prod --token=$VERCEL_TOKEN
+
+      - name: Desplegar en Vercel
+        if: ${{ env.VERCEL_TOKEN != '' }}
+        run: vercel deploy --prebuilt --prod --token=$VERCEL_TOKEN
+
+# Nota: El despliegue del backend en producción (PC Windows del club) se ejecuta
 # localmente mediante `deploy/windows/actualizar_sgcub.ps1` (Programador de tareas),
 # sin depender de SSH ni Docker en el servidor del club.
 

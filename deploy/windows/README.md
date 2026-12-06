@@ -6,19 +6,11 @@ Se corre **de forma nativa en Windows** (sin Docker Desktop, para evitar el cons
 
 ---
 
-## 1. Opciones para el dominio y acceso desde internet
+## 1. Arquitectura de acceso desde internet (Vercel + Tailscale Funnel)
 
-Según el WHOIS actual, `clubuniversitariodeberisso.com` está registrado en **GoDaddy**, pero sus nameservers apuntan a **Vercel** (`NS1.VERCEL-DNS.COM` y `NS2.VERCEL-DNS.COM`). La web del club está alojada en Vercel y los DNS se administran desde ahí.
+El **frontend** se aloja de forma gratuita en **Vercel** (`https://sgcub.clubuniversitariodeberisso.com` o `https://sgcub.vercel.app`), mientras que la **PC del club** corre únicamente el backend (Django + Waitress + `qcluster`), PostgreSQL y la carpeta de documentación (`C:\documentacion-padron`).
 
-Para exponer el sistema sin abrir puertos en el router del club ni depender de una IP pública fija, se usa un túnel cifrado sobre el puerto `8080` de Caddy:
-
-### Opción A — Tailscale Funnel (Elegida para arrancar ya, \$0 y sin tocar DNS)
-* **Ventajas:** 100% gratis, sin registrar dominios ni pedir acceso a GoDaddy/Vercel, HTTPS automático.
-* **Desventaja:** La URL es del estilo `https://<nombre-pc>.<red>.ts.net` (se guarda en favoritos del navegador de los 4–5 administrativos).
-
-### Opción B — Cloudflare Tunnel con dominio propio (para más adelante si se quiere URL oficial)
-* **B1 (Subdominio del club):** requiere agregar `clubuniversitariodeberisso.com` a Cloudflare, copiar los registros actuales de Vercel y cambiar los 2 nameservers en GoDaddy. La web del club sigue en Vercel sin cambios y queda `https://sistema.clubuniversitariodeberisso.com`.
-* **B2 (Dominio aparte):** registrar un `.com.ar` en NIC.ar, delegarlo a Cloudflare y apuntar el túnel ahí sin tocar el dominio principal del club.
+Para exponer la API y los archivos desde la PC del club sin abrir puertos en el router ni depender de una IP pública fija, **Tailscale Funnel** expone el puerto `8080` de Caddy bajo HTTPS (`https://<nombre-pc>.<red>.ts.net`), y la variable `VITE_API_URL` en Vercel apunta directamente a `https://<nombre-pc>.<red>.ts.net/api/` (sin doble salto por proxy ni límite de 4,5 MB en subidas).
 
 ---
 
@@ -39,9 +31,8 @@ Para exponer el sistema sin abrir puertos en el router del club ni depender de u
      CREATE DATABASE sgcub_db OWNER sgcub_user;
      ```
 2. **Python 3.12** (marcar **"Add Python to PATH"** durante la instalación).
-3. **Node.js 24** (solo se usa para compilar el frontend cuando se instala o actualiza; no queda corriendo en memoria).
-4. **Caddy** (`caddy.exe`) y **NSSM** (`nssm.exe` — *Non-Sucking Service Manager*), copiados en `C:\tools\`.
-5. **Tailscale** para Windows (o **Cloudflared** si en el futuro pasan a Cloudflare Tunnel).
+3. **Caddy** (`caddy.exe`) y **NSSM** (`nssm.exe` — *Non-Sucking Service Manager*), copiados en `C:\tools\`.
+4. **Tailscale** para Windows.
 
 ---
 
@@ -86,9 +77,9 @@ Para exponer el sistema sin abrir puertos en el router del club ni depender de u
 
    DEBUG=False
    SECRET_KEY=CAMBIAR_CLAVE_LARGA_ALEATORIA
-   ALLOWED_HOSTS=<nombre-pc>.<red>.ts.net,localhost,127.0.0.1
-   CORS_ALLOWED_ORIGINS=https://<nombre-pc>.<red>.ts.net
-   CSRF_TRUSTED_ORIGINS=https://<nombre-pc>.<red>.ts.net
+   ALLOWED_HOSTS=sgcub.clubuniversitariodeberisso.com,sgcub.vercel.app,<nombre-pc>.<red>.ts.net,localhost,127.0.0.1
+   CORS_ALLOWED_ORIGINS=https://sgcub.clubuniversitariodeberisso.com,https://sgcub.vercel.app
+   CSRF_TRUSTED_ORIGINS=https://sgcub.clubuniversitariodeberisso.com,https://sgcub.vercel.app
 
    ADMIN_DNI=12345678
    ADMIN_PASSWORD=CAMBIAR_AL_INGRESAR
@@ -115,24 +106,18 @@ Para exponer el sistema sin abrir puertos en el router del club ni depender de u
    ```
    *(Opcional: si están migrando datos desde un `respaldo\sgcub.dump` previo, restaurarlo antes de levantar los servicios con `pg_restore -h 127.0.0.1 -U sgcub_user -d sgcub_db --no-owner --no-acl C:\sgcub\respaldo\sgcub.dump`).*
 
-4. **Compilar el frontend a archivos estáticos:**
-   El frontend usa `new URL(VITE_API_URL).origin`, por lo que `VITE_API_URL` debe ser una URL completa terminada en `/api/`. Crear `C:\sgcub\Frontend\SGCUB\.env.production`:
+4. **Apuntar Vercel a la URL de Tailscale de la PC del club:**
+   El frontend se despliega en Vercel (no se compila ni corre en la PC del club). En el proyecto de Vercel (**Settings → Environment Variables**), configurar `VITE_API_URL` con el hostname que devolvió `tailscale funnel status`:
    ```env
    VITE_API_URL=https://<nombre-pc>.<red>.ts.net/api/
    ```
-   Compilar:
-   ```powershell
-   cd C:\sgcub\Frontend\SGCUB
-   npm ci
-   npm run build
-   ```
-   Esto genera `C:\sgcub\Frontend\SGCUB\dist\`.
+   Luego desplegar (`npx vercel --prod` o vía GitHub Actions).
 
 ---
 
 ### Paso 4: Verificar `C:\tools\Caddyfile`
 
-El archivo copiado desde `deploy/windows/Caddyfile` deja a Caddy escuchando en `:8080`, sirviendo el frontend compilado (`dist/`), `media/` y `staticfiles/`, y reenviando `/api/*` y `/admin/*` a Waitress (`127.0.0.1:8000`).
+El archivo copiado desde `deploy/windows/Caddyfile` deja a Caddy escuchando en `:8080`, sirviendo `C:\documentacion-padron` (`/media/*`) y `staticfiles/` (`/static/*`), reenviando `/api/*` y `/admin/*` a Waitress (`127.0.0.1:8000`) y conservando el encabezado `X-Forwarded-Host` que envía Vercel.
 
 ---
 
@@ -206,7 +191,7 @@ Antes de programarlo, **editar `C:\tools\backup_sgcub.ps1`** para ajustar:
 
 ## 4. Actualización automática nocturna desde `main`
 
-El script listo está en `C:\tools\actualizar_sgcub.ps1` (copiado de `deploy/windows/actualizar_sgcub.ps1`). Revisa `origin/main`: si no hay commits nuevos termina al instante; si hay cambios, corre primero `backup_sgcub.ps1`, hace `git pull --ff-only`, actualiza `Backend/` (`requirements.txt`, `migrate`, `collectstatic` y reinicia `sgcub-backend` y `sgcub-qcluster`) y/o recompila `Frontend/SGCUB/` (`npm ci` + `npm run build`).
+El script listo está en `C:\tools\actualizar_sgcub.ps1` (copiado de `deploy/windows/actualizar_sgcub.ps1`). Revisa `origin/main`: si no hay commits nuevos termina al instante; si hay cambios, corre primero `backup_sgcub.ps1`, hace `git pull --ff-only`, y si hubo cambios en `Backend/` actualiza `requirements.txt`, corre `migrate` + `collectstatic` y reinicia `sgcub-backend` y `sgcub-qcluster`. *(El frontend se actualiza por separado en Vercel).*
 
 ### Programar actualización nocturna (Programador de tareas)
 1. Abrir **Programador de tareas** → **Crear tarea** (marcando *"Ejecutar tanto si el usuario inició sesión como si no"* y *"privilegios más altos"*).
@@ -229,11 +214,6 @@ cd C:\sgcub\Backend
 pip install -r requirements.txt waitress
 python manage.py migrate
 python manage.py collectstatic --noinput
-
-# Frontend (solo si hubo cambios en Frontend)
-cd C:\sgcub\Frontend\SGCUB
-npm ci
-npm run build
 
 # Reiniciar servicios de Python
 Restart-Service sgcub-backend, sgcub-qcluster
