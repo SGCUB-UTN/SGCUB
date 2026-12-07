@@ -184,6 +184,32 @@ def resolve_mail_contact(socio):
     return MailContact(None, persona.nombre.strip(), nombre_socio, "El socio no tiene una dirección de correo electrónico válida")
 
 
+MAIL_VARIABLES = ("nombre", "socio", "club")
+VARIABLE_PATTERN = re.compile(r"\{(\w+)\}")
+SAMPLE_VARIABLES = {"nombre": "Laura", "socio": "Tomás Pérez"}
+DEFAULT_CLUB_NAME = "Club Universitario de Berisso"
+
+
+def club_display_name():
+    return ConfiguracionGeneral.load().club_nombre or DEFAULT_CLUB_NAME
+
+
+def unknown_variables(text):
+    return sorted({name for name in VARIABLE_PATTERN.findall(text or "") if name not in MAIL_VARIABLES})
+
+
+def personalize(text, values):
+    return VARIABLE_PATTERN.sub(lambda match: values.get(match.group(1), match.group(0)), text or "")
+
+
+def socio_variables(socio):
+    values = {"club": club_display_name()}
+    if socio is not None and getattr(socio, "persona", None):
+        contact = resolve_mail_contact(socio)
+        values.update(nombre=contact.nombre or socio.persona.nombre.strip(), socio=full_name(socio.persona))
+    return values
+
+
 def obtener_contacto_socio(socio):
     contact = resolve_mail_contact(socio)
     return contact.email, contact.destinatario, contact.motivo
@@ -249,7 +275,7 @@ def whatsapp_url(phone):
 
 def email_parts(asunto, contenido, logo_src=""):
     configuracion = ConfiguracionGeneral.load()
-    club_nombre = configuracion.club_nombre or "Club Universitario de Berisso"
+    club_nombre = configuracion.club_nombre or DEFAULT_CLUB_NAME
     default_from = getattr(settings, "DEFAULT_FROM_EMAIL", "sgcub.notificaciones@gmail.com")
     _, email_address = parseaddr(default_from)
     email_address = email_address or default_from
@@ -286,10 +312,11 @@ def email_parts(asunto, contenido, logo_src=""):
     }
 
 
-def email_preview(asunto, contenido):
+def email_preview(asunto, contenido, socio=None):
+    values = socio_variables(socio) if socio is not None else {**SAMPLE_VARIABLES, "club": club_display_name()}
     logo = email_logo()
     logo_src = f"data:image/png;base64,{base64.b64encode(logo).decode()}" if logo else ""
-    parts = email_parts(asunto, contenido, logo_src)
+    parts = email_parts(personalize(asunto, values), personalize(contenido, values), logo_src)
     return {key: parts[key] for key in ("asunto", "remitente", "responder_a", "html")}
 
 

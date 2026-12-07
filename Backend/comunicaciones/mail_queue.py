@@ -25,7 +25,7 @@ from .models import (
     PrioridadEnvio,
     TipoNotificacion,
 )
-from .services import build_email_message, obtener_contacto_socio
+from .services import build_email_message, obtener_contacto_socio, personalize, socio_variables
 
 logger = logging.getLogger(__name__)
 
@@ -418,10 +418,11 @@ def dispatch_batch():
                     connection = get_connection(fail_silently=False)
                     connection.open()
                 notificacion = envio.notificacion
+                values = socio_variables(envio.socio)
                 build_email_message(
                     address,
-                    notificacion.asunto or notificacion.titulo,
-                    notificacion.contenido,
+                    personalize(notificacion.asunto or notificacion.titulo, values),
+                    personalize(notificacion.contenido, values),
                     mail_attachments(envio),
                     connection,
                 ).send(fail_silently=False)

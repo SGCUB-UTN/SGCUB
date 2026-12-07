@@ -153,13 +153,17 @@ def contactos_mail(request):
 @extend_schema(
     tags=["Comunicaciones / Envíos"],
     summary="Vista previa de un mail",
-    description="Devuelve el HTML exacto que recibe el socio, con el remitente, el asunto y la dirección de respuesta.",
+    description="Devuelve el HTML exacto que recibe el socio, con el remitente, el asunto y la dirección de respuesta. Las variables {nombre}, {socio} y {club} se completan con el socio indicado en socio, o con datos de ejemplo si no se indica.",
 )
 @api_view(["POST"])
 def vista_previa_mail(request):
     asunto = str(request.data.get("asunto", "")).strip()
     contenido = str(request.data.get("contenido", "")).strip()
-    return Response(email_preview(asunto, contenido))
+    socio_id = str(request.data.get("socio") or "")
+    socio = (
+        Socio.objects.select_related("persona", "jugador").filter(pk=socio_id).first() if socio_id.isdigit() else None
+    )
+    return Response(email_preview(asunto, contenido, socio))
 
 
 @extend_schema(

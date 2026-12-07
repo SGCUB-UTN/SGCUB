@@ -772,3 +772,75 @@ class CancelarColaTest(TestCase):
         self.assertEqual((resultado["enviados"], len(conexion.sent)), (1, 1))
         estados = list(notificacion.envios.order_by("pk").values_list("estado", flat=True))
         self.assertEqual(estados, [EstadoNotificacion.ENVIADA, EstadoNotificacion.CANCELADA])
+
+
+@override_settings(EMAIL_SEND_INTERVAL=0)
+class VariablesMailTest(TestCase):
+    def setUp(self):
+        from datetime import date
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+
+        from configuracion.models import ConfiguracionGeneral
+        from padron.models import Categoria, Jugador, VinculoFamiliar
+
+        configuracion = ConfiguracionGeneral.load()
+        configuracion.club_nombre = "Club Universitario de Berisso"
+        configuracion.save()
+        self.client = APIClient()
+        self.client.force_authenticate(get_user_model().objects.create_user(username="variables"))
+        self.mayor = Socio.objects.create(
+            persona=Persona.objects.create(nombre="Marta", apellido="Ruiz", dni="30111222", email="marta@example.com")
+        )
+        menor = Persona.objects.create(nombre="Tomás", apellido="Pérez", dni="50111333", fecha_nacimiento=date(2015, 3, 2))
+        self.menor = Socio.objects.create(persona=menor)
+        categoria = Categoria.objects.create(nombre="Infantiles", anio_vigente=2026, genero="M")
+        jugador = Jugador.objects.create(socio=self.menor, categoria=categoria)
+        madre = Persona.objects.create(nombre="Laura", apellido="Pérez", dni="28111444", email="laura@example.com")
+        VinculoFamiliar.objects.create(jugador=jugador, persona=madre, relacion="Madre", responsable_legal=True)
+
+    def crear(self, asunto, contenido):
+        from django.urls import reverse
+
+        return self.client.post(reverse("notificacion-list-create"), {
+            "titulo": asunto, "asunto": asunto, "contenido": contenido,
+            "envios": [{"socio": socio.pk, "canal": "MAIL", "estado": "PROGRAMADA"} for socio in (self.mayor, self.menor)],
+        }, format="json")
+
+    def test_el_envio_masivo_personaliza_cada_email(self):
+        respuesta = self.crear("Cuota de {socio}", "Hola {nombre}, te escribe el {club} por {socio}.")
+        self.assertEqual(respuesta.status_code, 201, respuesta.data)
+
+        with patch("comunicaciones.mail_queue.get_connection", return_value=FakeSmtpConnection()) as conexion:
+            dispatch_batch()
+        enviados = {message.to[0]: message for message in conexion.return_value.sent}
+
+        self.assertEqual(enviados["marta@example.com"].subject, "[C.U.B.] Cuota de Marta Ruiz")
+        self.assertIn("Hola Marta, te escribe el Club Universitario de Berisso por Marta Ruiz.", enviados["marta@example.com"].body)
+        self.assertEqual(enviados["laura@example.com"].subject, "[C.U.B.] Cuota de Tomás Pérez")
+        self.assertIn("Hola Laura, te escribe el Club Universitario de Berisso por Tomás Pérez.", enviados["laura@example.com"].body)
+        self.assertEqual(Notificacion.objects.get().contenido, "Hola {nombre}, te escribe el {club} por {socio}.")
+
+    def test_rechaza_una_variable_desconocida(self):
+        respuesta = self.crear("Aviso", "Hola {nombres}")
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("{nombres}", str(respuesta.data["contenido"]))
+        self.assertFalse(Notificacion.objects.exists())
+
+    def test_las_llaves_que_no_son_variables_quedan_igual(self):
+        from .services import personalize
+
+        self.assertEqual(personalize("Hola {nombre} { nombre } {}", {"nombre": "Ana"}), "Hola Ana { nombre } {}")
+
+    def test_la_vista_previa_usa_el_socio_indicado_o_un_ejemplo(self):
+        from django.urls import reverse
+
+        url = reverse("comunicaciones-vista-previa")
+        con_socio = self.client.post(url, {"asunto": "Hola {nombre}", "contenido": "Aviso de {socio}", "socio": self.menor.pk}, format="json").data
+        ejemplo = self.client.post(url, {"asunto": "Hola {nombre}", "contenido": "Aviso de {socio}"}, format="json").data
+
+        self.assertEqual(con_socio["asunto"], "[C.U.B.] Hola Laura")
+        self.assertIn("Aviso de Tomás Pérez", con_socio["html"])
+        self.assertEqual(ejemplo["asunto"], "[C.U.B.] Hola Laura")
+        self.assertIn("Aviso de Tomás Pérez", ejemplo["html"])
