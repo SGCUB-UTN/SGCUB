@@ -17,7 +17,8 @@ from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
 from .models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, Notificacion
 from .serializers import EnvioNotificacionSerializer, NotificacionSerializer
-from .services import despachar_envios_email_notificacion, enviar_email_individual, whatsapp_url
+from .mail_queue import queue_manual_notification
+from .services import whatsapp_url
 
 logger = logging.getLogger(__name__)
 
@@ -221,16 +222,9 @@ def notificacion_list_create(request):
                     if not envio_serializer.is_valid():
                         raise ValidationError({"envios": {index: envio_serializer.errors}})
                     envio_serializer.save()
+                queue_manual_notification(notificacion, bool(request.data.get("copia_secretaria", False)))
         except ValidationError as exc:
             return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
-
-        # Despachar correos vía SMTP (.env) y actualizar estado real
-        copia_secretaria = bool(request.data.get("copia_secretaria", False))
-        try:
-            despachar_envios_email_notificacion(notificacion.id, copia_secretaria=copia_secretaria)
-            notificacion.refresh_from_db()
-        except Exception as exc:
-            logger.error("Error al despachar envíos de notificación %s: %s", notificacion.id, exc)
 
         notificacion = (
             Notificacion.objects.select_related("usuario")

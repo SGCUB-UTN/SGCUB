@@ -8,6 +8,9 @@ from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.db import connection
 from django.test import SimpleTestCase, override_settings
+
+from comunicaciones.mail_queue import dispatch_batch
+from comunicaciones.models import EnvioNotificacion
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -812,13 +815,14 @@ class AlertasDocumentalesTaskTest(APITestCase):
             fecha_vencimiento=venc_30,
         )
 
-        with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-            res = refresh_document_states()
-            self.assertGreaterEqual(res["alertas_enviadas"], 1)
+        res = refresh_document_states()
+        self.assertGreaterEqual(res["alertas_enviadas"], 1)
+        with override_settings(EMAIL_SEND_INTERVAL=0):
+            dispatch_batch()
 
-            envios = EnvioNotificacion.objects.filter(socio=socio)
-            self.assertTrue(envios.exists())
-            self.assertEqual(envios.first().estado, EstadoNotificacion.ENVIADA)
+        envios = EnvioNotificacion.objects.filter(socio=socio)
+        self.assertTrue(envios.exists())
+        self.assertEqual(envios.first().estado, EstadoNotificacion.ENVIADA)
 
         # Renovación documental: se carga nuevo documento con vencimiento a 180 días
         doc_nuevo = Documento.objects.create(
@@ -856,14 +860,14 @@ class AlertasDocumentalesTaskTest(APITestCase):
         doc_socio = Documento.objects.create(persona=p_socio, tipo_documento=tipo, fecha_vencimiento=venc_30)
         doc_docente = Documento.objects.create(persona=p_docente, tipo_documento=tipo, fecha_vencimiento=venc_30)
 
-        with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-            res1 = refresh_document_states()
-            # Ambos deben recibir su alerta
-            self.assertEqual(res1["alertas_enviadas"], 2)
+        res1 = refresh_document_states()
+        # Ambos deben recibir su alerta
+        self.assertEqual(res1["alertas_enviadas"], 2)
+        self.assertTrue(EnvioNotificacion.objects.filter(socio__isnull=True, destinatario="docente1@example.com").exists())
 
-            # Segunda ejecución: no debe duplicar para nadie
-            res2 = refresh_document_states()
-            self.assertEqual(res2["alertas_enviadas"], 0)
+        # Segunda ejecución: no debe duplicar para nadie
+        res2 = refresh_document_states()
+        self.assertEqual(res2["alertas_enviadas"], 0)
 
 
 class CategoriaZipDownloadTests(APITestCase):

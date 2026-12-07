@@ -2,7 +2,8 @@ import logging
 from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from configuracion.models import ConfiguracionGeneral
-from comunicaciones.services import crear_y_despachar_notificacion, enviar_email_individual
+from comunicaciones.mail_queue import enqueue_notification
+from comunicaciones.models import TipoNotificacion
 from .models import Documento, EstadoDocumento
 
 logger = logging.getLogger(__name__)
@@ -113,19 +114,22 @@ def refresh_document_states(enviar_alertas=True):
 
             enviado = False
             if socio:
-                crear_y_despachar_notificacion(
+                enqueue_notification(
                     titulo=titulo,
                     asunto=asunto,
                     contenido=contenido,
+                    tipo=TipoNotificacion.DOCUMENTACION,
                     socios=[socio],
                 )
                 enviado = True
                 alertas_enviadas += 1
             elif persona.email and "@" in persona.email:
-                enviar_email_individual(
-                    destinatario=persona.email.strip(),
+                enqueue_notification(
+                    titulo=titulo,
                     asunto=asunto,
                     contenido=contenido,
+                    tipo=TipoNotificacion.DOCUMENTACION,
+                    destinatarios=[persona.email.strip()],
                 )
                 enviado = True
                 alertas_enviadas += 1

@@ -2,7 +2,8 @@ import logging
 import smtplib
 import time
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import time as day_time
 
 from django.conf import settings
 from django.core.mail import get_connection
@@ -49,6 +50,14 @@ AUTH_ERROR = "auth"
 QUOTA_ERROR = "quota"
 TRANSIENT_ERROR = "transient"
 PERMANENT_ERROR = "permanent"
+
+
+def day_start(day):
+    return timezone.make_aware(datetime.combine(day, day_time.min))
+
+
+def day_end(day):
+    return day_start(day + timedelta(days=1))
 
 
 def sent_mails(now=None):
@@ -159,6 +168,35 @@ def enqueue_notification(
     notificacion.estado = refresh_notification_state(notificacion.pk)
     request_mail_dispatch()
     return notificacion
+
+
+def secretary_address():
+    configuration = ConfiguracionGeneral.load()
+    address = (configuration.club_email or "").strip() or (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip()
+    return address if "@" in address else None
+
+
+def queue_manual_notification(notificacion, copia_secretaria=False):
+    now = timezone.now()
+    for envio in notificacion.envios.select_related("socio__persona"):
+        if envio.canal == CanalNotificacion.WHATSAPP:
+            if not (envio.socio.persona.telefono or "").strip():
+                envio.estado = EstadoNotificacion.FALLIDA
+                envio.detalle_fallo = "El socio no posee número de teléfono registrado"
+            elif envio.estado == EstadoNotificacion.ENVIADA and envio.fecha_envio is None:
+                envio.fecha_envio = now
+            envio.save(update_fields=["estado", "detalle_fallo", "fecha_envio"])
+            continue
+        address, error = mail_recipient(envio)
+        envio.prioridad = PrioridadEnvio.ALTA
+        envio.estado = EstadoNotificacion.PROGRAMADA if address else EstadoNotificacion.FALLIDA
+        envio.detalle_fallo = "" if address else error
+        envio.save(update_fields=["prioridad", "estado", "detalle_fallo"])
+    if copia_secretaria and (address := secretary_address()):
+        queue_mail(notificacion, destinatario=address)
+    Notificacion.objects.filter(pk=notificacion.pk).update(tipo=TipoNotificacion.MANUAL)
+    refresh_notification_state(notificacion.pk)
+    request_mail_dispatch()
 
 
 def start_dispatch():

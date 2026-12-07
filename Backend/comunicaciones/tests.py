@@ -20,7 +20,7 @@ from .models import (
     PrioridadEnvio,
     TipoNotificacion,
 )
-from .serializers import EnvioNotificacionSerializer
+from .serializers import EnvioNotificacionSerializer, NotificacionSerializer
 
 
 class NotificacionEnumTest(TestCase):
@@ -110,45 +110,78 @@ class EnvioNotificacionSerializerTest(TestCase):
         self.assertEqual(envio.socio, self.socio)
 
 
-class DespacharEnviosEmailNotificacionTest(TestCase):
-    def test_pasa_el_nombre_y_apellido_al_enviar_email(self):
-        persona = Persona.objects.create(
-            nombre="Ana",
-            apellido="Pérez",
-            dni="87654321",
-            email="ana@example.com",
-        )
-        socio = Socio.objects.create(persona=persona)
-        notificacion = Notificacion.objects.create(
-            titulo="Aviso",
-            contenido="Contenido",
-        )
-        envio = EnvioNotificacion.objects.create(
-            notificacion=notificacion,
-            socio=socio,
-            canal=CanalNotificacion.MAIL,
-        )
+@override_settings(EMAIL_SEND_INTERVAL=0)
+class EnvioManualEncoladoTest(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
 
-        with patch("comunicaciones.services.enviar_email_individual", return_value=True) as enviar:
-            from .services import despachar_envios_email_notificacion
+        self.client = APIClient()
+        self.client.force_authenticate(get_user_model().objects.create_user(username="secretaria"))
 
-            despachar_envios_email_notificacion(notificacion.pk)
+    def crear(self, socios, canal=CanalNotificacion.MAIL, **extra):
+        from django.urls import reverse
 
-        enviar.assert_called_once_with(
-            destinatario="ana@example.com",
-            asunto="Aviso",
-            contenido="Contenido",
-            envio_id=envio.pk,
+        envios = [{"socio": socio.pk, "canal": canal, "estado": EstadoNotificacion.ENVIADA} for socio in socios]
+        return self.client.post(
+            reverse("notificacion-list-create"),
+            {"titulo": "Aviso", "asunto": "Aviso", "contenido": "Contenido", "envios": envios, **extra},
+            format="json",
         )
 
+    def test_responde_sin_esperar_al_servidor_de_mail(self):
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
 
-class ObtenerContactoYDespachoNotificacionTest(TestCase):
+        with self.captureOnCommitCallbacks() as callbacks:
+            response = self.crear([socio])
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["estado"], EstadoNotificacion.PROGRAMADA)
+        self.assertEqual(response.data["tipo"], TipoNotificacion.MANUAL)
+        self.assertEqual(response.data["envios"][0]["estado"], EstadoNotificacion.PROGRAMADA)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertIn(start_dispatch, callbacks)
+
+        dispatch_batch()
+
+        self.assertEqual(mail.outbox[0].to, ["ana@example.com"])
+        self.assertEqual(Notificacion.objects.get().estado, EstadoNotificacion.ENVIADA)
+
+    def test_copia_a_secretaria_como_envio_propio(self):
+        from configuracion.models import ConfiguracionGeneral
+
+        configuracion = ConfiguracionGeneral.load()
+        configuracion.club_email = "secretaria@cub.org"
+        configuracion.save()
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
+
+        self.crear([socio], copia_secretaria=True)
+
+        destinatarios = sorted(envio["destinatario_contacto"] for envio in NotificacionSerializer(Notificacion.objects.get()).data["envios"])
+        self.assertEqual(destinatarios, ["ana@example.com", "secretaria@cub.org"])
+
+    def test_sin_contacto_la_notificacion_queda_fallida(self):
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Juan", apellido="Gómez", dni="11223344", email="", telefono=""))
+
+        response = self.crear([socio])
+
+        self.assertEqual(response.data["estado"], EstadoNotificacion.FALLIDA)
+
+    def test_whatsapp_registra_la_fecha_de_envio(self):
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", telefono="221 555-1234"))
+
+        response = self.crear([socio], canal=CanalNotificacion.WHATSAPP)
+
+        self.assertEqual(response.data["estado"], EstadoNotificacion.ENVIADA)
+        self.assertIsNotNone(response.data["envios"][0]["fecha_envio"])
+
+
+class ObtenerContactoSocioTest(TestCase):
     def test_socio_menor_prioriza_contacto_responsable(self):
         from datetime import date
         from padron.models import Categoria, Jugador, VinculoFamiliar
-        from .services import crear_y_despachar_notificacion, obtener_contacto_socio
+        from .services import obtener_contacto_socio
 
-        # Menor de 10 años
         menor = Persona.objects.create(
             nombre="Lucas",
             apellido="Gómez",
@@ -178,42 +211,13 @@ class ObtenerContactoYDespachoNotificacionTest(TestCase):
         self.assertIn("Laura Gómez", destinatario)
         self.assertIsNone(error)
 
-        with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-            notif = crear_y_despachar_notificacion(
-                titulo="Aviso Cuota",
-                asunto="Aviso Cuota",
-                contenido="Contenido aviso",
-                socios=[socio_menor],
-            )
-            self.assertEqual(notif.estado, EstadoNotificacion.ENVIADA)
-            mock_send.assert_called_once()
-            self.assertEqual(mock_send.call_args[1]["destinatario"], "laura_tutor@example.com")
-
-    def test_actualiza_estado_notificacion_a_fallida_si_todos_los_envios_fallan(self):
-        persona = Persona.objects.create(
-            nombre="Juan",
-            apellido="Gómez",
-            dni="11223344",
-            email="",
-            telefono="",
+        enqueue_notification(
+            titulo="Aviso Cuota", asunto="Aviso Cuota", contenido="Contenido aviso", tipo=TipoNotificacion.MANUAL, socios=[socio_menor],
         )
-        socio = Socio.objects.create(persona=persona)
-        notificacion = Notificacion.objects.create(
-            titulo="Aviso",
-            contenido="Contenido",
-            estado=EstadoNotificacion.ENVIADA,
-        )
-        EnvioNotificacion.objects.create(
-            notificacion=notificacion,
-            socio=socio,
-            canal=CanalNotificacion.MAIL,
-        )
+        with override_settings(EMAIL_SEND_INTERVAL=0):
+            dispatch_batch()
 
-        from .services import despachar_envios_email_notificacion
-
-        despachar_envios_email_notificacion(notificacion.pk)
-        notificacion.refresh_from_db()
-        self.assertEqual(notificacion.estado, EstadoNotificacion.FALLIDA)
+        self.assertEqual(mail.outbox[0].to, ["laura_tutor@example.com"])
 
 
 class FakeSmtpConnection:
