@@ -11,6 +11,7 @@ import CoverageAlerts from '../components/comunicaciones/CoverageAlerts'
 import ExcludedListModal from '../components/comunicaciones/ExcludedListModal'
 import IndividualPlayerSelector from '../components/comunicaciones/IndividualPlayerSelector'
 import MessageComposer from '../components/comunicaciones/MessageComposer'
+import { unknownVariablesError } from '../components/comunicaciones/mailVariables'
 import PreviewModal from '../components/comunicaciones/PreviewModal'
 import ScopeSelector from '../components/comunicaciones/ScopeSelector'
 import SegmentedCategoriesSelector from '../components/comunicaciones/SegmentedCategoriesSelector'
@@ -179,6 +180,12 @@ export default function Comunicaciones() {
     }
   }, [targetSocios, mailContacts])
 
+  const previewSample = useMemo(() => {
+    const first = coverage.reachableSocios[0]
+    if (!first) return null
+    return { socioId: first.socio_id || first.id, name: `${first.nombre || ''} ${first.apellido || ''}`.trim() }
+  }, [coverage])
+
   const handleToggleCategory = (catId) => {
     setValidationError('')
     setSelectedCategoryIds((prev) =>
@@ -231,6 +238,11 @@ export default function Comunicaciones() {
     }
     if (!cuerpo.trim()) {
       setValidationError('Escribí el cuerpo del mensaje antes de continuar.')
+      return false
+    }
+    const variablesError = unknownVariablesError(asunto, cuerpo)
+    if (variablesError) {
+      setValidationError(variablesError)
       return false
     }
     setValidationError('')
@@ -385,6 +397,7 @@ export default function Comunicaciones() {
         onClose={() => setIsPreviewOpen(false)}
         asunto={asunto}
         cuerpo={cuerpo}
+        sample={previewSample}
       />
 
       <ConfirmSendModal

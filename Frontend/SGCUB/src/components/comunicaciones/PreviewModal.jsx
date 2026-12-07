@@ -2,7 +2,7 @@ import { SecondaryButton } from '../personas/tabs/parts'
 import useDialogFocus from '../shared/useDialogFocus'
 import EmailPreview from './EmailPreview'
 
-export default function PreviewModal({ isOpen, onClose, asunto, cuerpo }) {
+export default function PreviewModal({ isOpen, onClose, asunto, cuerpo, sample = null }) {
   const dialogRef = useDialogFocus(isOpen, onClose)
 
   if (!isOpen) return null
@@ -35,7 +35,7 @@ export default function PreviewModal({ isOpen, onClose, asunto, cuerpo }) {
         </div>
 
         <div className="p-6 overflow-y-auto flex-1 bg-surface-container/30">
-          <EmailPreview asunto={asunto} cuerpo={cuerpo} />
+          <EmailPreview asunto={asunto} cuerpo={cuerpo} sample={sample} />
         </div>
 
         <div className="px-6 py-3.5 border-t border-outline-variant/40 bg-surface-container-low flex justify-end">

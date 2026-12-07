@@ -1,4 +1,6 @@
 import { PrimaryButton, SecondaryButton } from '../personas/tabs/parts'
+import { useVariableInsertion } from './mailVariables'
+import VariableButtons from './VariableButtons'
 
 const PLANTILLAS_CLUB = [
   {
@@ -7,7 +9,7 @@ const PLANTILLAS_CLUB = [
     icon: 'sports_soccer',
     asunto: 'Información de entrenamientos y jornada deportiva',
     cuerpo:
-      'Estimados jugadores y familias:\n\nLes informamos los horarios y detalles correspondientes a la próxima jornada deportiva.\n\n• Día y horario: \n• Lugar: Predio deportivo\n• Indumentaria: concurrir con ropa oficial e hidratación.\n\nAnte cualquier eventualidad, dar aviso al cuerpo técnico.',
+      'Hola {nombre}:\n\nTe informamos los horarios y detalles correspondientes a la próxima jornada deportiva.\n\n• Día y horario: \n• Lugar: Predio deportivo\n• Indumentaria: concurrir con ropa oficial e hidratación.\n\nAnte cualquier eventualidad, dar aviso al cuerpo técnico.',
   },
   {
     id: 'documentacion',
@@ -15,7 +17,7 @@ const PLANTILLAS_CLUB = [
     icon: 'assignment_ind',
     asunto: 'Solicitud de documentación deportiva',
     cuerpo:
-      'Estimado/a socio/a y familia:\n\nLes solicitamos acercar a secretaría la documentación pendiente (DNI y/o certificado de aptitud física vigente) a fin de mantener al día la habilitación deportiva.',
+      'Hola {nombre}:\n\nTe pedimos acercar a secretaría la documentación pendiente de {socio} (DNI y/o certificado de aptitud física vigente) a fin de mantener al día la habilitación deportiva.',
   },
   {
     id: 'institucional',
@@ -23,7 +25,7 @@ const PLANTILLAS_CLUB = [
     icon: 'campaign',
     asunto: 'Comunicado para socios y familias',
     cuerpo:
-      'Estimados socios y familias:\n\nPor medio del presente nos dirigimos a ustedes para informarles las próximas novedades y disposiciones de la institución.',
+      'Hola {nombre}:\n\nTe escribimos desde el {club} para informarte las próximas novedades y disposiciones de la institución.',
   },
 ]
 
@@ -40,6 +42,8 @@ export default function MessageComposer({
   const clubNombre = remitente?.club_nombre || 'Club Universitario de Berisso'
   const nombreRemitente = remitente?.nombre_remitente || clubNombre
   const firma = (remitente?.firma || '').trim() || nombreRemitente
+
+  const { bind, insert } = useVariableInsertion({ asunto: [asunto, setAsunto], cuerpo: [cuerpo, setCuerpo] }, 'cuerpo')
 
   const aplicarPlantilla = (plantilla) => {
     setAsunto(plantilla.asunto)
@@ -80,6 +84,7 @@ export default function MessageComposer({
         </label>
         <input
           id="comunicacion-asunto"
+          {...bind('asunto')}
           type="text"
           value={asunto}
           onChange={(e) => setAsunto(e.target.value)}
@@ -110,6 +115,7 @@ export default function MessageComposer({
 
           <textarea
             id="comunicacion-cuerpo"
+            {...bind('cuerpo')}
             rows={7}
             value={cuerpo}
             onChange={(e) => setCuerpo(e.target.value)}
@@ -124,6 +130,8 @@ export default function MessageComposer({
           </div>
         </div>
       </div>
+
+      <VariableButtons onInsert={insert} />
 
       {validationError && (
         <div

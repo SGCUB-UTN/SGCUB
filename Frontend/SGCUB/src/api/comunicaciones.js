@@ -47,7 +47,7 @@ export const getContactosMail = async (socioIds = null) => {
   return response.data
 }
 
-export const postVistaPreviaMail = async ({ asunto, contenido }) => {
-  const response = await api.post(`${comunicacionesEndpoint}vista-previa/`, { asunto, contenido })
+export const postVistaPreviaMail = async ({ asunto, contenido, socio = null }) => {
+  const response = await api.post(`${comunicacionesEndpoint}vista-previa/`, { asunto, contenido, socio })
   return response.data
 }

@@ -3,6 +3,8 @@ import { EMAIL_PATH } from '../components/comunicaciones/emailRoutes'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getNotificacionById } from '../api/comunicaciones'
 import CancelQueueDialog from '../components/comunicaciones/CancelQueueDialog'
+import { hasVariables } from '../components/comunicaciones/mailVariables'
+import VariableText from '../components/comunicaciones/VariableText'
 import { formatDni } from '../components/personas/format'
 import { SecondaryButton } from '../components/personas/tabs/parts'
 import DataTable from '../components/shared/DataTable'
@@ -235,7 +237,7 @@ export default function NotificacionDetail() {
                 Asunto
               </span>
               <p className="text-base font-bold text-on-surface">
-                {notificacion.asunto || notificacion.titulo || 'Sin asunto'}
+                <VariableText text={notificacion.asunto || notificacion.titulo || 'Sin asunto'} />
               </p>
             </div>
 
@@ -244,8 +246,13 @@ export default function NotificacionDetail() {
                 Mensaje
               </span>
               <div className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 text-base text-on-surface whitespace-pre-wrap leading-relaxed">
-                {notificacion.contenido || '—'}
+                {notificacion.contenido ? <VariableText text={notificacion.contenido} /> : '—'}
               </div>
+              {hasVariables(notificacion.asunto, notificacion.contenido) && (
+                <p className="mt-2 text-sm text-on-surface-variant">
+                  Lo resaltado se completó con los datos de cada destinatario.
+                </p>
+              )}
             </div>
           </div>
         </section>

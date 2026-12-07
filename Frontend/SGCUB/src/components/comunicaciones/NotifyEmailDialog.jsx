@@ -6,6 +6,8 @@ import { SECONDARY_BUTTON_CLASS, SUBMIT_BUTTON_CLASS } from '../finanzas/formPar
 import { getErrorMessage } from '../personas/format'
 import { LineSkeletons, SkeletonStatus } from '../shared/Skeleton'
 import EmailPreview from './EmailPreview'
+import { unknownVariablesError, useVariableInsertion } from './mailVariables'
+import VariableButtons from './VariableButtons'
 import { emailDetailPath } from './emailRoutes'
 import MailDispatchNotice from './MailDispatchNotice'
 
@@ -22,6 +24,8 @@ function validate(subject, message) {
   else if (subject.length > SUBJECT_MAX_LENGTH) errors.subject = `El asunto no puede superar los ${SUBJECT_MAX_LENGTH} caracteres.`
   if (!message.trim()) errors.message = 'Ingresá el mensaje.'
   else if (message.length > MESSAGE_MAX_LENGTH) errors.message = `El mensaje no puede superar los ${MESSAGE_MAX_LENGTH} caracteres.`
+  if (!errors.subject && unknownVariablesError(subject)) errors.subject = unknownVariablesError(subject)
+  if (!errors.message && unknownVariablesError(message)) errors.message = unknownVariablesError(message)
   return errors
 }
 
@@ -131,6 +135,7 @@ export default function NotifyEmailDialog({
   const [requestError, setRequestError] = useState('')
   const [sent, setSent] = useState(null)
   const [previewing, setPreviewing] = useState(false)
+  const { bind, insert } = useVariableInsertion({ subject: [subject, setSubject], message: [message, setMessage] }, 'message')
 
   const { reachable, excluded } = useMemo(() => {
     const result = { reachable: [], excluded: [] }
@@ -235,10 +240,15 @@ export default function NotifyEmailDialog({
             <div className="flex flex-col gap-2">{recipientsBlock()}</div>
 
             {previewing ? (
-              <EmailPreview asunto={subject.trim()} cuerpo={message.trim()} />
+              <EmailPreview
+                asunto={subject.trim()}
+                cuerpo={message.trim()}
+                sample={reachable[0] ? { socioId: reachable[0].socioId, name: reachable[0].name } : null}
+              />
             ) : (
               <>
                 <TextInput
+                  {...bind('subject')}
                   label="Asunto"
                   required
                   value={subject}
@@ -248,6 +258,7 @@ export default function NotifyEmailDialog({
                   disabled={sending}
                 />
                 <Textarea
+                  {...bind('message')}
                   label="Mensaje"
                   required
                   autosize
@@ -259,6 +270,7 @@ export default function NotifyEmailDialog({
                   description={`${formatCount(message.length)} / ${formatCount(MESSAGE_MAX_LENGTH)} caracteres`}
                   disabled={sending}
                 />
+                <VariableButtons onInsert={insert} disabled={sending} />
               </>
             )}
 
