@@ -12,6 +12,7 @@ const HISTORY_SECTIONS = [
   { value: 'Documentacion', label: 'Documentación' },
   { value: 'Comunicaciones', label: 'Comunicaciones' },
   { value: 'Club', label: 'Datos del club' },
+  { value: 'Backup', label: 'Backup' },
 ]
 
 const sectionLabel = (value) => HISTORY_SECTIONS.find((section) => section.value === value)?.label ?? value

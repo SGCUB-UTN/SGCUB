@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import BackupSettings from '../components/configuracion/BackupSettings'
 import ClubSettings from '../components/configuracion/ClubSettings'
 import CommunicationSettings from '../components/configuracion/CommunicationSettings'
 import DeporteSettings from '../components/configuracion/DeporteSettings'
@@ -82,7 +83,7 @@ export default function Configuracion() {
 
       {config.isLoading && (
         <SkeletonStatus label="Cargando configuración...">
-          <TabsSkeleton tabs={6} />
+          <TabsSkeleton tabs={7} />
         </SkeletonStatus>
       )}
       {config.error && <Notice tone="error">No se pudo cargar la configuración. Recargá la página para volver a intentar.</Notice>}
@@ -133,6 +134,12 @@ export default function Configuracion() {
               label: 'Datos del club',
               icon: 'apartment',
               content: <ClubSettings config={config} />,
+            },
+            {
+              id: 'backup',
+              label: 'Backup',
+              icon: 'backup',
+              content: <BackupSettings config={config} />,
             },
           ]}
         />
