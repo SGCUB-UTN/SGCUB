@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { EMAIL_PATH } from '../components/comunicaciones/emailRoutes'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getNotificacionById } from '../api/comunicaciones'
+import CancelQueueDialog from '../components/comunicaciones/CancelQueueDialog'
 import { formatDni } from '../components/personas/format'
 import { SecondaryButton } from '../components/personas/tabs/parts'
 import DataTable from '../components/shared/DataTable'
+import RowIconButton, { RowIcon } from '../components/shared/RowIconButton'
 import PageHeader from '../components/shared/PageHeader'
 import { PANEL_BODY_CLASS, PANEL_CLASS } from '../components/shared/panel'
 import SectionHeading from '../components/shared/SectionHeading'
@@ -58,6 +60,7 @@ export default function NotificacionDetail() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(25)
+  const [cancelTarget, setCancelTarget] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -94,6 +97,8 @@ export default function NotificacionDetail() {
     }, REFRESH_INTERVAL_MS)
     return () => clearInterval(timer)
   }, [id, inQueue])
+
+  const reload = () => getNotificacionById(id).then(setNotificacion).catch(() => {})
 
   const envios = useMemo(() => notificacion?.envios || [], [notificacion])
 
@@ -185,6 +190,9 @@ export default function NotificacionDetail() {
   }
 
   const badge = stateBadge(NOTIFICATION_BADGES, notificacion.estado)
+  const subject = notificacion.asunto || notificacion.titulo || `Comunicado #${notificacion.id}`
+  const canCancel = metrics.enCola > 0
+  const columns = canCancel ? 5 : 4
 
   const emisor = notificacion.usuario_nombre || 'Sistema'
 
@@ -283,6 +291,15 @@ export default function NotificacionDetail() {
                 <span className="font-bold text-on-surface tabular-nums">{metrics.cancelados}</span>
               </SummaryRow>
             )}
+            {canCancel && (
+              <SecondaryButton
+                icon="cancel_schedule_send"
+                className="justify-center"
+                onClick={() => setCancelTarget({ notificationId: notificacion.id, subject, count: metrics.enCola })}
+              >
+                {metrics.enCola === 1 ? 'Cancelar el email en cola' : `Cancelar los ${metrics.enCola} emails en cola`}
+              </SecondaryButton>
+            )}
           </div>
         </section>
       </div>
@@ -324,11 +341,16 @@ export default function NotificacionDetail() {
               <th scope="col" className="py-3 px-4">Email</th>
               <th scope="col" className="py-3 px-4">Estado</th>
               <th scope="col" className="py-3 px-4">Detalle</th>
+              {canCancel && (
+                <th scope="col" className="py-3 px-4 w-16">
+                  <span className="sr-only">Acciones</span>
+                </th>
+              )}
             </>
           }
         >
           <TableMessageRow
-            colSpan={4}
+            colSpan={columns}
             isEmpty={paginatedEnvios.length === 0}
             emptyText={
               envios.length === 0
@@ -374,6 +396,19 @@ export default function NotificacionDetail() {
                     {detail.text}
                   </span>
                 </td>
+                {canCancel && (
+                  <td className="py-2 px-4 text-right">
+                    {envio.estado === 'PROGRAMADA' && (
+                      <RowIconButton
+                        tone="danger"
+                        label={`Cancelar el email a ${envio.socio_nombre || 'este destinatario'}`}
+                        onClick={() => setCancelTarget({ notificationId: notificacion.id, subject, count: 1, envio })}
+                      >
+                        <RowIcon name="cancel_schedule_send" />
+                      </RowIconButton>
+                    )}
+                  </td>
+                )}
               </tr>
             )
           })}
@@ -392,6 +427,15 @@ export default function NotificacionDetail() {
           />
         )}
       </section>
+
+      {cancelTarget && (
+        <CancelQueueDialog
+          target={cancelTarget}
+          onClose={() => setCancelTarget(null)}
+          onCancelled={setNotificacion}
+          onStale={reload}
+        />
+      )}
     </div>
   )
 }

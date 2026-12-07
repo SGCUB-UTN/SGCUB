@@ -30,6 +30,12 @@ export const postEnviarNotificacion = async (payload) => {
   return response.data
 }
 
+export const postCancelarColaNotificacion = async (id, envioIds) => {
+  const body = envioIds ? { envios: envioIds } : {}
+  const response = await api.post(`${comunicacionesEndpoint}notificacion/${id}/cancelar-cola/`, body)
+  return response.data
+}
+
 export const getCupoMails = async () => {
   const response = await api.get(`${comunicacionesEndpoint}cupo/`)
   return response.data
