@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Group, Modal, Text, TextInput, Textarea } from '@mantine/core'
 import { postEnviarNotificacion } from '../../api/comunicaciones'
+import MailDispatchNotice from '../comunicaciones/MailDispatchNotice'
 import { formatAmount, getErrorMessage } from '../personas/format'
 import { formatCount } from '../cuota/cuotaPeriod'
 
@@ -201,6 +202,8 @@ function NotifyMorosidadModal({ opened, rows, onClose, onSent }) {
               description={`${formatCount(message.length)} / ${formatCount(MESSAGE_MAX_LENGTH)} caracteres`}
               disabled={sending}
             />
+
+            <MailDispatchNotice count={reachable.length} />
 
             {requestError && <Text c="red" size="sm" role="alert">{requestError}</Text>}
           </div>

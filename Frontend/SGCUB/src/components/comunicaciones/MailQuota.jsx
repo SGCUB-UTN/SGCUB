@@ -1,3 +1,5 @@
+import { waitingForQuota } from './mailOutlook'
+
 const PRIORITY_LABELS = [
   { key: 'critica', label: 'Comprobantes' },
   { key: 'alta', label: 'Avisos y comunicados' },
@@ -21,6 +23,7 @@ export default function MailQuota({ cupo }) {
   const pending = Number(cupo.pendientes_en_cola ?? 0)
   const byPriority = cupo.pendientes_por_prioridad ?? {}
   const usage = limit > 0 ? Math.min(100, Math.round((sent / limit) * 100)) : 0
+  const waiting = waitingForQuota(cupo)
   const reserveStart = limit > 0 ? Math.round(((limit - reserve) / limit) * 100) : 100
 
   return (
@@ -47,6 +50,12 @@ export default function MailQuota({ cupo }) {
           <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${usage}%` }} />
         </div>
       </div>
+      {waiting > 0 && !cupo.pausado_hasta && (
+        <p className="flex items-start gap-2 text-sm text-on-surface-variant">
+          <span className="material-symbols-outlined shrink-0 text-amber-700" style={{ fontSize: 20 }} aria-hidden="true">hourglass_top</span>
+          {waiting === 1 ? '1 mail espera' : `${waiting} mails esperan`} a que se libere el cupo: salen solos a medida que pasan 24 horas de los envíos anteriores.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <Stat label="Disponibles para avisos" value={cupo.cupo_general_disponible ?? 0} />
         <Stat label="Disponibles para comprobantes" value={cupo.cupo_critico_disponible ?? 0} />

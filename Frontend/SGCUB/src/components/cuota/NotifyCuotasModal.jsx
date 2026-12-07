@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Modal, TextInput, Textarea } from '@mantine/core'
 import { SECONDARY_BUTTON_CLASS, SUBMIT_BUTTON_CLASS } from '../finanzas/formParts'
 import { postEnviarNotificacion } from '../../api/comunicaciones'
+import MailDispatchNotice from '../comunicaciones/MailDispatchNotice'
 import { getErrorMessage } from '../personas/format'
 import { formatPeriod } from '../shared/periodFormat'
 import { formatCount, memberName } from './cuotaPeriod'
@@ -199,6 +200,8 @@ function NotifyCuotasModal({ opened, rows, period, onClose, onSent }) {
               description={`${formatCount(message.length)} / ${formatCount(MESSAGE_MAX_LENGTH)} caracteres`}
               disabled={sending}
             />
+
+            <MailDispatchNotice count={reachable.length} />
 
             {requestError && <p className="text-base text-error" role="alert">{requestError}</p>}
           </div>

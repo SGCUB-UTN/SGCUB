@@ -6,6 +6,7 @@ import { formatPeriod } from '../shared/periodFormat'
 import SectionHeading from '../shared/SectionHeading'
 import { HeadingSkeleton, SkeletonBlock, SkeletonStatus } from '../shared/Skeleton'
 import { TONOS_BADGE } from '../shared/statusTones'
+import { formatPauseEnd, waitingForQuota } from '../comunicaciones/mailOutlook'
 
 const TONES = {
   error: { icon: 'error', iconClass: 'text-error', badge: TONOS_BADGE.error },
@@ -83,18 +84,35 @@ function generationRow(generation) {
   return { ...base, description: generation.summary || `La ejecución de ${when} falló.`, tone: 'error', status: 'Con errores' }
 }
 
-function mailRow(failures) {
-  const base = { key: 'mails', title: 'Envío automático de mails', to: '/comunicaciones/historial' }
-  if (failures.count === 0) {
-    return { ...base, description: `Sin fallos en los últimos ${failures.days} días.`, tone: 'success', status: 'Sin errores' }
+function mailRow(failures, queue) {
+  const base = { key: 'mails', title: 'Envío automático de mails', to: '/comunicaciones' }
+  if (queue?.pausado_hasta) {
+    return {
+      ...base,
+      description: `El envío está pausado hasta el ${formatPauseEnd(queue.pausado_hasta)}. ${(queue.motivo_pausa || '').replace(/([^.])$/, '$1.')} Los mails quedan en cola y salen cuando se reanude.`,
+      tone: 'error',
+      status: 'Pausado',
+    }
   }
-  const plural = failures.count === 1 ? 'mail automático no se pudo enviar' : 'mails automáticos no se pudieron enviar'
-  return {
-    ...base,
-    description: `${formatCount(failures.count)} ${plural} en los últimos ${failures.days} días. Último fallo: ${formatDateTime(failures.last_failure_at)}.`,
-    tone: 'error',
-    status: failures.count === 1 ? '1 fallido' : `${formatCount(failures.count)} fallidos`,
+  if (failures.count > 0) {
+    const plural = failures.count === 1 ? 'mail automático no se pudo enviar' : 'mails automáticos no se pudieron enviar'
+    return {
+      ...base,
+      description: `${formatCount(failures.count)} ${plural} en los últimos ${failures.days} días. Último fallo: ${formatDateTime(failures.last_failure_at)}.`,
+      tone: 'error',
+      status: failures.count === 1 ? '1 fallido' : `${formatCount(failures.count)} fallidos`,
+    }
   }
+  const waiting = waitingForQuota(queue)
+  if (waiting > 0) {
+    return {
+      ...base,
+      description: `${formatCount(waiting)} ${waiting === 1 ? 'mail espera' : 'mails esperan'} a que se libere el cupo de las últimas 24 horas. Salen solos, no hace falta hacer nada.`,
+      tone: 'neutral',
+      status: 'Esperando cupo',
+    }
+  }
+  return { ...base, description: `Sin fallos en los últimos ${failures.days} días.`, tone: 'success', status: 'Sin errores' }
 }
 
 function backupRow(backup) {
@@ -134,7 +152,7 @@ function buildRows(alerts, year) {
     categoriesRow(alerts.categories_updated, year),
     recategorizationRow(alerts.recategorization, year),
     generationRow(alerts.last_generation),
-    mailRow(alerts.mail_failures),
+    mailRow(alerts.mail_failures, alerts.mail_queue),
     backupRow(alerts.backup),
   ].filter(Boolean)
 }

@@ -3,9 +3,7 @@ import { PANEL_BODY_CLASS, PANEL_CLASS, PANEL_HEADING_CLASS } from '../shared/pa
 import SectionHeading from '../shared/SectionHeading'
 import StatusBadge from '../shared/StatusBadge'
 import MailQuota from './MailQuota'
-
-const formatDateTime = (iso) =>
-  new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+import { formatPauseEnd } from './mailOutlook'
 
 const plural = (count, singular, pluralForm) => `${count} ${count === 1 ? singular : pluralForm}`
 
@@ -54,7 +52,7 @@ export default function ComunicacionesKPIs({ kpis, onOpenExcluded }) {
       <div className={`${PANEL_BODY_CLASS} flex flex-col gap-4`}>
         {cupo?.pausado_hasta && (
           <div role="alert" className="rounded-md border border-error/30 bg-error-container/40 px-3 py-2 text-sm text-on-error-container">
-            El envío está pausado hasta las {formatDateTime(cupo.pausado_hasta)}. {cupo.motivo_pausa}
+            El envío está pausado hasta el {formatPauseEnd(cupo.pausado_hasta)}. {(cupo.motivo_pausa || '').replace(/([^.])$/, '$1.')} Los mails quedan en cola y salen cuando se reanude.
           </div>
         )}
         <KpiGrid columns={3}>

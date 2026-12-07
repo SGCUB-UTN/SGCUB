@@ -1,4 +1,5 @@
 import { PrimaryButton, SecondaryButton } from '../personas/tabs/parts'
+import MailDispatchNotice from './MailDispatchNotice'
 
 export default function ConfirmSendModal({
   isOpen,
@@ -8,6 +9,7 @@ export default function ConfirmSendModal({
   asunto,
   canales,
   validCount,
+  mailCount,
   scopeText,
   remitente,
 }) {
@@ -52,7 +54,7 @@ export default function ConfirmSendModal({
 
         <div className="p-6 space-y-4 text-sm">
           <p className="text-on-surface-variant leading-relaxed">
-            Revisá el resumen antes de enviar. Los mails quedan en cola y salen de a tandas según el cupo diario de Gmail; los comprobantes de pago siempre tienen prioridad.
+            Revisá el resumen antes de enviar.
           </p>
 
           <dl className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2.5 text-xs">
@@ -81,6 +83,8 @@ export default function ConfirmSendModal({
               <dd className="font-semibold text-on-surface wrap-break-word">{asunto}</dd>
             </div>
           </dl>
+
+          {canales?.email && <MailDispatchNotice count={mailCount} />}
         </div>
 
         <div className="px-6 py-3.5 border-t border-outline-variant/40 bg-surface-container-low flex items-center justify-end gap-2.5">

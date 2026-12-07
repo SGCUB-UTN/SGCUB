@@ -29,3 +29,8 @@ export const postEnviarNotificacion = async (payload) => {
   const response = await api.post(`${comunicacionesEndpoint}notificacion/`, notificacionBody)
   return response.data
 }
+
+export const getCupoMails = async () => {
+  const response = await api.get(`${comunicacionesEndpoint}cupo/`)
+  return response.data
+}

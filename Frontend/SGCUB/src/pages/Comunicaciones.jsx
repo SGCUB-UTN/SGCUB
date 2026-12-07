@@ -510,6 +510,7 @@ export default function Comunicaciones() {
         asunto={asunto}
         canales={canales}
         validCount={coverage.validCount}
+        mailCount={coverage.emailReachable}
         scopeText={getScopeText()}
         remitente={remitente}
       />
