@@ -40,8 +40,6 @@ export default function MessageComposer({
   setAsunto,
   cuerpo,
   setCuerpo,
-  copiaSecretaria,
-  setCopiaSecretaria,
   remitente,
   validationError,
   onOpenPreview,
@@ -50,7 +48,6 @@ export default function MessageComposer({
   const clubNombre = remitente?.club_nombre || 'Club Universitario de Berisso'
   const nombreRemitente = remitente?.nombre_remitente || clubNombre
   const firma = (remitente?.firma || '').trim() || nombreRemitente
-  const emailSecretaria = remitente?.email_secretaria || remitente?.email_remitente || ''
 
   const aplicarPlantilla = (plantilla) => {
     setAsunto(plantilla.asunto)
@@ -151,22 +148,7 @@ export default function MessageComposer({
         </div>
       )}
 
-      <div className="pt-3 border-t border-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <label className="inline-flex items-center gap-2.5 text-xs text-on-surface cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={copiaSecretaria}
-            onChange={(e) => setCopiaSecretaria(e.target.checked)}
-            className="w-4 h-4 rounded accent-primary cursor-pointer"
-          />
-          <span>
-            Enviar copia de respaldo a secretaría
-            {emailSecretaria ? (
-              <span className="text-on-surface-variant"> ({emailSecretaria})</span>
-            ) : null}
-          </span>
-        </label>
-
+      <div className="pt-3 border-t border-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-end gap-4">
         <div className="flex flex-wrap items-center justify-end gap-2.5">
           <SecondaryButton type="button" icon="visibility" onClick={onOpenPreview}>
             Vista previa

@@ -5812,32 +5812,48 @@ class AvisosAutomaticosCuotasTest(PagoTestBase):
 		self.assertEqual((envio.estado, envio.cuota), (EstadoNotificacion.ENVIADA, self.agosto))
 
 	def test_notificar_generacion_cuota_despacha_notificacion(self):
-		from django.utils import timezone
-		from comunicaciones.mail_queue import dispatch_batch
+		from comunicaciones.mail_queue import day_start, dispatch_batch
 		from comunicaciones.models import EnvioNotificacion, EstadoNotificacion, PrioridadEnvio
 		from finanzas.tasks import run_cuota_generation
 
-		hoy = timezone.localdate()
+		hoy = timezone.localdate().replace(day=3)
 		run_cuota_generation(today=hoy)
 		envio = EnvioNotificacion.objects.filter(socio=self.socio).first()
 		self.assertIsNotNone(envio)
 		self.assertEqual((envio.estado, envio.prioridad), (EstadoNotificacion.PROGRAMADA, PrioridadEnvio.MASIVA))
+		self.assertEqual(envio.expira_en, day_start(hoy.replace(day=6)))
 		self.assertIn("Detalle de la cuota:", envio.notificacion.contenido)
 		self.assertIn("Total:", envio.notificacion.contenido)
 
-		dispatch_batch()
+		with patch("django.utils.timezone.now", return_value=day_start(hoy) + timedelta(hours=12)):
+			dispatch_batch()
 
 		envio.refresh_from_db()
 		self.assertEqual(envio.estado, EstadoNotificacion.ENVIADA)
 		self.assertEqual(len(mail.outbox), 1)
 
+	def test_el_aviso_de_cuota_generada_solo_sale_en_los_primeros_cinco_dias(self):
+		from comunicaciones.mail_queue import day_start, dispatch_batch
+		from comunicaciones.models import EnvioNotificacion, EstadoNotificacion
+		from finanzas.tasks import run_cuota_generation
+
+		run_cuota_generation(today=timezone.localdate().replace(day=6))
+		self.assertFalse(EnvioNotificacion.objects.filter(socio=self.socio).exists())
+
+		hoy = timezone.localdate().replace(day=5)
+		run_cuota_generation(today=hoy)
+		with patch("django.utils.timezone.now", return_value=day_start(hoy.replace(day=6)) + timedelta(minutes=1)):
+			dispatch_batch()
+
+		envio = EnvioNotificacion.objects.get(socio=self.socio)
+		self.assertEqual((envio.estado, envio.detalle_fallo), (EstadoNotificacion.CANCELADA, "Venció el plazo para enviarlo"))
+		self.assertEqual(mail.outbox, [])
+
 	def test_no_avisa_la_generacion_de_una_cuota_pagada_por_adelantado(self):
-		from datetime import timedelta
-		from django.utils import timezone
 		from comunicaciones.models import EnvioNotificacion
 		from finanzas.tasks import run_cuota_generation
 
-		hoy = timezone.localdate()
+		hoy = timezone.localdate().replace(day=1)
 		cuota_actual = crear_cuota_con_cargo(
 			self.cuenta,
 			hoy.strftime("%Y-%m"),
@@ -5846,10 +5862,14 @@ class AvisosAutomaticosCuotasTest(PagoTestBase):
 			venc2=hoy + timedelta(days=20),
 		)
 		self.assertEqual(self.pagar([self.agosto, self.septiembre, cuota_actual], "3000.00").status_code, 201)
+		otro_socio = Socio.objects.create(persona=Persona.objects.create(nombre="Eva", apellido="Sur", dni="56789013", email="eva@example.com"))
+		crear_cuota_con_cargo(account_for(otro_socio), hoy.strftime("%Y-%m"), "1000.00", venc1=hoy + timedelta(days=10), venc2=hoy + timedelta(days=20))
 
 		run_cuota_generation(today=hoy)
 
-		self.assertFalse(EnvioNotificacion.objects.filter(socio=self.socio, notificacion__titulo__startswith="Nueva cuota").exists())
+		avisados = set(EnvioNotificacion.objects.filter(notificacion__titulo__startswith="Nueva cuota").values_list("socio", flat=True))
+		self.assertIn(otro_socio.pk, avisados)
+		self.assertNotIn(self.socio.pk, avisados)
 
 	def test_notificar_cuota_vencida_recargo_despacha_notificacion(self):
 		from datetime import timedelta
@@ -5891,7 +5911,7 @@ class AvisosAutomaticosCuotasTest(PagoTestBase):
 		from finanzas.models import ItemCuota, ConceptoItemChoices
 		from finanzas.tasks import run_cuota_generation
 
-		hoy = timezone.localdate()
+		hoy = timezone.localdate().replace(day=1)
 		periodo_actual = hoy.strftime("%Y-%m")
 
 		cuota_actual = crear_cuota_con_cargo(

@@ -1,5 +1,6 @@
 import logging
 from collections import defaultdict
+from datetime import timedelta
 from decimal import Decimal
 
 from django.utils import timezone
@@ -36,6 +37,7 @@ MEMBER_GROUPS = (MEMBERS, PLAYERS, PARTIAL_LEAVE)
 GROUP_LABELS = {MEMBERS: "Socios", PLAYERS: "Jugadores", PARTIAL_LEAVE: "Jugadores de baja parcial"}
 SURCHARGE_TASKS = {1: TipoTareaCuotaChoices.RECARGO_1, 2: TipoTareaCuotaChoices.RECARGO_2}
 DUE_ORDINALS = {1: "primer", 2: "segundo"}
+GENERATION_NOTICE_DAYS = 5
 
 
 def member_group(socio):
@@ -194,7 +196,8 @@ def run_cuota_generation(today=None, origin=OrigenEjecucionChoices.AUTOMATICA, u
         from comunicaciones.models import EnvioNotificacion, PrioridadEnvio, TipoNotificacion
 
         config = ConfiguracionGeneral.load()
-        if config.notificar_generacion_cuota:
+        notice_deadline = day_start(today.replace(day=1) + timedelta(days=GENERATION_NOTICE_DAYS))
+        if config.notificar_generacion_cuota and today.day <= GENERATION_NOTICE_DAYS:
             current_period = today.strftime(PERIOD_FORMAT)
             titulo = f"Nueva cuota emitida: {current_period}"
 
@@ -244,7 +247,7 @@ def run_cuota_generation(today=None, origin=OrigenEjecucionChoices.AUTOMATICA, u
                     socios=[socio],
                     prioridad=PrioridadEnvio.MASIVA,
                     cuota=cuota,
-                    expira_en=day_start(cuota.fecha_venc2) if cuota.fecha_venc2 else None,
+                    expira_en=notice_deadline,
                 )
                 notificados.add(socio.pk)
     except Exception:
@@ -511,7 +514,6 @@ def send_scheduled_due_reminders(today=None):
     o que operan su 1° o 2° vencimiento en el día de hoy, y despacha
     recordatorios por correo electrónico a los socios correspondientes.
     """
-    from datetime import timedelta
     from django.db.models import Q
     from configuracion.models import ConfiguracionGeneral
     from comunicaciones.mail_queue import day_start, enqueue_notification

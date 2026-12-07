@@ -110,7 +110,6 @@ def resumen_comunicaciones(request):
                 "club_nombre": configuracion.club_nombre,
                 "nombre_remitente": configuracion.email_nombre_remitente or configuracion.club_nombre,
                 "email_remitente": default_from,
-                "email_secretaria": configuracion.club_email or default_from,
                 "club_email": configuracion.club_email or "",
                 "club_whatsapp_url": whatsapp_url(configuracion.club_telefono),
                 "club_whatsapp_display": format_phone(configuracion.club_telefono) if configuracion.club_telefono else "",
@@ -223,7 +222,7 @@ def notificacion_list_create(request):
                     if not envio_serializer.is_valid():
                         raise ValidationError({"envios": {index: envio_serializer.errors}})
                     envio_serializer.save()
-                queue_manual_notification(notificacion, bool(request.data.get("copia_secretaria", False)))
+                queue_manual_notification(notificacion)
         except ValidationError as exc:
             return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
 

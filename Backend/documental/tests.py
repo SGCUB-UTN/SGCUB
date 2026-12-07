@@ -9,7 +9,7 @@ from django.core.files.base import ContentFile
 from django.db import connection
 from django.test import SimpleTestCase, override_settings
 
-from comunicaciones.mail_queue import dispatch_batch
+from comunicaciones.mail_queue import day_start, dispatch_batch
 from comunicaciones.models import EnvioNotificacion
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -823,6 +823,7 @@ class AlertasDocumentalesTaskTest(APITestCase):
         envios = EnvioNotificacion.objects.filter(socio=socio)
         self.assertTrue(envios.exists())
         self.assertEqual(envios.first().estado, EstadoNotificacion.ENVIADA)
+        self.assertEqual(envios.first().expira_en, day_start(timezone.localtime(venc_30).date()))
 
         # Renovación documental: se carga nuevo documento con vencimiento a 180 días
         doc_nuevo = Documento.objects.create(

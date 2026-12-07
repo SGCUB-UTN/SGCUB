@@ -147,19 +147,6 @@ class EnvioManualEncoladoTest(TestCase):
         self.assertEqual(mail.outbox[0].to, ["ana@example.com"])
         self.assertEqual(Notificacion.objects.get().estado, EstadoNotificacion.ENVIADA)
 
-    def test_copia_a_secretaria_como_envio_propio(self):
-        from configuracion.models import ConfiguracionGeneral
-
-        configuracion = ConfiguracionGeneral.load()
-        configuracion.club_email = "secretaria@cub.org"
-        configuracion.save()
-        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
-
-        self.crear([socio], copia_secretaria=True)
-
-        destinatarios = sorted(envio["destinatario_contacto"] for envio in NotificacionSerializer(Notificacion.objects.get()).data["envios"])
-        self.assertEqual(destinatarios, ["ana@example.com", "secretaria@cub.org"])
-
     def test_sin_contacto_la_notificacion_queda_fallida(self):
         socio = Socio.objects.create(persona=Persona.objects.create(nombre="Juan", apellido="Gómez", dni="11223344", email="", telefono=""))
 
@@ -432,13 +419,13 @@ class ColaMailsTest(TestCase):
 
     def test_destinatario_explicito_sin_socio(self):
         enqueue_notification(
-            titulo="Copia", asunto="Copia", contenido="Texto", tipo=TipoNotificacion.MANUAL, destinatarios=["secretaria@cub.org"],
+            titulo="Copia", asunto="Copia", contenido="Texto", tipo=TipoNotificacion.MANUAL, destinatarios=["docente@example.com"],
         )
 
         _, conexion = self.despachar()
 
-        self.assertEqual(conexion.sent[0].to, ["secretaria@cub.org"])
-        self.assertEqual(EnvioNotificacionSerializer(EnvioNotificacion.objects.get()).data["socio_nombre"], "secretaria@cub.org")
+        self.assertEqual(conexion.sent[0].to, ["docente@example.com"])
+        self.assertEqual(EnvioNotificacionSerializer(EnvioNotificacion.objects.get()).data["socio_nombre"], "docente@example.com")
 
     def test_un_solo_despacho_por_transaccion(self):
         with self.captureOnCommitCallbacks() as callbacks:

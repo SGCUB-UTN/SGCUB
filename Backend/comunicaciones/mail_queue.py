@@ -170,13 +170,7 @@ def enqueue_notification(
     return notificacion
 
 
-def secretary_address():
-    configuration = ConfiguracionGeneral.load()
-    address = (configuration.club_email or "").strip() or (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip()
-    return address if "@" in address else None
-
-
-def queue_manual_notification(notificacion, copia_secretaria=False):
+def queue_manual_notification(notificacion):
     now = timezone.now()
     for envio in notificacion.envios.select_related("socio__persona"):
         if envio.canal == CanalNotificacion.WHATSAPP:
@@ -192,8 +186,6 @@ def queue_manual_notification(notificacion, copia_secretaria=False):
         envio.estado = EstadoNotificacion.PROGRAMADA if address else EstadoNotificacion.FALLIDA
         envio.detalle_fallo = "" if address else error
         envio.save(update_fields=["prioridad", "estado", "detalle_fallo"])
-    if copia_secretaria and (address := secretary_address()):
-        queue_mail(notificacion, destinatario=address)
     Notificacion.objects.filter(pk=notificacion.pk).update(tipo=TipoNotificacion.MANUAL)
     refresh_notification_state(notificacion.pk)
     request_mail_dispatch()

@@ -2,7 +2,7 @@ import logging
 from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from configuracion.models import ConfiguracionGeneral
-from comunicaciones.mail_queue import enqueue_notification
+from comunicaciones.mail_queue import day_end, day_start, enqueue_notification
 from comunicaciones.models import TipoNotificacion
 from .models import Documento, EstadoDocumento
 
@@ -112,6 +112,7 @@ def refresh_document_states(enviar_alertas=True):
                 f"{club}"
             )
 
+            expira_en = day_end(vencimiento) if dias_restantes == 0 else day_start(vencimiento)
             enviado = False
             if socio:
                 enqueue_notification(
@@ -120,6 +121,7 @@ def refresh_document_states(enviar_alertas=True):
                     contenido=contenido,
                     tipo=TipoNotificacion.DOCUMENTACION,
                     socios=[socio],
+                    expira_en=expira_en,
                 )
                 enviado = True
                 alertas_enviadas += 1
@@ -130,6 +132,7 @@ def refresh_document_states(enviar_alertas=True):
                     contenido=contenido,
                     tipo=TipoNotificacion.DOCUMENTACION,
                     destinatarios=[persona.email.strip()],
+                    expira_en=expira_en,
                 )
                 enviado = True
                 alertas_enviadas += 1
