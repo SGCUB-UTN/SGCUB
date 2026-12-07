@@ -8,6 +8,7 @@ from functools import lru_cache
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.core.mail.message import SafeMIMEMultipart
 from django.db.models import Prefetch
 from django.template import Context, Template
 
@@ -259,24 +260,39 @@ def email_preview(asunto, contenido):
     return {key: parts[key] for key in ("asunto", "remitente", "responder_a", "html")}
 
 
+class InstitutionalEmail(EmailMultiAlternatives):
+    def __init__(self, *args, logo=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.logo = logo
+
+    def _create_alternatives(self, msg):
+        msg = super()._create_alternatives(msg)
+        if not self.logo or not self.alternatives:
+            return msg
+        parts = msg.get_payload()
+        related = SafeMIMEMultipart(_subtype="related", encoding=self.encoding or settings.DEFAULT_CHARSET)
+        related.attach(parts[-1])
+        image = MIMEImage(self.logo, _subtype="png")
+        image.add_header("Content-ID", f"<{LOGO_CID}>")
+        image.add_header("Content-Disposition", "inline")
+        related.attach(image)
+        parts[-1] = related
+        return msg
+
+
 def build_email_message(destinatario, asunto, contenido, adjuntos=None, connection=None):
     logo = email_logo()
     parts = email_parts(asunto, contenido, f"cid:{LOGO_CID}" if logo else "")
-    message = EmailMultiAlternatives(
+    message = InstitutionalEmail(
         subject=parts["asunto"],
         body=parts["texto"],
         from_email=parts["remitente"],
         to=[destinatario],
         reply_to=[parts["responder_a"]] if parts["responder_a"] else None,
         connection=connection,
+        logo=logo,
     )
     message.attach_alternative(parts["html"], "text/html")
     for item in adjuntos or []:
         message.attach(*item)
-    if logo:
-        image = MIMEImage(logo, _subtype="png")
-        image.add_header("Content-ID", f"<{LOGO_CID}>")
-        image.add_header("Content-Disposition", "inline", filename="escudo.png")
-        message.attach(image)
-        message.mixed_subtype = "related"
     return message

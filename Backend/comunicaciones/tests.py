@@ -176,12 +176,26 @@ class MailInstitucionalTest(TestCase):
 
         mensaje = build_email_message("socio@example.com", "Aviso", "Hola")
         html = mensaje.alternatives[0][0]
-        imagenes = [adjunto for adjunto in mensaje.attachments if not isinstance(adjunto, tuple)]
+        estructura = [parte.get_content_type() for parte in mensaje.message().walk()]
+        imagen = next(parte for parte in mensaje.message().walk() if parte.get_content_type() == "image/png")
 
         self.assertEqual(mensaje.reply_to, ["secretaria@cub.org.ar"])
         self.assertIn(f'src="cid:{LOGO_CID}"', html)
         self.assertIn("font-size: 16px", html)
-        self.assertEqual([imagen["Content-ID"] for imagen in imagenes], [f"<{LOGO_CID}>"])
+        self.assertEqual(estructura, ["multipart/alternative", "text/plain", "multipart/related", "text/html", "image/png"])
+        self.assertEqual((imagen["Content-ID"], imagen["Content-Disposition"]), (f"<{LOGO_CID}>", "inline"))
+        self.assertEqual(mensaje.attachments, [])
+
+    def test_con_adjunto_el_escudo_queda_junto_al_html_y_el_pdf_aparte(self):
+        from .services import build_email_message
+
+        mensaje = build_email_message("socio@example.com", "Comprobante", "Hola", adjuntos=[("comprobante.pdf", b"%PDF-1.4", "application/pdf")])
+        estructura = [parte.get_content_type() for parte in mensaje.message().walk()]
+
+        self.assertEqual(
+            estructura,
+            ["multipart/mixed", "multipart/alternative", "text/plain", "multipart/related", "text/html", "image/png", "application/pdf"],
+        )
         self.assertIn("respondé este email", mensaje.body)
 
     def test_la_vista_previa_devuelve_el_mismo_html_con_el_escudo_embebido(self):
