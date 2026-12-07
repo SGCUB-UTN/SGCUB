@@ -17,8 +17,8 @@ from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
 from .models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, Notificacion
 from .serializers import EnvioNotificacionSerializer, NotificacionSerializer
-from .mail_queue import queue_manual_notification, queue_summary
-from .services import whatsapp_url
+from .mail_queue import cancel_queued, queue_manual_notification, queue_summary
+from .services import email_preview, mail_contacts, whatsapp_url
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +50,8 @@ def resumen_comunicaciones(request):
     envios_mes_exitosos = envios_mes_qs.filter(estado=EstadoNotificacion.ENVIADA).count()
     envios_mes_fallidos = envios_mes_qs.filter(estado=EstadoNotificacion.FALLIDA).count()
 
-    tasa_entrega = round((envios_exitosos / total_envios) * 100, 1) if total_envios > 0 else 0.0
+    envios_resueltos = envios_exitosos + envios_fallidos
+    tasa_entrega = round((envios_exitosos / envios_resueltos) * 100, 1) if envios_resueltos > 0 else 0.0
 
     socios_activos = Socio.objects.select_related("persona", "estado_administrativo").filter(
         estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_ACTIVO
@@ -59,7 +60,8 @@ def resumen_comunicaciones(request):
     con_email_q = Q(persona__email__isnull=False) & ~Q(persona__email="") & Q(persona__email__contains="@")
     con_telefono_q = Q(persona__telefono__isnull=False) & ~Q(persona__telefono="")
 
-    con_email = socios_activos.filter(con_email_q).count()
+    contactos = mail_contacts(socios_activos)
+    con_email = sum(1 for contacto in contactos.values() if contacto["email"])
     con_telefono = socios_activos.filter(con_telefono_q).count()
     con_ambos = socios_activos.filter(con_email_q & con_telefono_q).count()
     sin_contacto = socios_activos.exclude(con_email_q | con_telefono_q).count()
@@ -120,7 +122,50 @@ def resumen_comunicaciones(request):
             "cuota_diaria": queue_summary(),
         }
     )
-    
+
+
+@extend_schema(
+    tags=["Comunicaciones / Resumen"],
+    summary="Cupo de mails y estado de la cola",
+    description="Devuelve el uso del cupo de mails de las últimas 24 horas, los mails pendientes en cola por prioridad y si el despacho está pausado.",
+)
+@api_view(["GET"])
+def cupo_mails(request):
+    return Response(queue_summary())
+
+
+@extend_schema(
+    tags=["Comunicaciones / Resumen"],
+    summary="Contactos de mail del padrón activo",
+    description="Devuelve, por socio, la dirección a la que se le envían los mails. A los menores se les escribe al responsable legal o a un familiar con email, igual que en el envío real. Sin el parámetro socios (ids separados por coma) devuelve el padrón activo.",
+)
+@api_view(["GET"])
+def contactos_mail(request):
+    ids = [value for value in request.query_params.get("socios", "").split(",") if value.strip().isdigit()]
+    socios = (
+        Socio.objects.filter(pk__in=ids)
+        if ids
+        else Socio.objects.filter(estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_ACTIVO)
+    )
+    return Response([{"socio_id": socio_id, **contacto} for socio_id, contacto in mail_contacts(socios).items()])
+
+
+@extend_schema(
+    tags=["Comunicaciones / Envíos"],
+    summary="Vista previa de un mail",
+    description="Devuelve el HTML exacto que recibe el socio, con el remitente, el asunto y la dirección de respuesta. Las variables {nombre}, {socio} y {club} se completan con el socio indicado en socio, o con datos de ejemplo si no se indica.",
+)
+@api_view(["POST"])
+def vista_previa_mail(request):
+    asunto = str(request.data.get("asunto", "")).strip()
+    contenido = str(request.data.get("contenido", "")).strip()
+    socio_id = str(request.data.get("socio") or "")
+    socio = (
+        Socio.objects.select_related("persona", "jugador").filter(pk=socio_id).first() if socio_id.isdigit() else None
+    )
+    return Response(email_preview(asunto, contenido, socio))
+
+
 @extend_schema(
     tags=["Comunicaciones / Opciones"],
     summary="Listar opciones de comunicación",
@@ -195,6 +240,9 @@ def notificacion_list_create(request):
             .all()
             .order_by("-fecha_creacion")
         )
+        canal = request.query_params.get("canal")
+        if canal in CanalNotificacion.values:
+            notificaciones = notificaciones.filter(envios__canal=canal).distinct()
         serializer = NotificacionSerializer(notificaciones, many=True)
         return Response(serializer.data)
 
@@ -288,6 +336,29 @@ def notificacion_detail(request, pk):
 
     notificacion.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(
+    tags=["Comunicaciones / Envíos"],
+    summary="Cancelar emails en cola",
+    description="Cancela los emails del comunicado que todavía no salieron. Sin cuerpo cancela todos; con envios (lista de ids) solo esos destinatarios. Los enviados, fallidos o ya cancelados no cambian.",
+)
+@api_view(["POST"])
+def cancelar_cola_notificacion(request, pk):
+    get_object_or_404(Notificacion, pk=pk)
+    envio_ids = request.data.get("envios") if hasattr(request.data, "get") else None
+    if envio_ids is not None and (
+        not isinstance(envio_ids, list) or not envio_ids or not all(type(value) is int for value in envio_ids)
+    ):
+        raise ValidationError({"envios": "Indicá una lista de ids de envío."})
+    cancelados = cancel_queued(pk, request.user, envio_ids)
+    if not cancelados:
+        return Response(
+            {"detail": "No quedan emails en cola para cancelar: ya salieron o se cancelaron."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    notificacion = Notificacion.objects.select_related("usuario").prefetch_related("envios__socio__persona").get(pk=pk)
+    return Response({"cancelados": cancelados, "notificacion": NotificacionSerializer(notificacion).data})
 
 
 @extend_schema(

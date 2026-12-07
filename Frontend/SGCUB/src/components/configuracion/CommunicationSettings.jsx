@@ -8,9 +8,7 @@ const MENSAJE_CUMPLEANOS_DEFAULT = `¡Hola {nombre}!
 
 Desde el {club} te enviamos nuestros saludos en este día tan especial. Esperamos que disfrutes de un muy feliz cumpleaños rodeado de tus seres queridos.
 
-¡Muchas gracias por ser parte de nuestra familia!
-
-Comisión Directiva`
+¡Muchas gracias por ser parte de nuestra familia!`
 
 const NOTIFICATIONS = [
   {
@@ -37,7 +35,7 @@ const NOTIFICATIONS = [
   {
     field: 'notificar_comprobante_pago',
     label: 'Enviar comprobantes de pago',
-    description: 'Envía por mail el comprobante cada vez que se registra un pago.',
+    description: 'Envía por email el comprobante cada vez que se registra un pago.',
   },
   {
     field: 'notificar_cumpleanos',
@@ -74,25 +72,25 @@ function BirthdayMessageModal({ opened, initialValue, onClose, onSave, error }) 
       title={<Text fw={700} size="xl">Mensaje de cumpleaños</Text>}
     >
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-on-surface-variant">
+        <p className="text-base text-on-surface-variant">
           Personalizá el mensaje que se enviará automáticamente a los socios en su cumpleaños.
         </p>
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="modal-mensaje-cumpleanos" className="text-xs font-semibold text-on-surface">
+          <label htmlFor="modal-mensaje-cumpleanos" className="text-sm font-semibold text-on-surface">
             Cuerpo del mensaje
           </label>
           <textarea
             id="modal-mensaje-cumpleanos"
             rows={8}
             maxLength={1500}
-            className="w-full rounded-lg border border-outline-variant/60 bg-surface-container-lowest px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none transition-colors resize-y"
+            className="w-full rounded-lg border border-outline-variant/60 bg-surface-container-lowest px-3 py-2 text-base text-on-surface focus:border-primary focus:outline-none transition-colors resize-y"
             placeholder="Escribí el mensaje de cumpleaños..."
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
-          {error && <p className="text-xs font-medium text-error" role="alert">{error}</p>}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-on-surface-variant/80">
+          {error && <p className="text-sm font-medium text-error" role="alert">{error}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant/80">
             <span>
               Podés usar <code className="bg-surface-container-low px-1 py-0.5 rounded text-primary font-mono">{'{nombre}'}</code> para el nombre del socio y <code className="bg-surface-container-low px-1 py-0.5 rounded text-primary font-mono">{'{club}'}</code> para el club.
             </span>
@@ -147,8 +145,8 @@ function NotificationOption({ option, form, errors, setField, onOpenBirthdayModa
           aria-describedby={`${id}-descripcion`}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <label htmlFor={id} className="text-sm font-medium text-on-surface cursor-pointer">{option.label}</label>
-          <p id={`${id}-descripcion`} className="text-xs text-on-surface-variant">{option.description}</p>
+          <label htmlFor={id} className="text-base font-medium text-on-surface cursor-pointer">{option.label}</label>
+          <p id={`${id}-descripcion`} className="text-sm text-on-surface-variant">{option.description}</p>
         </div>
       </div>
       {option.withReminderDays && (
@@ -237,7 +235,7 @@ export default function CommunicationSettings({ config }) {
               onChange={(event) => setField('email_firma', event.target.value)}
             />
           </CompactField>
-          <CompactField id="email_limite_diario" label="Límite de mails en 24 horas" error={errors.email_limite_diario}>
+          <CompactField id="email_limite_diario" label="Límite de emails en 24 horas" error={errors.email_limite_diario}>
             <div className="w-28">
               <IntegerInput
                 id="email_limite_diario"
@@ -262,8 +260,8 @@ export default function CommunicationSettings({ config }) {
             </div>
           </CompactField>
         </div>
-        <p className="mt-4 text-xs text-on-surface-variant">
-          Gmail permite hasta 500 mails por día. Los avisos masivos se reparten en varios días para no superar el límite, y la reserva garantiza que los comprobantes de pago salgan siempre.
+        <p className="mt-4 text-sm text-on-surface-variant">
+          Gmail permite hasta 500 emails por día. Los avisos masivos se reparten en varios días para no superar el límite, y la reserva garantiza que los comprobantes de pago salgan siempre.
         </p>
       </SettingsSection>
 

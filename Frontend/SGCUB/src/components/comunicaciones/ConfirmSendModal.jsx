@@ -1,4 +1,6 @@
 import { PrimaryButton, SecondaryButton } from '../personas/tabs/parts'
+import MailDispatchNotice from './MailDispatchNotice'
+import useDialogFocus from '../shared/useDialogFocus'
 
 export default function ConfirmSendModal({
   isOpen,
@@ -6,19 +8,13 @@ export default function ConfirmSendModal({
   onConfirm,
   isSending,
   asunto,
-  canales,
   validCount,
   scopeText,
   remitente,
 }) {
-  if (!isOpen) return null
+  const dialogRef = useDialogFocus(isOpen, isSending ? undefined : onClose)
 
-  const activeChannels = [
-    canales?.email ? 'Correo electrónico (SMTP)' : null,
-    canales?.whatsapp ? 'WhatsApp' : null,
-  ]
-    .filter(Boolean)
-    .join(' y ')
+  if (!isOpen) return null
 
   const emailRemitente = remitente?.email_remitente || ''
 
@@ -29,7 +25,7 @@ export default function ConfirmSendModal({
       aria-modal="true"
       aria-labelledby="confirm-send-modal-title"
     >
-      <div className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div ref={dialogRef} className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-md overflow-hidden">
         <div className="px-6 py-4 border-b border-outline-variant/40 bg-surface-container-low flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">
@@ -50,29 +46,25 @@ export default function ConfirmSendModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-4 text-sm">
-          <p className="text-on-surface-variant text-xs leading-relaxed">
-            Revisá el resumen antes de despachar la notificación. Los correos electrónicos se enviarán de inmediato utilizando la configuración SMTP activa.
+        <div className="p-6 space-y-4 text-base">
+          <p className="text-on-surface-variant leading-relaxed">
+            Revisá el resumen antes de enviar.
           </p>
 
-          <dl className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2.5 text-xs">
+          <dl className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2.5 text-base">
             <div className="flex justify-between gap-3">
               <dt className="text-on-surface-variant">Alcance:</dt>
               <dd className="font-semibold text-on-surface text-right">{scopeText}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-on-surface-variant">Destinatarios alcanzables:</dt>
+              <dt className="text-on-surface-variant">Reciben el email:</dt>
               <dd className="font-semibold text-primary tabular-nums">
                 {validCount} {validCount === 1 ? 'persona' : 'personas'}
               </dd>
             </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-on-surface-variant">Canales:</dt>
-              <dd className="font-semibold text-on-surface text-right">{activeChannels}</dd>
-            </div>
-            {canales?.email && emailRemitente && (
+            {emailRemitente && (
               <div className="flex justify-between gap-3">
-                <dt className="text-on-surface-variant">Remitente SMTP:</dt>
+                <dt className="text-on-surface-variant">Sale desde:</dt>
                 <dd className="font-mono text-on-surface text-right truncate">{emailRemitente}</dd>
               </div>
             )}
@@ -81,6 +73,8 @@ export default function ConfirmSendModal({
               <dd className="font-semibold text-on-surface wrap-break-word">{asunto}</dd>
             </div>
           </dl>
+
+          <MailDispatchNotice count={validCount} />
         </div>
 
         <div className="px-6 py-3.5 border-t border-outline-variant/40 bg-surface-container-low flex items-center justify-end gap-2.5">
@@ -93,7 +87,7 @@ export default function ConfirmSendModal({
             disabled={isSending}
             onClick={onConfirm}
           >
-            {isSending ? 'Enviando...' : 'Confirmar y enviar'}
+            {isSending ? 'Preparando el envío...' : 'Confirmar y enviar'}
           </PrimaryButton>
         </div>
       </div>

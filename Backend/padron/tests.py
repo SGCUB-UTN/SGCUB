@@ -1183,6 +1183,50 @@ class PadronViewTests(APITestCase):
         self.assertEqual(status.HTTP_400_BAD_REQUEST, response.status_code)
         self.assertTrue(VinculoFamiliar.objects.filter(pk=contacto.pk).exists())
 
+    def remitente_payload(self, dni, remitente, vinculo=None):
+        payload = {**self.contacto_payload(dni=dni), "remitente_notificaciones": remitente}
+        return {"vinculo_familiar_id": vinculo.pk, **payload} if vinculo else payload
+
+    def test_jugador_post_rechaza_dos_remitentes_de_notificaciones(self):
+        response = self.create_jugador(
+            self.crear_socio_menor_orm().socio_id, self.crear_categoria_orm().pk,
+            vinculos_familiares=[self.remitente_payload("20111222", True), self.remitente_payload("20111333", True)],
+        )
+        self.assertEqual(status.HTTP_400_BAD_REQUEST, response.status_code)
+        self.assertIn("remitente", str(response.data["vinculos_familiares"]))
+
+    def test_jugador_patch_pasa_el_remitente_a_otro_familiar(self):
+        jugador = self.crear_jugador_orm()
+        actual = jugador.vinculos_familiares.get()
+        actual.remitente_notificaciones = True
+        actual.save()
+
+        response = self.client.patch(f"/api/padron/jugador/{jugador.jugador_id}/", {
+            "vinculos_familiares": [
+                self.remitente_payload("20111333", True),
+                self.remitente_payload(actual.persona.dni, False, actual),
+            ],
+        }, format="json")
+
+        self.assertEqual(status.HTTP_200_OK, response.status_code, response.data)
+        remitentes = list(jugador.vinculos_familiares.filter(remitente_notificaciones=True).values_list("persona__dni", flat=True))
+        self.assertEqual(remitentes, ["20111333"])
+
+    def test_nuevo_contacto_remitente_reemplaza_al_anterior(self):
+        jugador = self.crear_jugador_orm()
+        actual = jugador.vinculos_familiares.get()
+        actual.remitente_notificaciones = True
+        actual.save()
+
+        response = self.client.post("/api/padron/vinculo-familiar/", {
+            **self.remitente_payload("20111444", True), "jugador": jugador.jugador_id,
+        }, format="json")
+
+        self.assertEqual(status.HTTP_201_CREATED, response.status_code, response.data)
+        actual.refresh_from_db()
+        self.assertFalse(actual.remitente_notificaciones)
+        self.assertTrue(jugador.vinculos_familiares.get(persona__dni="20111444").remitente_notificaciones)
+
     def test_contacto_no_puede_dejar_menor_sin_responsable_legal(self):
         jugador = self.crear_jugador_orm()
         contacto = jugador.vinculos_familiares.get()

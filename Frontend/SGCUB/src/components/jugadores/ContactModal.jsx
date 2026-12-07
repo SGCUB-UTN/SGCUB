@@ -18,6 +18,7 @@ const contactoVacio = {
   email: '',
   relacion: '',
   responsable_legal: false,
+  remitente_notificaciones: false,
   mismo_domicilio: false,
   domicilio_calle: '',
   domicilio_numero: '',
@@ -87,6 +88,7 @@ const contactoAFormulario = (contact, domicilioTitular) => ({
   ...personaAFormulario(contact.persona ?? {}, domicilioTitular),
   relacion: contact.relacion ?? '',
   responsable_legal: Boolean(contact.responsable_legal),
+  remitente_notificaciones: Boolean(contact.remitente_notificaciones),
 })
 
 export default function ContactModal({
@@ -188,6 +190,7 @@ export default function ContactModal({
       ...contactoVacio,
       relacion: actual.relacion,
       responsable_legal: actual.responsable_legal,
+      remitente_notificaciones: actual.remitente_notificaciones,
     }))
   }
 
@@ -263,6 +266,7 @@ export default function ContactModal({
         },
         relacion: form.relacion,
         responsable_legal: mostrarResponsableLegal ? form.responsable_legal : false,
+        remitente_notificaciones: mostrarResponsableLegal ? form.remitente_notificaciones : false,
         mismo_domicilio: form.mismo_domicilio,
         tiene_domicilio_previo: tieneDomicilioRegistrado(personaSeleccionada),
       })
@@ -437,6 +441,24 @@ export default function ContactModal({
                 disabled={saving}
               />
               <span className="text-base text-on-surface font-medium">Responsable legal</span>
+            </label>
+          )}
+          {mostrarResponsableLegal && (
+            <label className="sm:col-span-2 flex items-start gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                className="size-5 mt-0.5 accent-primary cursor-pointer"
+                checked={form.remitente_notificaciones}
+                onChange={change('remitente_notificaciones')}
+                disabled={saving}
+                aria-describedby="remitente_notificaciones-ayuda"
+              />
+              <span className="flex flex-col">
+                <span className="text-base text-on-surface font-medium">Remitente de notificaciones</span>
+                <span id="remitente_notificaciones-ayuda" className="text-sm text-on-surface-variant">
+                  Le llegan los emails del club sobre el {etiquetaTitular}. Si otro familiar lo era, deja de serlo.
+                </span>
+              </span>
             </label>
           )}
 

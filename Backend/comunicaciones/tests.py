@@ -163,6 +163,90 @@ class EnvioManualEncoladoTest(TestCase):
         self.assertIsNotNone(response.data["envios"][0]["fecha_envio"])
 
 
+class MailInstitucionalTest(TestCase):
+    def setUp(self):
+        from configuracion.models import ConfiguracionGeneral
+
+        configuracion = ConfiguracionGeneral.load()
+        configuracion.club_email = "secretaria@cub.org.ar"
+        configuracion.save()
+
+    def test_el_mail_lleva_escudo_inline_y_responde_al_club(self):
+        from .services import LOGO_CID, build_email_message
+
+        mensaje = build_email_message("socio@example.com", "Aviso", "Hola")
+        html = mensaje.alternatives[0][0]
+        estructura = [parte.get_content_type() for parte in mensaje.message().walk()]
+        imagen = next(parte for parte in mensaje.message().walk() if parte.get_content_type() == "image/png")
+
+        self.assertEqual(mensaje.reply_to, ["secretaria@cub.org.ar"])
+        self.assertIn(f'src="cid:{LOGO_CID}"', html)
+        self.assertIn("font-size: 16px", html)
+        self.assertEqual(estructura, ["multipart/alternative", "text/plain", "multipart/related", "text/html", "image/png"])
+        self.assertEqual((imagen["Content-ID"], imagen["Content-Disposition"]), (f"<{LOGO_CID}>", "inline"))
+        self.assertEqual(mensaje.attachments, [])
+
+    def test_con_adjunto_el_escudo_queda_junto_al_html_y_el_pdf_aparte(self):
+        from .services import build_email_message
+
+        mensaje = build_email_message("socio@example.com", "Comprobante", "Hola", adjuntos=[("comprobante.pdf", b"%PDF-1.4", "application/pdf")])
+        estructura = [parte.get_content_type() for parte in mensaje.message().walk()]
+
+        self.assertEqual(
+            estructura,
+            ["multipart/mixed", "multipart/alternative", "text/plain", "multipart/related", "text/html", "image/png", "application/pdf"],
+        )
+        self.assertIn("respondé este email", mensaje.body)
+
+    def test_la_vista_previa_devuelve_el_mismo_html_con_el_escudo_embebido(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="vista"))
+
+        vista = client.post(reverse("comunicaciones-vista-previa"), {"asunto": "Aviso", "contenido": "Hola"}, format="json").data
+
+        self.assertEqual((vista["asunto"], vista["responder_a"]), ("[C.U.B.] Aviso", "secretaria@cub.org.ar"))
+        self.assertIn('src="data:image/png;base64,', vista["html"])
+        self.assertIn("Hola", vista["html"])
+
+
+class HistorialPorCanalTest(TestCase):
+    def test_filtra_los_comunicados_por_canal(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com", telefono="2214567890"))
+        por_mail = enqueue_notification(titulo="Mail", asunto="Mail", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio])
+        por_whatsapp = Notificacion.objects.create(titulo="WhatsApp", contenido="Texto")
+        EnvioNotificacion.objects.create(notificacion=por_whatsapp, socio=socio, canal=CanalNotificacion.WHATSAPP, estado=EstadoNotificacion.ENVIADA)
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="historial"))
+
+        ids = [item["id"] for item in client.get(reverse("notificacion-list-create"), {"canal": "MAIL"}).data]
+
+        self.assertEqual(ids, [por_mail.pk])
+
+
+class ContactosMailTest(TestCase):
+    def test_resuelve_solo_los_socios_pedidos(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        ana = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
+        Socio.objects.create(persona=Persona.objects.create(nombre="Beto", apellido="Gómez", dni="87654322"))
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="contactos"))
+
+        contactos = client.get(reverse("comunicaciones-contactos-mail"), {"socios": f"{ana.pk},x"}).data
+
+        self.assertEqual([(contacto["socio_id"], contacto["email"]) for contacto in contactos], [(ana.pk, "ana@example.com")])
+
+
 class ObtenerContactoSocioTest(TestCase):
     def test_socio_menor_prioriza_contacto_responsable(self):
         from datetime import date
@@ -195,6 +279,8 @@ class ObtenerContactoSocioTest(TestCase):
 
         email, destinatario, error = obtener_contacto_socio(socio_menor)
         self.assertEqual(email, "laura_tutor@example.com")
+        from .services import mail_contacts
+        self.assertEqual(mail_contacts(Socio.objects.filter(pk=socio_menor.pk))[socio_menor.pk]["email"], "laura_tutor@example.com")
         self.assertIn("Laura Gómez", destinatario)
         self.assertIsNone(error)
 
@@ -205,6 +291,52 @@ class ObtenerContactoSocioTest(TestCase):
             dispatch_batch()
 
         self.assertEqual(mail.outbox[0].to, ["laura_tutor@example.com"])
+
+
+class RemitenteNotificacionesTest(TestCase):
+    def setUp(self):
+        from datetime import date
+        from padron.models import Categoria, Jugador
+
+        menor = Persona.objects.create(nombre="Tomás", apellido="Pérez", dni="50999111", fecha_nacimiento=date(2015, 3, 2))
+        self.socio = Socio.objects.create(persona=menor)
+        categoria = Categoria.objects.create(nombre="Infantiles", anio_vigente=2026, genero="M")
+        self.jugador = Jugador.objects.create(socio=self.socio, categoria=categoria)
+
+    def familiar(self, nombre, dni, email, **flags):
+        from padron.models import VinculoFamiliar
+
+        persona = Persona.objects.create(nombre=nombre, apellido="Pérez", dni=dni, email=email)
+        return VinculoFamiliar.objects.create(jugador=self.jugador, persona=persona, relacion="Familiar", **flags)
+
+    def test_prioriza_al_remitente_sobre_el_responsable_legal(self):
+        from .services import mail_contacts, resolve_mail_contact
+
+        self.familiar("Laura", "28000001", "laura@example.com", responsable_legal=True)
+        self.familiar("Abuela", "18000002", "abuela@example.com", remitente_notificaciones=True)
+
+        contacto = resolve_mail_contact(self.socio)
+
+        self.assertEqual((contacto.email, contacto.nombre), ("abuela@example.com", "Abuela"))
+        self.assertEqual(contacto.destinatario, "Abuela Pérez (Contacto de Tomás Pérez)")
+        self.assertEqual(mail_contacts(Socio.objects.filter(pk=self.socio.pk))[self.socio.pk]["email"], "abuela@example.com")
+
+    def test_sin_remitente_usa_al_responsable_legal_y_luego_a_cualquiera(self):
+        from .services import resolve_mail_contact
+
+        self.familiar("Tío", "28000003", "tio@example.com")
+        self.assertEqual(resolve_mail_contact(self.socio).email, "tio@example.com")
+
+        self.familiar("Laura", "28000004", "laura@example.com", responsable_legal=True)
+        self.assertEqual(resolve_mail_contact(self.socio).email, "laura@example.com")
+
+    def test_remitente_sin_email_pasa_al_siguiente(self):
+        from .services import resolve_mail_contact
+
+        self.familiar("Abuela", "18000005", "", remitente_notificaciones=True)
+        self.familiar("Laura", "28000006", "laura@example.com", responsable_legal=True)
+
+        self.assertEqual(resolve_mail_contact(self.socio).email, "laura@example.com")
 
 
 class FakeSmtpConnection:
@@ -286,7 +418,7 @@ class ColaMailsTest(TestCase):
 
         resultado, _ = self.despachar()
         self.assertEqual(resultado["enviados"], 7)
-        self.assertEqual(resultado["motivo"], "Se alcanzó el límite de mails de las últimas 24 horas")
+        self.assertEqual(resultado["motivo"], "Se alcanzó el límite de emails de las últimas 24 horas")
 
         self.encolar(1, PrioridadEnvio.CRITICA)
         resultado, conexion = self.despachar()
@@ -500,3 +632,215 @@ class ResumenCuotaDiariaTest(TestCase):
             },
         )
         self.assertIsNotNone(cuota["pausado_hasta"])
+
+    def test_el_cupo_se_consulta_por_separado(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
+        enqueue_notification(titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio])
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="cupo"))
+
+        cupo = client.get(reverse("comunicaciones-cupo")).data
+
+        self.assertEqual((cupo["pendientes_en_cola"], cupo["pendientes_por_prioridad"]["alta"], cupo["pausado_hasta"]), (1, 1, None))
+
+    def test_la_tasa_de_entrega_no_cuenta_cola_ni_cancelados(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
+        estados = [EstadoNotificacion.ENVIADA] * 3 + [EstadoNotificacion.FALLIDA, EstadoNotificacion.PROGRAMADA, EstadoNotificacion.CANCELADA]
+        for estado in estados:
+            notificacion = enqueue_notification(titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio])
+            notificacion.envios.update(estado=estado)
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="tasa"))
+
+        resumen = client.get(reverse("comunicaciones-resumen")).data
+
+        self.assertEqual((resumen["tasa_entrega"], resumen["mensajes_totales"]), (75.0, 6))
+
+
+class CancelOnFirstSendConnection(FakeSmtpConnection):
+    def __init__(self, envio_id):
+        super().__init__()
+        self.envio_id = envio_id
+
+    def send_messages(self, messages):
+        from .mail_queue import cancel_queued
+
+        if self.envio_id is not None:
+            envio = EnvioNotificacion.objects.get(pk=self.envio_id)
+            cancel_queued(envio.notificacion_id, envio_ids=[envio.pk])
+            self.envio_id = None
+        return super().send_messages(messages)
+
+
+@override_settings(EMAIL_SEND_INTERVAL=0)
+class CancelarColaTest(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+
+        self.usuario = get_user_model().objects.create_user(username="secretaria", first_name="Ana", last_name="Paz")
+        self.client = APIClient()
+        self.client.force_authenticate(self.usuario)
+        self.dni = 41000000
+
+    def socio(self):
+        self.dni += 1
+        persona = Persona.objects.create(nombre="Socio", apellido="Cancela", dni=str(self.dni), email="socio@example.com")
+        return Socio.objects.create(persona=persona)
+
+    def comunicado(self, cantidad):
+        return enqueue_notification(
+            titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL,
+            socios=[self.socio() for _ in range(cantidad)], prioridad=PrioridadEnvio.MASIVA,
+        )
+
+    def cancelar(self, notificacion, data=None):
+        from django.urls import reverse
+
+        return self.client.post(
+            reverse("notificacion-cancelar-cola", args=[notificacion.pk]), data or {}, format="json"
+        )
+
+    def test_cancela_todo_lo_pendiente_y_registra_quien(self):
+        notificacion = self.comunicado(3)
+
+        respuesta = self.cancelar(notificacion)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data["cancelados"], 3)
+        self.assertEqual(respuesta.data["notificacion"]["estado"], EstadoNotificacion.CANCELADA)
+        detalles = set(notificacion.envios.values_list("estado", "detalle_fallo"))
+        self.assertEqual(detalles, {(EstadoNotificacion.CANCELADA, "Cancelado por Ana Paz")})
+
+    def test_cancela_solo_los_destinatarios_indicados(self):
+        notificacion = self.comunicado(3)
+        primero = notificacion.envios.order_by("pk").first()
+
+        respuesta = self.cancelar(notificacion, {"envios": [primero.pk]})
+
+        self.assertEqual(respuesta.data["cancelados"], 1)
+        estados = list(notificacion.envios.order_by("pk").values_list("estado", flat=True))
+        self.assertEqual(estados, [EstadoNotificacion.CANCELADA, EstadoNotificacion.PROGRAMADA, EstadoNotificacion.PROGRAMADA])
+        notificacion.refresh_from_db()
+        self.assertEqual(notificacion.estado, EstadoNotificacion.PROGRAMADA)
+
+    def test_no_toca_los_enviados_ni_los_fallidos(self):
+        notificacion = self.comunicado(3)
+        enviado, fallido, _ = notificacion.envios.order_by("pk")
+        EnvioNotificacion.objects.filter(pk=enviado.pk).update(estado=EstadoNotificacion.ENVIADA, fecha_envio=timezone.now())
+        EnvioNotificacion.objects.filter(pk=fallido.pk).update(estado=EstadoNotificacion.FALLIDA, detalle_fallo="Rebotó")
+
+        respuesta = self.cancelar(notificacion)
+
+        self.assertEqual(respuesta.data["cancelados"], 1)
+        estados = list(notificacion.envios.order_by("pk").values_list("estado", "detalle_fallo"))
+        self.assertEqual(estados[:2], [(EstadoNotificacion.ENVIADA, None), (EstadoNotificacion.FALLIDA, "Rebotó")])
+        self.assertEqual(respuesta.data["notificacion"]["estado"], EstadoNotificacion.ENVIADA)
+
+    def test_sin_pendientes_responde_conflicto(self):
+        notificacion = self.comunicado(1)
+        self.cancelar(notificacion)
+
+        respuesta = self.cancelar(notificacion)
+
+        self.assertEqual(respuesta.status_code, 409)
+
+    def test_rechaza_una_lista_invalida(self):
+        notificacion = self.comunicado(1)
+
+        respuesta = self.cancelar(notificacion, {"envios": "todos"})
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(notificacion.envios.get().estado, EstadoNotificacion.PROGRAMADA)
+
+    def test_el_despacho_no_envia_lo_cancelado_durante_la_tanda(self):
+        notificacion = self.comunicado(2)
+        primero, segundo = notificacion.envios.order_by("pk")
+        conexion = CancelOnFirstSendConnection(segundo.pk)
+
+        with patch("comunicaciones.mail_queue.get_connection", return_value=conexion):
+            resultado = dispatch_batch()
+
+        self.assertEqual((resultado["enviados"], len(conexion.sent)), (1, 1))
+        estados = list(notificacion.envios.order_by("pk").values_list("estado", flat=True))
+        self.assertEqual(estados, [EstadoNotificacion.ENVIADA, EstadoNotificacion.CANCELADA])
+
+
+@override_settings(EMAIL_SEND_INTERVAL=0)
+class VariablesMailTest(TestCase):
+    def setUp(self):
+        from datetime import date
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+
+        from configuracion.models import ConfiguracionGeneral
+        from padron.models import Categoria, Jugador, VinculoFamiliar
+
+        configuracion = ConfiguracionGeneral.load()
+        configuracion.club_nombre = "Club Universitario de Berisso"
+        configuracion.save()
+        self.client = APIClient()
+        self.client.force_authenticate(get_user_model().objects.create_user(username="variables"))
+        self.mayor = Socio.objects.create(
+            persona=Persona.objects.create(nombre="Marta", apellido="Ruiz", dni="30111222", email="marta@example.com")
+        )
+        menor = Persona.objects.create(nombre="Tomás", apellido="Pérez", dni="50111333", fecha_nacimiento=date(2015, 3, 2))
+        self.menor = Socio.objects.create(persona=menor)
+        categoria = Categoria.objects.create(nombre="Infantiles", anio_vigente=2026, genero="M")
+        jugador = Jugador.objects.create(socio=self.menor, categoria=categoria)
+        madre = Persona.objects.create(nombre="Laura", apellido="Pérez", dni="28111444", email="laura@example.com")
+        VinculoFamiliar.objects.create(jugador=jugador, persona=madre, relacion="Madre", responsable_legal=True)
+
+    def crear(self, asunto, contenido):
+        from django.urls import reverse
+
+        return self.client.post(reverse("notificacion-list-create"), {
+            "titulo": asunto, "asunto": asunto, "contenido": contenido,
+            "envios": [{"socio": socio.pk, "canal": "MAIL", "estado": "PROGRAMADA"} for socio in (self.mayor, self.menor)],
+        }, format="json")
+
+    def test_el_envio_masivo_personaliza_cada_email(self):
+        respuesta = self.crear("Cuota de {socio}", "Hola {nombre}, te escribe el {club} por {socio}.")
+        self.assertEqual(respuesta.status_code, 201, respuesta.data)
+
+        with patch("comunicaciones.mail_queue.get_connection", return_value=FakeSmtpConnection()) as conexion:
+            dispatch_batch()
+        enviados = {message.to[0]: message for message in conexion.return_value.sent}
+
+        self.assertEqual(enviados["marta@example.com"].subject, "[C.U.B.] Cuota de Marta Ruiz")
+        self.assertIn("Hola Marta, te escribe el Club Universitario de Berisso por Marta Ruiz.", enviados["marta@example.com"].body)
+        self.assertEqual(enviados["laura@example.com"].subject, "[C.U.B.] Cuota de Tomás Pérez")
+        self.assertIn("Hola Laura, te escribe el Club Universitario de Berisso por Tomás Pérez.", enviados["laura@example.com"].body)
+        self.assertEqual(Notificacion.objects.get().contenido, "Hola {nombre}, te escribe el {club} por {socio}.")
+
+    def test_rechaza_una_variable_desconocida(self):
+        respuesta = self.crear("Aviso", "Hola {nombres}")
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("{nombres}", str(respuesta.data["contenido"]))
+        self.assertFalse(Notificacion.objects.exists())
+
+    def test_las_llaves_que_no_son_variables_quedan_igual(self):
+        from .services import personalize
+
+        self.assertEqual(personalize("Hola {nombre} { nombre } {}", {"nombre": "Ana"}), "Hola Ana { nombre } {}")
+
+    def test_la_vista_previa_usa_el_socio_indicado_o_un_ejemplo(self):
+        from django.urls import reverse
+
+        url = reverse("comunicaciones-vista-previa")
+        con_socio = self.client.post(url, {"asunto": "Hola {nombre}", "contenido": "Aviso de {socio}", "socio": self.menor.pk}, format="json").data
+        ejemplo = self.client.post(url, {"asunto": "Hola {nombre}", "contenido": "Aviso de {socio}"}, format="json").data
+
+        self.assertEqual(con_socio["asunto"], "[C.U.B.] Hola Laura")
+        self.assertIn("Aviso de Tomás Pérez", con_socio["html"])
+        self.assertEqual(ejemplo["asunto"], "[C.U.B.] Hola Laura")
+        self.assertIn("Aviso de Tomás Pérez", ejemplo["html"])

@@ -53,8 +53,8 @@ export default function SegmentedCategoriesSelector({
     <div className="border border-outline-variant/40 rounded-lg bg-surface-container-lowest overflow-hidden">
       <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/40 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h4 className="text-sm font-semibold text-on-surface">Categorías deportivas</h4>
-          <p className="text-xs text-on-surface-variant">
+          <h4 className="text-base font-semibold text-on-surface">Categorías deportivas</h4>
+          <p className="text-sm text-on-surface-variant">
             Seleccioná las categorías cuyos jugadores activos recibirán el comunicado.
           </p>
         </div>
@@ -62,7 +62,7 @@ export default function SegmentedCategoriesSelector({
           <button
             type="button"
             onClick={handleToggleAllFiltered}
-            className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+            className="text-sm font-semibold text-primary hover:underline cursor-pointer"
           >
             {allFilteredSelected ? 'Deseleccionar visibles' : 'Seleccionar todas las visibles'}
           </button>
@@ -83,7 +83,7 @@ export default function SegmentedCategoriesSelector({
       />
 
       {filteredCategorias.length === 0 ? (
-        <p className="p-6 text-center text-sm text-on-surface-variant">
+        <p className="p-6 text-center text-base text-on-surface-variant">
           No hay categorías registradas en este segmento.
         </p>
       ) : (
@@ -114,10 +114,10 @@ export default function SegmentedCategoriesSelector({
                     className="w-4 h-4 rounded accent-primary cursor-pointer shrink-0"
                   />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-on-surface truncate">
+                    <p className="text-base font-semibold text-on-surface truncate">
                       {cat.nombre}
                     </p>
-                    <p className="text-xs text-on-surface-variant truncate">
+                    <p className="text-sm text-on-surface-variant truncate">
                       {[generoLabel, cat.anio_vigente ? `Temp. ${cat.anio_vigente}` : '']
                         .filter(Boolean)
                         .join(' · ')}

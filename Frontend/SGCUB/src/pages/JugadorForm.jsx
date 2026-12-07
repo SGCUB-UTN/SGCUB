@@ -9,7 +9,7 @@ import { categoriaAdmiteEdad } from '../components/categorias/categoriaFormat'
 import ContactModal from '../components/jugadores/ContactModal'
 import FilaContacto from '../components/jugadores/FilaContacto'
 import LigasField from '../components/jugadores/LigasField'
-import { CAMPOS_CONTACTO, CAMPOS_DOMICILIO_CONTACTO, contactoAFila, filaAContacto, idCampoContacto, validarContactos } from '../components/jugadores/contacts'
+import { CAMPOS_CONTACTO, CAMPOS_DOMICILIO_CONTACTO, conUnSoloRemitente, contactoAFila, filaAContacto, idCampoContacto, validarContactos } from '../components/jugadores/contacts'
 import { BotonCambiarPersona, ListaSugerenciasPersona } from '../components/shared/PersonaSearchDNI'
 import { formatDni, formatNumber, getErrorMessage } from '../components/personas/format'
 import PageHeader from '../components/shared/PageHeader'
@@ -335,7 +335,12 @@ function JugadorForm() {
   }
 
   const actualizarContacto = (clave, campo, valor) => {
-    setContactos((actuales) => actuales.map((fila) => (fila.clave === clave ? { ...fila, [campo]: valor } : fila)))
+    setContactos((actuales) => {
+      const actualizados = actuales.map((fila) => (fila.clave === clave ? { ...fila, [campo]: valor } : fila))
+      return campo === 'remitente_notificaciones'
+        ? conUnSoloRemitente(actualizados, actualizados.find((fila) => fila.clave === clave))
+        : actualizados
+    })
     limpiarError(`${clave}-${campo}`)
     if (campo === 'mismo_domicilio') {
       CAMPOS_DOMICILIO_CONTACTO.forEach((c) => limpiarError(`${clave}-${c}`))
@@ -356,7 +361,8 @@ function JugadorForm() {
     if (contactos.some((fila) => fila.dni.trim() === dni)) {
       throw new Error('Esta persona ya figura entre los contactos del jugador.')
     }
-    setContactos((actuales) => [...actuales, contactoAFila(contacto, formulario)])
+    const nueva = contactoAFila(contacto, formulario)
+    setContactos((actuales) => conUnSoloRemitente([...actuales, nueva], nueva))
     limpiarError('vinculos_familiares')
   }
 

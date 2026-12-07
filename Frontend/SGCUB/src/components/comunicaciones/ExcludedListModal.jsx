@@ -1,7 +1,16 @@
 import { formatDni, formatPhone } from '../personas/format'
 import { SecondaryButton } from '../personas/tabs/parts'
+import useDialogFocus from '../shared/useDialogFocus'
 
-export default function ExcludedListModal({ isOpen, onClose, excludedList = [] }) {
+export default function ExcludedListModal({
+  isOpen,
+  onClose,
+  excludedList = [],
+  title = 'Personas sin datos de contacto',
+  description = 'Socios que no poseen correo electrónico o teléfono válido para el envío.',
+}) {
+  const dialogRef = useDialogFocus(isOpen, onClose)
+
   if (!isOpen) return null
 
   return (
@@ -11,18 +20,18 @@ export default function ExcludedListModal({ isOpen, onClose, excludedList = [] }
       aria-modal="true"
       aria-labelledby="excluded-modal-title"
     >
-      <div className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div ref={dialogRef} className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-outline-variant/40 bg-surface-container-low flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-[20px] text-warning" aria-hidden="true">
+            <span className="material-symbols-outlined text-[20px] text-amber-700" aria-hidden="true">
               person_off
             </span>
             <div>
               <h2 id="excluded-modal-title" className="text-base font-bold text-on-surface">
-                Personas sin datos de contacto ({excludedList.length})
+                {title} ({excludedList.length})
               </h2>
-              <p className="text-xs text-on-surface-variant">
-                Socios que no poseen correo electrónico o teléfono válido para el envío.
+              <p className="text-sm text-on-surface-variant">
+                {description}
               </p>
             </div>
           </div>
@@ -38,7 +47,7 @@ export default function ExcludedListModal({ isOpen, onClose, excludedList = [] }
 
         <div className="overflow-y-auto flex-1">
           {excludedList.length === 0 ? (
-            <p className="p-8 text-center text-sm text-on-surface-variant">
+            <p className="p-8 text-center text-base text-on-surface-variant">
               Todas las personas seleccionadas poseen datos de contacto válidos.
             </p>
           ) : (
@@ -60,14 +69,14 @@ export default function ExcludedListModal({ isOpen, onClose, excludedList = [] }
                     <td className="tabular-nums text-on-surface-variant">
                       {formatDni(s.dni) || '—'}
                     </td>
-                    <td className="text-xs">
+                    <td>
                       {s.email && s.email.includes('@') ? (
                         <span className="text-on-surface">{s.email}</span>
                       ) : (
                         <span className="text-error font-medium">Faltante</span>
                       )}
                     </td>
-                    <td className="text-xs tabular-nums">
+                    <td className="tabular-nums">
                       {s.telefono && String(s.telefono).trim() ? (
                         <span className="text-on-surface">{formatPhone(s.telefono)}</span>
                       ) : (

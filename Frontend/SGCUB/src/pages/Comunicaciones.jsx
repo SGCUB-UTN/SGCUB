@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { EMAIL_PATH } from '../components/comunicaciones/emailRoutes'
+import { mailContactOf, mailContactsMap } from '../components/comunicaciones/mailContacts'
 import { getCategorias } from '../api/categorias'
-import { getComunicacionesKPIs, postEnviarNotificacion } from '../api/comunicaciones'
+import { getComunicacionesKPIs, getContactosMail, postEnviarNotificacion } from '../api/comunicaciones'
 import { getJugadores } from '../api/jugadores'
 import { getSocios } from '../api/socios'
-import CanalesSelector from '../components/comunicaciones/CanalesSelector'
 import ConfirmSendModal from '../components/comunicaciones/ConfirmSendModal'
 import CoverageAlerts from '../components/comunicaciones/CoverageAlerts'
 import ExcludedListModal from '../components/comunicaciones/ExcludedListModal'
 import IndividualPlayerSelector from '../components/comunicaciones/IndividualPlayerSelector'
-import ListRecipientsSummary from '../components/comunicaciones/ListRecipientsSummary'
 import MessageComposer from '../components/comunicaciones/MessageComposer'
+import { unknownVariablesError } from '../components/comunicaciones/mailVariables'
 import PreviewModal from '../components/comunicaciones/PreviewModal'
 import ScopeSelector from '../components/comunicaciones/ScopeSelector'
 import SegmentedCategoriesSelector from '../components/comunicaciones/SegmentedCategoriesSelector'
@@ -40,31 +41,21 @@ function NuevoEnvioSkeleton() {
 }
 
 export default function Comunicaciones() {
-  const location = useLocation()
   const navigate = useNavigate()
-  const debtNotice = location.state?.debtNotice
-  const initialRecipients = debtNotice?.recipients
 
   const [isLoading, setIsLoading] = useState(true)
   const [remitente, setRemitente] = useState(null)
   const [categorias, setCategorias] = useState([])
   const [socios, setSocios] = useState([])
+  const [mailContacts, setMailContacts] = useState(null)
   const [jugadores, setJugadores] = useState([])
 
-  const [scope, setScope] = useState(() =>
-    initialRecipients?.length === 1
-      ? 'individual'
-      : initialRecipients?.length > 1
-        ? 'lista'
-        : 'segmentada'
-  )
-  const [canales, setCanales] = useState({ email: true, whatsapp: false })
+  const [scope, setScope] = useState('segmentada')
   const [selectedCategoryIds, setSelectedCategoryIds] = useState([])
   const [selectedSocio, setSelectedSocio] = useState(null)
-  const [listSelection, setListSelection] = useState(() => initialRecipients ?? [])
 
-  const [asunto, setAsunto] = useState(() => debtNotice?.subject ?? '')
-  const [cuerpo, setCuerpo] = useState(() => debtNotice?.body ?? '')
+  const [asunto, setAsunto] = useState('')
+  const [cuerpo, setCuerpo] = useState('')
   const [validationError, setValidationError] = useState('')
 
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
@@ -76,11 +67,12 @@ export default function Comunicaciones() {
     const fetchAllData = async () => {
       setIsLoading(true)
       try {
-        const [kpisRes, catRes, socRes, jugRes] = await Promise.allSettled([
+        const [kpisRes, catRes, socRes, jugRes, contactsRes] = await Promise.allSettled([
           getComunicacionesKPIs(),
           getCategorias(),
           getSocios(),
           getJugadores(),
+          getContactosMail(),
         ])
 
         if (kpisRes.status === 'fulfilled' && kpisRes.value?.remitente) {
@@ -94,6 +86,9 @@ export default function Comunicaciones() {
         }
         if (jugRes.status === 'fulfilled' && Array.isArray(jugRes.value)) {
           setJugadores(jugRes.value)
+        }
+        if (contactsRes.status === 'fulfilled' && Array.isArray(contactsRes.value)) {
+          setMailContacts(mailContactsMap(contactsRes.value))
         }
       } finally {
         setIsLoading(false)
@@ -146,50 +141,10 @@ export default function Comunicaciones() {
     return { categorySociosMap: map, categoryCounts: counts }
   }, [jugadores, activeSocios])
 
-  // Resolución cuando viene un destinatario individual desde otro módulo
-  useEffect(() => {
-    if (initialRecipients?.length !== 1 || selectedSocio || socios.length === 0) return
-    const target = initialRecipients[0]
-    const matched = socios.find(
-      (s) =>
-        (target.socio_id && String(s.socio_id || s.id) === String(target.socio_id)) ||
-        (target.dni && String(s.dni) === String(target.dni))
-    )
-    if (!matched) return
-    setSelectedSocio(matched)
-    setCanales({
-      email: Boolean(matched.email && matched.email.includes('@')),
-      whatsapp: false,
-    })
-  }, [initialRecipients, selectedSocio, socios])
-
-  const listSocios = useMemo(() => {
-    if (listSelection.length === 0) return []
-    const seen = new Set()
-    return listSelection.reduce((acc, target) => {
-      const matched = socios.find(
-        (s) =>
-          (target.socio_id && String(s.socio_id || s.id) === String(target.socio_id)) ||
-          (target.dni && String(s.dni) === String(target.dni))
-      )
-      const id = matched?.socio_id || matched?.id
-      if (matched && id && !seen.has(id)) {
-        seen.add(id)
-        acc.push(matched)
-      }
-      return acc
-    }, [])
-  }, [listSelection, socios])
-
-  const missingSocioCount = Math.max(0, listSelection.length - listSocios.length)
-
   // Destinatarios objetivo según el alcance seleccionado
   const targetSocios = useMemo(() => {
     if (scope === 'individual') {
       return selectedSocio ? [selectedSocio] : []
-    }
-    if (scope === 'lista') {
-      return listSocios
     }
     if (scope === 'padron') {
       return activeSocios
@@ -207,41 +162,29 @@ export default function Comunicaciones() {
       return Array.from(uniqueMap.values())
     }
     return []
-  }, [scope, selectedSocio, listSocios, activeSocios, selectedCategoryIds, categorySociosMap])
+  }, [scope, selectedSocio, activeSocios, selectedCategoryIds, categorySociosMap])
 
-  // Cobertura y exclusiones según los canales elegidos
   const coverage = useMemo(() => {
-    let emailReachable = 0
-    let whatsappReachable = 0
     const reachable = []
     const excluded = []
-
     targetSocios.forEach((s) => {
-      const hasEmail = Boolean(s.email && s.email.includes('@'))
-      const hasPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
-      if (hasEmail) emailReachable += 1
-      if (hasPhone) whatsappReachable += 1
-
-      const canReceiveEmail = canales.email && hasEmail
-      const canReceiveWhatsapp = canales.whatsapp && hasPhone
-
-      if (canReceiveEmail || canReceiveWhatsapp) {
-        reachable.push(s)
-      } else {
-        excluded.push(s)
-      }
+      if (mailContactOf(s, mailContacts)) reachable.push(s)
+      else excluded.push(s)
     })
-
     return {
       totalCount: targetSocios.length,
       validCount: reachable.length,
       excludedCount: excluded.length,
-      emailReachable,
-      whatsappReachable,
       reachableSocios: reachable,
       excludedSocios: excluded,
     }
-  }, [targetSocios, canales])
+  }, [targetSocios, mailContacts])
+
+  const previewSample = useMemo(() => {
+    const first = coverage.reachableSocios[0]
+    if (!first) return null
+    return { socioId: first.socio_id || first.id, name: `${first.nombre || ''} ${first.apellido || ''}`.trim() }
+  }, [coverage])
 
   const handleToggleCategory = (catId) => {
     setValidationError('')
@@ -266,11 +209,6 @@ export default function Comunicaciones() {
         ? `${selectedSocio.nombre} ${selectedSocio.apellido}`
         : 'Socio individual'
     }
-    if (scope === 'lista') {
-      return debtNotice?.scopeLabel
-        ? `Listado (${debtNotice.scopeLabel})`
-        : `Selección de listado (${listSocios.length})`
-    }
     if (scope === 'padron') {
       return `Todo el padrón activo (${activeSocios.length} socios)`
     }
@@ -280,10 +218,6 @@ export default function Comunicaciones() {
   }
 
   const validateBeforeAction = () => {
-    if (!canales.email && !canales.whatsapp) {
-      setValidationError('Seleccioná al menos un canal de envío (Correo electrónico o WhatsApp).')
-      return false
-    }
     if (scope === 'individual' && !selectedSocio) {
       setValidationError('Seleccioná un socio destinatario para el envío individual.')
       return false
@@ -294,7 +228,7 @@ export default function Comunicaciones() {
     }
     if (coverage.validCount === 0) {
       setValidationError(
-        'Ninguno de los destinatarios seleccionados posee datos de contacto válidos para el canal elegido.'
+        'Ninguno de los destinatarios seleccionados tiene un email cargado.'
       )
       return false
     }
@@ -306,15 +240,16 @@ export default function Comunicaciones() {
       setValidationError('Escribí el cuerpo del mensaje antes de continuar.')
       return false
     }
+    const variablesError = unknownVariablesError(asunto, cuerpo)
+    if (variablesError) {
+      setValidationError(variablesError)
+      return false
+    }
     setValidationError('')
     return true
   }
 
   const handleOpenPreview = () => {
-    if (!canales.email && !canales.whatsapp) {
-      setValidationError('Seleccioná al menos un canal para visualizar la vista previa.')
-      return
-    }
     setValidationError('')
     setIsPreviewOpen(true)
   }
@@ -329,19 +264,10 @@ export default function Comunicaciones() {
     setIsSending(true)
     setValidationError('')
     try {
-      const enviosList = []
-      coverage.reachableSocios.forEach((s) => {
-        const socioId = s.socio_id || s.id
-        if (!socioId) return
-        const hasEmail = Boolean(s.email && s.email.includes('@'))
-        const hasPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
-        if (canales.email && hasEmail) {
-          enviosList.push({ socio: socioId, canal: 'MAIL', estado: 'ENVIADA' })
-        }
-        if (canales.whatsapp && hasPhone) {
-          enviosList.push({ socio: socioId, canal: 'WHATSAPP', estado: 'ENVIADA' })
-        }
-      })
+      const enviosList = coverage.reachableSocios
+        .map((s) => s.socio_id || s.id)
+        .filter(Boolean)
+        .map((socioId) => ({ socio: socioId, canal: 'MAIL', estado: 'PROGRAMADA' }))
 
       const created = await postEnviarNotificacion({
         titulo: asunto.trim(),
@@ -351,7 +277,7 @@ export default function Comunicaciones() {
       })
 
       setIsConfirmOpen(false)
-      navigate('/comunicaciones', { state: { flashResult: created } })
+      navigate(EMAIL_PATH, { state: { flashResult: created } })
     } catch (err) {
       const detail =
         err?.response?.data?.detail ||
@@ -368,18 +294,19 @@ export default function Comunicaciones() {
     <div className="flex flex-col gap-5">
       <PageHeader
         breadcrumb={[
-          { label: 'Comunicaciones', to: '/comunicaciones' },
+          { label: 'Comunicaciones' },
+          { label: 'Email', to: EMAIL_PATH },
           { label: 'Nuevo envío' },
         ]}
         title="Nuevo envío"
-        subtitle="Seleccioná los destinatarios y canales para redactar y enviar un comunicado oficial."
+        subtitle="Elegí los destinatarios y redactá el comunicado que reciben por email."
         actions={
           <SecondaryButton
             type="button"
             icon="arrow_back"
-            onClick={() => navigate('/comunicaciones')}
+            onClick={() => navigate(EMAIL_PATH)}
           >
-            Volver al panel
+            Volver a Email
           </SecondaryButton>
         }
       />
@@ -392,7 +319,7 @@ export default function Comunicaciones() {
             <SectionHeading
               id="destinatarios-heading"
               icon="group"
-              title="1. Destinatarios y canales de envío"
+              title="1. Destinatarios"
             />
             <div className={`${PANEL_BODY_CLASS} flex flex-col gap-5`}>
               <ScopeSelector
@@ -401,20 +328,7 @@ export default function Comunicaciones() {
                   setValidationError('')
                   setScope(newScope)
                 }}
-                hasListSelection={listSelection.length > 0}
               />
-
-              {scope === 'lista' && (
-                <ListRecipientsSummary
-                  recipients={listSocios}
-                  scopeLabel={debtNotice?.scopeLabel}
-                  missingSocioCount={missingSocioCount}
-                  onClearList={() => {
-                    setListSelection([])
-                    setScope('segmentada')
-                  }}
-                />
-              )}
 
               {scope === 'individual' && (
                 <IndividualPlayerSelector
@@ -424,8 +338,7 @@ export default function Comunicaciones() {
                     setValidationError('')
                     setSelectedSocio(socio)
                   }}
-                  canales={canales}
-                  setCanales={setCanales}
+                  mailContacts={mailContacts}
                 />
               )}
 
@@ -440,24 +353,10 @@ export default function Comunicaciones() {
                 />
               )}
 
-              {scope !== 'individual' && (
-                <CanalesSelector
-                  canales={canales}
-                  setCanales={(updater) => {
-                    setValidationError('')
-                    setCanales(updater)
-                  }}
-                  remitente={remitente}
-                />
-              )}
-
               <CoverageAlerts
                 validCount={coverage.validCount}
                 totalCount={coverage.totalCount}
                 excludedCount={coverage.excludedCount}
-                emailReachable={coverage.emailReachable}
-                whatsappReachable={coverage.whatsappReachable}
-                canales={canales}
                 onOpenExcluded={
                   coverage.excludedCount > 0 ? () => setIsExcludedOpen(true) : undefined
                 }
@@ -498,8 +397,7 @@ export default function Comunicaciones() {
         onClose={() => setIsPreviewOpen(false)}
         asunto={asunto}
         cuerpo={cuerpo}
-        canales={canales}
-        remitente={remitente}
+        sample={previewSample}
       />
 
       <ConfirmSendModal
@@ -508,7 +406,6 @@ export default function Comunicaciones() {
         onConfirm={handleConfirmSend}
         isSending={isSending}
         asunto={asunto}
-        canales={canales}
         validCount={coverage.validCount}
         scopeText={getScopeText()}
         remitente={remitente}
@@ -518,6 +415,8 @@ export default function Comunicaciones() {
         isOpen={isExcludedOpen}
         onClose={() => setIsExcludedOpen(false)}
         excludedList={coverage.excludedSocios}
+        title="Socios sin email"
+        description="No reciben este comunicado. Cargá el email en la ficha de cada socio."
       />
     </div>
   )

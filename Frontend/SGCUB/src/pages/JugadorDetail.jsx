@@ -28,7 +28,7 @@ import { formatMoney } from '../components/cuota/cuotaPeriod'
 import useSocioFinances from '../hooks/useSocioFinances'
 import useToast from '../hooks/useToast'
 import PlanillaDescargarButton from '../components/jugadores/PlanillaDescargarButton'
-import { getContactsPayload, getContactsPayloadWith } from '../components/jugadores/contacts'
+import { getContactsPayload, getContactsPayloadAdding, getContactsPayloadWith } from '../components/jugadores/contacts'
 import { RECATEGORIZATION_REVIEW_PATH } from '../components/automatizaciones/automationCatalog'
 import { downloadImage, buildPhotoFilename } from '../utils/downloadImage'
 import { uploadPersonaFoto } from '../api/personaFoto'
@@ -144,14 +144,9 @@ function JugadorDetail() {
 
 
   const agregarContacto = async (contacto) => {
-    const contactoPayload = {
-      persona: contacto.persona,
-      relacion: contacto.relacion,
-      responsable_legal: Boolean(contacto.responsable_legal),
-    }
     try {
       const actualizado = await patchJugador(jugador.jugador_id, {
-        vinculos_familiares: [...getContactsPayload(jugador), contactoPayload],
+        vinculos_familiares: getContactsPayloadAdding(jugador, contacto),
       })
       setJugador(actualizado)
     } catch (requestError) {

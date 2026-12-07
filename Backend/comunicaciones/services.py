@@ -1,200 +1,231 @@
+import base64
+import io
+import os
 import re
+from dataclasses import dataclass
+from email.mime.image import MIMEImage
 from email.utils import formataddr, parseaddr
+from functools import lru_cache
+
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.core.mail.message import SafeMIMEMultipart
+from django.db.models import Prefetch
 from django.template import Context, Template
 
 from configuracion.models import ConfiguracionGeneral
 from finanzas.pdf_utils import format_phone
 
+LOGO_CID = "escudo-club"
+LOGO_SIZE = 96
+LOGO_FALLBACK = os.path.join(settings.BASE_DIR, "configuracion", "fixtures", "escudo-sin-fondo.png")
+FONT_STACK = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 
 HTML_EMAIL_TEMPLATE = """<!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
   <meta charset="utf-8">
-  <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      background-color: #f1f5f9;
-      margin: 0;
-      padding: 28px 16px;
-      color: #1e293b;
-    }
-    .card {
-      max-width: 580px;
-      margin: 0 auto;
-      background: #ffffff;
-      border-radius: 10px;
-      border: 1px solid #cbd5e1;
-      overflow: hidden;
-    }
-    .header {
-      background-color: #0f172a;
-      padding: 20px 28px;
-      color: #f8fafc;
-    }
-    .header-table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    .header-logo-cell {
-      width: 52px;
-      vertical-align: middle;
-      padding-right: 14px;
-    }
-    .header-logo {
-      width: 44px;
-      height: 44px;
-      object-fit: contain;
-      display: block;
-    }
-    .header-text-cell {
-      vertical-align: middle;
-    }
-    .header h1 {
-      margin: 0;
-      font-size: 17px;
-      font-weight: 700;
-      color: #ffffff;
-      letter-spacing: -0.01em;
-    }
-    .header p {
-      margin: 2px 0 0;
-      font-size: 12px;
-      color: #94a3b8;
-    }
-    .content {
-      padding: 28px;
-      font-size: 14px;
-      line-height: 1.65;
-      color: #334155;
-    }
-    .subject-title {
-      font-size: 17px;
-      font-weight: 700;
-      color: #0f172a;
-      margin: 0 0 16px 0;
-      padding-bottom: 12px;
-      border-bottom: 1px solid #e2e8f0;
-    }
-    .message-body {
-      white-space: pre-wrap;
-      font-size: 14px;
-      line-height: 1.7;
-      color: #1e293b;
-    }
-    .signature {
-      margin-top: 24px;
-      padding-top: 14px;
-      border-top: 1px solid #e2e8f0;
-      font-size: 13px;
-      color: #475569;
-    }
-    .signature strong {
-      display: block;
-      color: #0f172a;
-      font-size: 13px;
-      margin-top: 2px;
-      white-space: pre-wrap;
-    }
-    .footer {
-      background: #f8fafc;
-      padding: 14px 28px;
-      text-align: center;
-      font-size: 11px;
-      color: #64748b;
-      border-top: 1px solid #e2e8f0;
-    }
-    .footer p {
-      margin: 2px 0;
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ asunto }}</title>
 </head>
-<body>
-  <div class="card">
-    <div class="header">
-      <h1>{{ club }}</h1>
-      <p>Comunicado institucional</p>
-    </div>
-    <div class="content">
-      <h2 class="subject-title">{{ asunto }}</h2>
-      <div class="message-body">{{ contenido }}</div>
-      <div class="signature">
-        <span>Atentamente,</span>
-        <strong>{{ firma_linea }}</strong>
-      </div>
-    </div>
-    <div class="footer">
-      {% if club_whatsapp_url or club_email %}
-      <p>
-        {% if club_whatsapp_url %}WhatsApp: <a href="{{ club_whatsapp_url }}" style="color: #006493; text-decoration: underline;">{{ club_whatsapp_display }}</a>{% endif %}
-        {% if club_whatsapp_url and club_email %} · {% endif %}
-        {% if club_email %}{{ club_email }}{% endif %}
-      </p>
-      {% endif %}
-      <p>Por consultas, comuníquese con secretaría.</p>
-    </div>
-  </div>
+<body style="margin: 0; padding: 0; background-color: #eff4ff;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #eff4ff;">
+    <tr>
+      <td align="center" style="padding: 24px 12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; background-color: #ffffff; border: 1px solid #bec8d2; border-radius: 8px; border-collapse: separate;">
+          <tr>
+            <td style="height: 4px; background-color: #006493; border-radius: 8px 8px 0 0; font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding: 20px 28px; border-bottom: 1px solid #dde3ea;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  {% if logo_src %}
+                  <td style="padding-right: 14px; vertical-align: middle;">
+                    <img src="{{ logo_src }}" width="48" height="48" alt="Escudo de {{ club }}" style="display: block; width: 48px; height: 48px; border: 0;">
+                  </td>
+                  {% endif %}
+                  <td style="vertical-align: middle; font-family: {{ font }}; font-size: 18px; line-height: 1.3; font-weight: 700; color: #006493;">
+                    {{ club }}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 28px; font-family: {{ font }}; color: #0b1c30;">
+              <h1 style="margin: 0 0 16px 0; font-size: 20px; line-height: 1.3; font-weight: 700; color: #0b1c30;">{{ asunto }}</h1>
+              <div style="font-size: 16px; line-height: 1.6; white-space: pre-wrap;">{{ contenido }}</div>
+              <p style="margin: 24px 0 0 0; font-size: 16px; line-height: 1.6;">
+                Atentamente,<br>
+                <strong style="white-space: pre-wrap;">{{ firma_linea }}</strong>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 16px 28px; background-color: #f8f9ff; border-top: 1px solid #dde3ea; border-radius: 0 0 8px 8px; font-family: {{ font }}; font-size: 14px; line-height: 1.5; color: #3e4850;">
+              {% if club_email %}
+              <p style="margin: 0;">Por consultas, respondé este email o escribinos a <a href="mailto:{{ club_email }}" style="color: #006493;">{{ club_email }}</a>.</p>
+              {% else %}
+              <p style="margin: 0;">Por consultas, acercate a la secretaría del club.</p>
+              {% endif %}
+              {% if club_whatsapp_url %}
+              <p style="margin: 4px 0 0 0;">WhatsApp: <a href="{{ club_whatsapp_url }}" style="color: #006493;">{{ club_whatsapp_display }}</a></p>
+              {% endif %}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>
 """
 
 
-def obtener_contacto_socio(socio):
-    """
-    Retorna una tupla: (email, nombre_destinatario, detalle_error)
-    Si el socio es menor de 18 años, prioriza el contacto del responsable legal
-    registrado en sus vínculos familiares.
-    """
+def club_logo_source():
+    configuracion = ConfiguracionGeneral.load()
+    path = ""
+    if configuracion.club_logo:
+        try:
+            path = configuracion.club_logo.path
+        except (NotImplementedError, ValueError):
+            path = ""
+    if not path or not os.path.exists(path) or os.path.splitext(path)[1].lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        path = LOGO_FALLBACK
+    return path if os.path.exists(path) else ""
+
+
+@lru_cache(maxsize=4)
+def scaled_logo(path, modified):
+    from PIL import Image
+
+    with Image.open(path) as image:
+        image = image.convert("RGBA")
+        image.thumbnail((LOGO_SIZE, LOGO_SIZE))
+        canvas = Image.new("RGBA", (LOGO_SIZE, LOGO_SIZE), (255, 255, 255, 0))
+        canvas.paste(image, ((LOGO_SIZE - image.width) // 2, (LOGO_SIZE - image.height) // 2), image)
+        output = io.BytesIO()
+        canvas.save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
+def email_logo():
+    path = club_logo_source()
+    if not path:
+        return None
+    try:
+        return scaled_logo(path, os.path.getmtime(path))
+    except (OSError, ValueError):
+        return None
+
+
+def valid_email(value):
+    value = (value or "").strip()
+    return value if "@" in value else ""
+
+
+FAMILY_CONTACT_ORDER = ("-remitente_notificaciones", "-responsable_legal", "pk")
+
+
+@dataclass(frozen=True)
+class MailContact:
+    email: str | None
+    nombre: str
+    destinatario: str
+    motivo: str | None = None
+
+
+def full_name(persona):
+    return f"{persona.nombre} {persona.apellido}".strip()
+
+
+def family_mail_contact(jugador):
+    if "vinculos_familiares" in getattr(jugador, "_prefetched_objects_cache", {}):
+        vinculos = sorted(
+            jugador.vinculos_familiares.all(),
+            key=lambda vinculo: (not vinculo.remitente_notificaciones, not vinculo.responsable_legal, vinculo.pk),
+        )
+    else:
+        vinculos = (
+            jugador.vinculos_familiares.select_related("persona")
+            .exclude(persona__email__isnull=True)
+            .exclude(persona__email="")
+            .order_by(*FAMILY_CONTACT_ORDER)
+        )
+    return next((vinculo for vinculo in vinculos if valid_email(vinculo.persona.email)), None)
+
+
+def resolve_mail_contact(socio):
     persona = getattr(socio, "persona", None)
     if not persona:
-        return None, "", "El socio no posee persona asociada"
+        return MailContact(None, "", "", "El socio no posee persona asociada")
 
-    nombre_socio = f"{persona.nombre} {persona.apellido}".strip()
+    nombre_socio = full_name(persona)
+    propio = valid_email(persona.email)
     edad = persona.edad
 
-    # Si es menor de 18 años
     if edad is not None and edad < 18:
         jugador = getattr(socio, "jugador", None)
-        if jugador:
-            # Buscar responsable legal con email válido
-            tutor = (
-                jugador.vinculos_familiares.filter(
-                    responsable_legal=True,
-                    persona__email__isnull=False,
-                )
-                .exclude(persona__email="")
-                .select_related("persona")
-                .first()
+        familiar = family_mail_contact(jugador) if jugador else None
+        if familiar:
+            rol = "Responsable" if familiar.responsable_legal else "Contacto"
+            return MailContact(
+                valid_email(familiar.persona.email),
+                familiar.persona.nombre.strip(),
+                f"{full_name(familiar.persona)} ({rol} de {nombre_socio})",
             )
-            if tutor and tutor.persona.email and "@" in tutor.persona.email:
-                nombre_tutor = f"{tutor.persona.nombre} {tutor.persona.apellido}".strip()
-                return tutor.persona.email.strip(), f"{nombre_tutor} (Responsable de {nombre_socio})", None
+        if propio:
+            return MailContact(propio, persona.nombre.strip(), nombre_socio)
+        return MailContact(None, persona.nombre.strip(), nombre_socio, "Socio menor de edad sin correo de contacto responsable registrado")
 
-            # Si no hay responsable legal con email, buscar cualquier vínculo familiar con email
-            otro_familiar = (
-                jugador.vinculos_familiares.filter(
-                    persona__email__isnull=False,
-                )
-                .exclude(persona__email="")
-                .select_related("persona")
-                .first()
-            )
-            if otro_familiar and otro_familiar.persona.email and "@" in otro_familiar.persona.email:
-                nombre_fam = f"{otro_familiar.persona.nombre} {otro_familiar.persona.apellido}".strip()
-                return otro_familiar.persona.email.strip(), f"{nombre_fam} (Contacto de {nombre_socio})", None
+    if propio:
+        return MailContact(propio, persona.nombre.strip(), nombre_socio)
+    return MailContact(None, persona.nombre.strip(), nombre_socio, "El socio no tiene una dirección de correo electrónico válida")
 
-        # Si el menor tiene email propio registrado
-        if persona.email and "@" in persona.email:
-            return persona.email.strip(), nombre_socio, None
 
-        return None, nombre_socio, "Socio menor de edad sin correo de contacto responsable registrado"
+MAIL_VARIABLES = ("nombre", "socio", "club")
+VARIABLE_PATTERN = re.compile(r"\{(\w+)\}")
+SAMPLE_VARIABLES = {"nombre": "Laura", "socio": "Tomás Pérez"}
+DEFAULT_CLUB_NAME = "Club Universitario de Berisso"
 
-    # Mayor de edad (o sin fecha de nacimiento informada)
-    if persona.email and "@" in persona.email:
-        return persona.email.strip(), nombre_socio, None
 
-    return None, nombre_socio, "El socio no tiene una dirección de correo electrónico válida"
+def club_display_name():
+    return ConfiguracionGeneral.load().club_nombre or DEFAULT_CLUB_NAME
+
+
+def unknown_variables(text):
+    return sorted({name for name in VARIABLE_PATTERN.findall(text or "") if name not in MAIL_VARIABLES})
+
+
+def personalize(text, values):
+    return VARIABLE_PATTERN.sub(lambda match: values.get(match.group(1), match.group(0)), text or "")
+
+
+def socio_variables(socio):
+    values = {"club": club_display_name()}
+    if socio is not None and getattr(socio, "persona", None):
+        contact = resolve_mail_contact(socio)
+        values.update(nombre=contact.nombre or socio.persona.nombre.strip(), socio=full_name(socio.persona))
+    return values
+
+
+def obtener_contacto_socio(socio):
+    contact = resolve_mail_contact(socio)
+    return contact.email, contact.destinatario, contact.motivo
+
+
+def mail_contacts(socios):
+    from padron.models import VinculoFamiliar
+
+    queryset = socios.select_related("persona", "jugador").prefetch_related(
+        Prefetch("jugador__vinculos_familiares", queryset=VinculoFamiliar.objects.select_related("persona"))
+    )
+    contacts = {}
+    for socio in queryset:
+        email, destinatario, error = obtener_contacto_socio(socio)
+        contacts[socio.pk] = {"email": email or "", "destinatario": destinatario, "motivo": error or ""}
+    return contacts
 
 
 def _clean_local_15(num):
@@ -242,29 +273,19 @@ def whatsapp_url(phone):
     return f"https://wa.me/{digits}" if digits else ""
 
 
-def build_email_message(destinatario, asunto, contenido, adjuntos=None, connection=None):
+def email_parts(asunto, contenido, logo_src=""):
     configuracion = ConfiguracionGeneral.load()
-    club_nombre = configuracion.club_nombre or "Club Universitario de Berisso"
-    asunto_completo = f"[C.U.B.] {asunto}" if asunto else "[C.U.B.] Comunicado institucional"
+    club_nombre = configuracion.club_nombre or DEFAULT_CLUB_NAME
     default_from = getattr(settings, "DEFAULT_FROM_EMAIL", "sgcub.notificaciones@gmail.com")
     _, email_address = parseaddr(default_from)
     email_address = email_address or default_from
     nombre_remitente = (configuracion.email_nombre_remitente or "").strip() or club_nombre
-    remitente = formataddr((nombre_remitente, email_address))
-
     firma_linea = (configuracion.email_firma or "").strip() or nombre_remitente
-
     club_whatsapp_url = whatsapp_url(configuracion.club_telefono)
     club_whatsapp_display = format_phone(configuracion.club_telefono) if club_whatsapp_url else ""
-    club_email = (configuracion.club_email or "").strip()
-    contacto_texto = " · ".join(
-        item for item in (
-            f"WhatsApp: {club_whatsapp_display} ({club_whatsapp_url})" if club_whatsapp_url else "",
-            club_email,
-        ) if item
-    )
+    club_email = valid_email(configuracion.club_email)
 
-    html_content = Template(HTML_EMAIL_TEMPLATE).render(Context({
+    html = Template(HTML_EMAIL_TEMPLATE).render(Context({
         "asunto": asunto,
         "club": nombre_remitente,
         "contenido": contenido,
@@ -272,24 +293,66 @@ def build_email_message(destinatario, asunto, contenido, adjuntos=None, connecti
         "club_whatsapp_url": club_whatsapp_url,
         "club_whatsapp_display": club_whatsapp_display,
         "club_email": club_email,
+        "logo_src": logo_src,
+        "font": FONT_STACK,
     }))
-    text_content = (
-        f"{asunto}\n\n"
-        f"{contenido}\n\n"
-        f"--\n"
-        f"Atentamente,\n"
-        f"{firma_linea}"
-        + (f"\n\n{contacto_texto}" if contacto_texto else "")
+    consultas = (
+        f"Por consultas, respondé este email o escribinos a {club_email}."
+        if club_email
+        else "Por consultas, acercate a la secretaría del club."
     )
+    whatsapp = f"\nWhatsApp: {club_whatsapp_display} ({club_whatsapp_url})" if club_whatsapp_url else ""
+    text = f"{asunto}\n\n{contenido}\n\nAtentamente,\n{firma_linea}\n\n--\n{consultas}{whatsapp}"
+    return {
+        "asunto": f"[C.U.B.] {asunto}" if asunto else "[C.U.B.] Comunicado institucional",
+        "remitente": formataddr((nombre_remitente, email_address)),
+        "responder_a": club_email,
+        "html": html,
+        "texto": text,
+    }
 
-    message = EmailMultiAlternatives(
-        subject=asunto_completo,
-        body=text_content,
-        from_email=remitente,
+
+def email_preview(asunto, contenido, socio=None):
+    values = socio_variables(socio) if socio is not None else {**SAMPLE_VARIABLES, "club": club_display_name()}
+    logo = email_logo()
+    logo_src = f"data:image/png;base64,{base64.b64encode(logo).decode()}" if logo else ""
+    parts = email_parts(personalize(asunto, values), personalize(contenido, values), logo_src)
+    return {key: parts[key] for key in ("asunto", "remitente", "responder_a", "html")}
+
+
+class InstitutionalEmail(EmailMultiAlternatives):
+    def __init__(self, *args, logo=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.logo = logo
+
+    def _create_alternatives(self, msg):
+        msg = super()._create_alternatives(msg)
+        if not self.logo or not self.alternatives:
+            return msg
+        parts = msg.get_payload()
+        related = SafeMIMEMultipart(_subtype="related", encoding=self.encoding or settings.DEFAULT_CHARSET)
+        related.attach(parts[-1])
+        image = MIMEImage(self.logo, _subtype="png")
+        image.add_header("Content-ID", f"<{LOGO_CID}>")
+        image.add_header("Content-Disposition", "inline")
+        related.attach(image)
+        parts[-1] = related
+        return msg
+
+
+def build_email_message(destinatario, asunto, contenido, adjuntos=None, connection=None):
+    logo = email_logo()
+    parts = email_parts(asunto, contenido, f"cid:{LOGO_CID}" if logo else "")
+    message = InstitutionalEmail(
+        subject=parts["asunto"],
+        body=parts["texto"],
+        from_email=parts["remitente"],
         to=[destinatario],
+        reply_to=[parts["responder_a"]] if parts["responder_a"] else None,
         connection=connection,
+        logo=logo,
     )
-    message.attach_alternative(html_content, "text/html")
+    message.attach_alternative(parts["html"], "text/html")
     for item in adjuntos or []:
         message.attach(*item)
     return message

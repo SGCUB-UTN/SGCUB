@@ -81,6 +81,7 @@ class NotificacionSerializer(serializers.ModelSerializer):
             "estado",
             "estado_display",
             "tipo",
+            "origen",
             "usuario",
             "usuario_nombre",
             "usuario_email",
@@ -91,12 +92,27 @@ class NotificacionSerializer(serializers.ModelSerializer):
             "id",
             "estado_display",
             "tipo",
+            "origen",
             "usuario",
             "usuario_nombre",
             "usuario_email",
             "fecha_creacion",
             "envios",
         ]
+
+    def validate(self, attrs):
+        from .services import MAIL_VARIABLES, unknown_variables
+
+        allowed = ", ".join(f"{{{name}}}" for name in MAIL_VARIABLES)
+        errors = {}
+        for field in ("titulo", "asunto", "contenido"):
+            unknown = unknown_variables(attrs.get(field))
+            if unknown:
+                names = ", ".join(f"{{{name}}}" for name in unknown)
+                errors[field] = [f"No existe la variable {names}. Podés usar {allowed}."]
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
 
     def get_usuario_nombre(self, obj):
         if not obj.usuario:

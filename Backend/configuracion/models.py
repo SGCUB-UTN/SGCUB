@@ -52,7 +52,7 @@ class ConfiguracionGeneral(models.Model):
     notificar_cumpleanos = models.BooleanField(default=False)
     mensaje_cumpleanos = models.TextField(
         max_length=1500,
-        default="¡Hola {nombre}!\n\nDesde el {club} te enviamos nuestros saludos en este día tan especial. Esperamos que disfrutes de un muy feliz cumpleaños rodeado de tus seres queridos.\n\n¡Muchas gracias por ser parte de nuestra familia!\n\nComisión Directiva",
+        default="¡Hola {nombre}!\n\nDesde el {club} te enviamos nuestros saludos en este día tan especial. Esperamos que disfrutes de un muy feliz cumpleaños rodeado de tus seres queridos.\n\n¡Muchas gracias por ser parte de nuestra familia!",
         blank=True,
     )
     dias_recordatorio_vencimiento = models.PositiveSmallIntegerField(default=3)

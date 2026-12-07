@@ -67,6 +67,7 @@ export const contactoAFila = (contacto, titular = null) => {
     email: persona.email ?? '',
     relacion: contacto.relacion ?? '',
     responsable_legal: Boolean(contacto.responsable_legal),
+    remitente_notificaciones: Boolean(contacto.remitente_notificaciones),
     mismo_domicilio: mismoDomicilio,
     domicilio_calle: persona.domicilio_calle ?? '',
     domicilio_numero: persona.domicilio_numero ?? '',
@@ -110,8 +111,13 @@ export const filaAContacto = (fila, titular = null, incluirResponsableLegal = tr
     },
     relacion: fila.relacion,
     responsable_legal: incluirResponsableLegal ? Boolean(fila.responsable_legal) : false,
+    remitente_notificaciones: incluirResponsableLegal ? Boolean(fila.remitente_notificaciones) : false,
   }
 }
+
+export const conUnSoloRemitente = (contactos, elegido) => (elegido?.remitente_notificaciones
+  ? contactos.map((contacto) => (contacto === elegido ? contacto : { ...contacto, remitente_notificaciones: false }))
+  : contactos)
 
 export function tieneDatosDomicilioParciales(fila) {
   return [
@@ -182,15 +188,29 @@ export const getContactsPayload = (entidad) => (entidad?.vinculos_familiares ?? 
   },
   relacion: c.relacion ?? '',
   responsable_legal: Boolean(c.responsable_legal),
+  remitente_notificaciones: Boolean(c.remitente_notificaciones),
 }))
 
-export const getContactsPayloadWith = (entidad, contacto) => getContactsPayload(entidad).map((item) => (
-  item.vinculo_familiar_id === contacto.vinculo_familiar_id
-    ? {
-        vinculo_familiar_id: contacto.vinculo_familiar_id,
-        persona: contacto.persona,
-        relacion: contacto.relacion,
-        responsable_legal: Boolean(contacto.responsable_legal),
-      }
-    : item
-))
+export const getContactsPayloadWith = (entidad, contacto) => {
+  const editado = {
+    vinculo_familiar_id: contacto.vinculo_familiar_id,
+    persona: contacto.persona,
+    relacion: contacto.relacion,
+    responsable_legal: Boolean(contacto.responsable_legal),
+    remitente_notificaciones: Boolean(contacto.remitente_notificaciones),
+  }
+  const contactos = getContactsPayload(entidad).map((item) => (
+    item.vinculo_familiar_id === contacto.vinculo_familiar_id ? editado : item
+  ))
+  return conUnSoloRemitente(contactos, contactos.find((item) => item.vinculo_familiar_id === contacto.vinculo_familiar_id))
+}
+
+export const getContactsPayloadAdding = (entidad, contacto) => {
+  const nuevo = {
+    persona: contacto.persona,
+    relacion: contacto.relacion,
+    responsable_legal: Boolean(contacto.responsable_legal),
+    remitente_notificaciones: Boolean(contacto.remitente_notificaciones),
+  }
+  return conUnSoloRemitente([...getContactsPayload(entidad), nuevo], nuevo)
+}

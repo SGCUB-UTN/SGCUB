@@ -68,6 +68,9 @@ function ContactosTable({ contacts, onSelect, onEdit, onDelete, mostrarResponsab
                 {fullName(contact) || 'Sin nombre'}
                 {contact.relacion && <span className="font-normal text-on-surface-variant"> ({contact.relacion})</span>}
               </span>
+              {mostrarResponsableLegal && contact.remitente_notificaciones && (
+                <StatusBadge badge={{ label: 'Recibe los emails', tono: 'info', icon: 'mail' }} />
+              )}
               <span className="material-symbols-outlined text-[16px] text-primary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" aria-hidden="true">visibility</span>
             </span>
           </td>

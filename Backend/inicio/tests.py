@@ -10,9 +10,11 @@ from rest_framework.test import APITestCase
 from comunicaciones.models import (
     CanalNotificacion,
     EnvioNotificacion,
+    EstadoDespachoMail,
     EstadoNotificacion,
     Notificacion,
     OrigenNotificacion,
+    TipoNotificacion,
 )
 from comunicaciones.mail_queue import enqueue_notification
 from configuracion.models import ConfiguracionGeneral, EjecucionBackup
@@ -222,6 +224,19 @@ class ResumenInicioAlertasTests(ResumenInicioTestCase):
 
     def test_sin_fallos_de_mail_devuelve_cero(self):
         self.assertEqual(self.alerts()["mail_failures"], {"days": 7, "count": 0, "last_failure_at": None})
+
+    def test_informa_la_cola_y_la_pausa_del_despacho_de_mails(self):
+        socio = crear_socio("73100001")
+        Persona.objects.filter(pk=socio.persona_id).update(email="socio@example.com")
+        enqueue_notification(titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio])
+        EstadoDespachoMail.objects.update_or_create(pk=EstadoDespachoMail.load().pk, defaults={
+            "pausado_hasta": timezone.now() + timedelta(minutes=30), "motivo_pausa": "Gmail rechazó las credenciales",
+        })
+
+        queue = self.alerts()["mail_queue"]
+
+        self.assertEqual((queue["pendientes_en_cola"], queue["motivo_pausa"]), (1, "Gmail rechazó las credenciales"))
+        self.assertIsNotNone(queue["pausado_hasta"])
 
 
 class ResumenInicioBackupTests(ResumenInicioTestCase):
