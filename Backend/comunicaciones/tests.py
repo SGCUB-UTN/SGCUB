@@ -501,6 +501,20 @@ class ResumenCuotaDiariaTest(TestCase):
         )
         self.assertIsNotNone(cuota["pausado_hasta"])
 
+    def test_el_cupo_se_consulta_por_separado(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
+        enqueue_notification(titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio])
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="cupo"))
+
+        cupo = client.get(reverse("comunicaciones-cupo")).data
+
+        self.assertEqual((cupo["pendientes_en_cola"], cupo["pendientes_por_prioridad"]["alta"], cupo["pausado_hasta"]), (1, 1, None))
+
     def test_la_tasa_de_entrega_no_cuenta_cola_ni_cancelados(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse

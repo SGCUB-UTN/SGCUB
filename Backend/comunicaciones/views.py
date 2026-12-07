@@ -121,7 +121,18 @@ def resumen_comunicaciones(request):
             "cuota_diaria": queue_summary(),
         }
     )
-    
+
+
+@extend_schema(
+    tags=["Comunicaciones / Resumen"],
+    summary="Cupo de mails y estado de la cola",
+    description="Devuelve el uso del cupo de mails de las últimas 24 horas, los mails pendientes en cola por prioridad y si el despacho está pausado.",
+)
+@api_view(["GET"])
+def cupo_mails(request):
+    return Response(queue_summary())
+
+
 @extend_schema(
     tags=["Comunicaciones / Opciones"],
     summary="Listar opciones de comunicación",

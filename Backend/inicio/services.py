@@ -4,6 +4,7 @@ from datetime import timedelta
 from django.db.models import Count, Max
 from django.utils import timezone
 
+from comunicaciones.mail_queue import queue_summary
 from comunicaciones.models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, OrigenNotificacion
 from configuracion.backup import backup_overview
 from documental.services import (
@@ -118,6 +119,7 @@ def home_summary():
             "recategorization": recategorization_status(year),
             "last_generation": last_generation(),
             "mail_failures": mail_failures(now),
+            "mail_queue": queue_summary(now),
             "backup": backup_status(now),
         },
         "documentation": documentation_status(),
