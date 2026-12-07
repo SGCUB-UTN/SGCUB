@@ -1,10 +1,25 @@
+import smtplib
+from datetime import timedelta
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.core import mail
+from django.db.models import Count
+from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from padron.models import Persona, Socio
 
-from .models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, Notificacion
+from .mail_queue import DISPATCH_TASK, MAX_ATTEMPTS, dispatch_batch, enqueue_notification, quota_status, start_dispatch
+from .models import (
+    CanalNotificacion,
+    EnvioNotificacion,
+    EstadoDespachoMail,
+    EstadoNotificacion,
+    Notificacion,
+    OrigenNotificacion,
+    PrioridadEnvio,
+    TipoNotificacion,
+)
 from .serializers import EnvioNotificacionSerializer
 
 
@@ -199,3 +214,257 @@ class ObtenerContactoYDespachoNotificacionTest(TestCase):
         despachar_envios_email_notificacion(notificacion.pk)
         notificacion.refresh_from_db()
         self.assertEqual(notificacion.estado, EstadoNotificacion.FALLIDA)
+
+
+class FakeSmtpConnection:
+    def __init__(self, errors=None):
+        self.errors = list(errors or [])
+        self.sent = []
+
+    def open(self):
+        return True
+
+    def close(self):
+        return None
+
+    def send_messages(self, messages):
+        if self.errors:
+            raise self.errors.pop(0)
+        self.sent.extend(messages)
+        return len(messages)
+
+
+@override_settings(EMAIL_SEND_INTERVAL=0)
+class ColaMailsTest(TestCase):
+    def setUp(self):
+        from configuracion.models import ConfiguracionGeneral
+
+        self.configuracion = ConfiguracionGeneral.load()
+        self.configuracion.email_limite_diario = 10
+        self.configuracion.email_reserva_critica = 3
+        self.configuracion.save()
+        self.dni = 40000000
+
+    def socio(self, email="socio@example.com"):
+        self.dni += 1
+        persona = Persona.objects.create(nombre="Socio", apellido="Cola", dni=str(self.dni), email=email)
+        return Socio.objects.create(persona=persona)
+
+    def encolar(self, cantidad, prioridad, tipo=TipoNotificacion.MANUAL, **extra):
+        return [
+            enqueue_notification(
+                titulo=f"Aviso {index}",
+                asunto=f"Aviso {index}",
+                contenido="Texto",
+                tipo=tipo,
+                socios=[self.socio()],
+                prioridad=prioridad,
+                **extra,
+            )
+            for index in range(cantidad)
+        ]
+
+    def despachar(self, connection=None):
+        connection = connection or FakeSmtpConnection()
+        with patch("comunicaciones.mail_queue.get_connection", return_value=connection):
+            return dispatch_batch(), connection
+
+    def estados(self):
+        return dict(
+            EnvioNotificacion.objects.values_list("estado").annotate(total=Count("pk")).values_list("estado", "total")
+        )
+
+    def test_encolar_no_envia_y_deja_la_notificacion_programada(self):
+        notificacion = self.encolar(1, PrioridadEnvio.ALTA)[0]
+
+        self.assertEqual(notificacion.estado, EstadoNotificacion.PROGRAMADA)
+        self.assertEqual(notificacion.origen, OrigenNotificacion.AUTOMATICA)
+        self.assertEqual(self.estados(), {EstadoNotificacion.PROGRAMADA: 1})
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_sin_mail_valido_falla_al_encolar_y_no_ocupa_la_cola(self):
+        notificacion = enqueue_notification(
+            titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[self.socio(email="")],
+        )
+
+        self.assertEqual(notificacion.estado, EstadoNotificacion.FALLIDA)
+        self.assertEqual(self.estados(), {EstadoNotificacion.FALLIDA: 1})
+
+    def test_la_masiva_respeta_la_reserva_y_el_comprobante_la_usa(self):
+        self.encolar(12, PrioridadEnvio.MASIVA)
+
+        resultado, _ = self.despachar()
+        self.assertEqual(resultado["enviados"], 7)
+        self.assertEqual(resultado["motivo"], "Se alcanzó el límite de mails de las últimas 24 horas")
+
+        self.encolar(1, PrioridadEnvio.CRITICA)
+        resultado, conexion = self.despachar()
+        self.assertEqual(resultado["enviados"], 1)
+        self.assertEqual(conexion.sent[0].subject, "[C.U.B.] Aviso 0")
+        self.assertEqual(quota_status()["enviados_24h"], 8)
+        self.assertEqual(self.estados()[EstadoNotificacion.PROGRAMADA], 5)
+
+    def test_pasadas_24_horas_despacha_lo_pendiente_sin_repetir(self):
+        self.encolar(12, PrioridadEnvio.MASIVA)
+        _, primera = self.despachar()
+
+        EnvioNotificacion.objects.filter(estado=EstadoNotificacion.ENVIADA).update(
+            fecha_envio=timezone.now() - timedelta(hours=25)
+        )
+        resultado, segunda = self.despachar()
+
+        self.assertEqual((len(primera.sent), len(segunda.sent)), (7, 5))
+        asuntos = [message.subject for message in primera.sent + segunda.sent]
+        self.assertEqual(len(set(asuntos)), 12)
+        self.assertEqual(self.estados(), {EstadoNotificacion.ENVIADA: 12})
+
+    def test_despacha_por_prioridad(self):
+        masiva = self.encolar(1, PrioridadEnvio.MASIVA)[0]
+        alta = self.encolar(1, PrioridadEnvio.ALTA)[0]
+        critica = self.encolar(1, PrioridadEnvio.CRITICA)[0]
+
+        _, conexion = self.despachar()
+
+        orden = [message.subject for message in conexion.sent]
+        self.assertEqual(orden, [f"[C.U.B.] {n.asunto}" for n in (critica, alta, masiva)])
+
+    def test_limite_de_gmail_pausa_sin_marcar_fallidos(self):
+        self.encolar(2, PrioridadEnvio.ALTA)
+        error = smtplib.SMTPDataError(550, b"5.4.5 Daily user sending limit exceeded.")
+
+        resultado, _ = self.despachar(FakeSmtpConnection([error]))
+
+        self.assertEqual(resultado["enviados"], 0)
+        self.assertEqual(self.estados(), {EstadoNotificacion.PROGRAMADA: 2})
+        self.assertIsNotNone(EstadoDespachoMail.load().pausado_hasta)
+        resultado, conexion = self.despachar()
+        self.assertTrue(resultado["motivo"].startswith("Despacho pausado"))
+        self.assertEqual(conexion.sent, [])
+
+    def test_credenciales_rechazadas_pausan_el_despacho(self):
+        self.encolar(1, PrioridadEnvio.ALTA)
+        error = smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
+
+        resultado, _ = self.despachar(FakeSmtpConnection([error]))
+
+        self.assertEqual(resultado["motivo"], "Gmail rechazó las credenciales")
+        self.assertEqual(self.estados(), {EstadoNotificacion.PROGRAMADA: 1})
+        self.assertEqual(EnvioNotificacion.objects.get().intentos, 0)
+
+    def test_error_temporal_reprograma_el_envio(self):
+        self.encolar(1, PrioridadEnvio.ALTA)
+        error = smtplib.SMTPResponseException(421, b"4.7.0 Try again later, closing connection.")
+
+        resultado, _ = self.despachar(FakeSmtpConnection([error]))
+
+        envio = EnvioNotificacion.objects.get()
+        self.assertEqual(resultado["reintentos"], 1)
+        self.assertEqual((envio.estado, envio.intentos), (EstadoNotificacion.PROGRAMADA, 1))
+        self.assertGreater(envio.proximo_intento, timezone.now())
+        resultado, conexion = self.despachar()
+        self.assertEqual(conexion.sent, [])
+
+    def test_error_temporal_repetido_termina_en_fallido(self):
+        self.encolar(1, PrioridadEnvio.ALTA)
+        EnvioNotificacion.objects.update(intentos=MAX_ATTEMPTS - 1)
+        error = smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+
+        self.despachar(FakeSmtpConnection([error]))
+
+        envio = EnvioNotificacion.objects.get()
+        self.assertEqual(envio.estado, EstadoNotificacion.FALLIDA)
+        self.assertIn("Falló después de 5 intentos", envio.detalle_fallo)
+
+    def test_direccion_inexistente_falla_sin_reintentar(self):
+        notificacion = self.encolar(1, PrioridadEnvio.ALTA)[0]
+        error = smtplib.SMTPRecipientsRefused({"socio@example.com": (550, b"5.1.1 The email account does not exist")})
+
+        self.despachar(FakeSmtpConnection([error]))
+
+        envio = EnvioNotificacion.objects.get()
+        self.assertEqual(envio.estado, EstadoNotificacion.FALLIDA)
+        self.assertIn("5.1.1", envio.detalle_fallo)
+        notificacion.refresh_from_db()
+        self.assertEqual(notificacion.estado, EstadoNotificacion.FALLIDA)
+
+    def test_casilla_llena_del_destinatario_no_pausa_el_despacho(self):
+        self.encolar(1, PrioridadEnvio.ALTA)
+        error = smtplib.SMTPRecipientsRefused({"socio@example.com": (452, b"4.2.2 The recipient's inbox is out of storage space and quota")})
+
+        self.despachar(FakeSmtpConnection([error]))
+
+        self.assertIsNone(EstadoDespachoMail.load().pausado_hasta)
+        self.assertEqual(EnvioNotificacion.objects.get().intentos, 1)
+
+    def test_cancela_los_avisos_que_ya_no_corresponden(self):
+        from finanzas.models import EstadoCuotaChoices
+        from finanzas.tests import account_for, crear_cuota_con_cargo
+
+        socio = self.socio()
+        cuota = crear_cuota_con_cargo(account_for(socio), "2026-12", "1000.00", estado=EstadoCuotaChoices.PAGA)
+        paga = enqueue_notification(
+            titulo="Cuota", asunto="Cuota", contenido="Texto", tipo=TipoNotificacion.GENERACION_CUOTA, socios=[socio], cuota=cuota,
+        )
+        vencida = enqueue_notification(
+            titulo="Cumple", asunto="Cumple", contenido="Texto", tipo=TipoNotificacion.CUMPLEANOS, socios=[self.socio()],
+            expira_en=timezone.now() - timedelta(minutes=1),
+        )
+        sin_cuota = enqueue_notification(
+            titulo="Recargo", asunto="Recargo", contenido="Texto", tipo=TipoNotificacion.CUOTA_VENCIDA, socios=[self.socio()],
+        )
+
+        resultado, conexion = self.despachar()
+
+        self.assertEqual((resultado["cancelados"], conexion.sent), (3, []))
+        motivos = {
+            notificacion.pk: (notificacion.estado, notificacion.envios.get().detalle_fallo)
+            for notificacion in Notificacion.objects.filter(pk__in=[paga.pk, vencida.pk, sin_cuota.pk])
+        }
+        self.assertEqual(motivos, {
+            paga.pk: (EstadoNotificacion.CANCELADA, "La cuota ya está paga"),
+            vencida.pk: (EstadoNotificacion.CANCELADA, "Venció el plazo para enviarlo"),
+            sin_cuota.pk: (EstadoNotificacion.CANCELADA, "La cuota ya no existe"),
+        })
+
+    def test_destinatario_explicito_sin_socio(self):
+        enqueue_notification(
+            titulo="Copia", asunto="Copia", contenido="Texto", tipo=TipoNotificacion.MANUAL, destinatarios=["secretaria@cub.org"],
+        )
+
+        _, conexion = self.despachar()
+
+        self.assertEqual(conexion.sent[0].to, ["secretaria@cub.org"])
+        self.assertEqual(EnvioNotificacionSerializer(EnvioNotificacion.objects.get()).data["socio_nombre"], "secretaria@cub.org")
+
+    def test_un_solo_despacho_por_transaccion(self):
+        with self.captureOnCommitCallbacks() as callbacks:
+            self.encolar(3, PrioridadEnvio.ALTA)
+
+        self.assertEqual(len([callback for callback in callbacks if callback is start_dispatch]), 1)
+
+    def test_lote_completo_encadena_otro_despacho(self):
+        from .mail_queue import BATCH_SIZE, dispatch_mail_queue
+
+        self.configuracion.email_limite_diario = 100
+        self.configuracion.save()
+        self.encolar(BATCH_SIZE + 1, PrioridadEnvio.ALTA)
+
+        with patch("comunicaciones.mail_queue.get_connection", return_value=FakeSmtpConnection()), \
+                patch("comunicaciones.mail_queue.request_mail_dispatch") as pedir:
+            resultado = dispatch_mail_queue()
+
+        self.assertEqual((resultado["enviados"], resultado["pendientes"]), (BATCH_SIZE, 1))
+        pedir.assert_called_once()
+
+    def test_el_despacho_no_figura_en_automatizaciones(self):
+        from django.contrib.auth import get_user_model
+        from django_q.models import Schedule
+        from rest_framework.test import APIClient
+
+        self.assertTrue(Schedule.objects.filter(func=DISPATCH_TASK).exists())
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="admin-cola"))
+
+        funcs = [schedule["func"] for schedule in client.get("/api/automatizaciones/").data]
+
+        self.assertNotIn(DISPATCH_TASK, funcs)

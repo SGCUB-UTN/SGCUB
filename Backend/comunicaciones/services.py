@@ -5,7 +5,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template import Context, Template
-from django.utils.html import strip_tags
+from django.utils import timezone
 
 from configuracion.models import ConfiguracionGeneral
 from finanzas.pdf_utils import format_phone
@@ -248,18 +248,7 @@ def whatsapp_url(phone):
     return f"https://wa.me/{digits}" if digits else ""
 
 
-def enviar_email_individual(
-    destinatario: str,
-    asunto: str,
-    contenido: str,
-    envio_id: int = None,
-    adjuntos: list = None,
-) -> bool:
-    """
-    Envía un correo electrónico institucional a través del servicio SMTP configurado.
-    Actualiza el estado y detalle_fallo del EnvioNotificacion si se proporciona su ID.
-    `adjuntos` puede ser una lista de tuplas (filename, content_bytes, mimetype) o (filename, content_bytes).
-    """
+def build_email_message(destinatario, asunto, contenido, adjuntos=None, connection=None):
     configuracion = ConfiguracionGeneral.load()
     club_nombre = configuracion.club_nombre or "Club Universitario de Berisso"
     asunto_completo = f"[C.U.B.] {asunto}" if asunto else "[C.U.B.] Comunicado institucional"
@@ -281,66 +270,62 @@ def enviar_email_individual(
         ) if item
     )
 
+    html_content = Template(HTML_EMAIL_TEMPLATE).render(Context({
+        "asunto": asunto,
+        "club": nombre_remitente,
+        "contenido": contenido,
+        "firma_linea": firma_linea,
+        "club_whatsapp_url": club_whatsapp_url,
+        "club_whatsapp_display": club_whatsapp_display,
+        "club_email": club_email,
+    }))
+    text_content = (
+        f"{asunto}\n\n"
+        f"{contenido}\n\n"
+        f"--\n"
+        f"Atentamente,\n"
+        f"{firma_linea}"
+        + (f"\n\n{contacto_texto}" if contacto_texto else "")
+    )
+
+    message = EmailMultiAlternatives(
+        subject=asunto_completo,
+        body=text_content,
+        from_email=remitente,
+        to=[destinatario],
+        connection=connection,
+    )
+    message.attach_alternative(html_content, "text/html")
+    for item in adjuntos or []:
+        message.attach(*item)
+    return message
+
+
+def enviar_email_individual(
+    destinatario: str,
+    asunto: str,
+    contenido: str,
+    envio_id: int = None,
+    adjuntos: list = None,
+) -> bool:
     try:
-        template = Template(HTML_EMAIL_TEMPLATE)
-        context = Context({
-            "asunto": asunto,
-            "club": nombre_remitente,
-            "contenido": contenido,
-            "firma_linea": firma_linea,
-            "club_whatsapp_url": club_whatsapp_url,
-            "club_whatsapp_display": club_whatsapp_display,
-            "club_email": club_email,
-        })
-        html_content = template.render(context)
-        text_content = (
-            f"{asunto}\n\n"
-            f"{contenido}\n\n"
-            f"--\n"
-            f"Atentamente,\n"
-            f"{firma_linea}"
-            + (f"\n\n{contacto_texto}" if contacto_texto else "")
-        )
-
-        msg = EmailMultiAlternatives(
-            subject=asunto_completo,
-            body=text_content,
-            from_email=remitente,
-            to=[destinatario],
-        )
-        msg.attach_alternative(html_content, "text/html")
-
-        if adjuntos:
-            for item in adjuntos:
-                if len(item) == 3:
-                    nombre_archivo, contenido_bytes, mimetype = item
-                    msg.attach(nombre_archivo, contenido_bytes, mimetype)
-                elif len(item) == 2:
-                    nombre_archivo, contenido_bytes = item
-                    msg.attach(nombre_archivo, contenido_bytes)
-
-        msg.send(fail_silently=False)
-
-        if envio_id:
-            EnvioNotificacion.objects.filter(id=envio_id).update(
-                estado=EstadoNotificacion.ENVIADA,
-                detalle_fallo="",
-            )
-
-        logger.info("Correo enviado exitosamente a %s via Brevo SMTP", destinatario)
-        return True
-
+        build_email_message(destinatario, asunto, contenido, adjuntos).send(fail_silently=False)
     except Exception as exc:
-        detalle = str(exc)
-        logger.error("Fallo al enviar correo a %s via Brevo SMTP: %s", destinatario, detalle)
-
+        logger.error("Fallo al enviar correo a %s: %s", destinatario, exc)
         if envio_id:
             EnvioNotificacion.objects.filter(id=envio_id).update(
                 estado=EstadoNotificacion.FALLIDA,
-                detalle_fallo=detalle[:500],
+                detalle_fallo=str(exc)[:500],
             )
-
         return False
+
+    if envio_id:
+        EnvioNotificacion.objects.filter(id=envio_id).update(
+            estado=EstadoNotificacion.ENVIADA,
+            detalle_fallo="",
+            fecha_envio=timezone.now(),
+        )
+    return True
 
 
 def crear_y_despachar_notificacion(

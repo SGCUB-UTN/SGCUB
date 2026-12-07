@@ -247,17 +247,19 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = os.environ.get('MEDIA_ROOT', os.path.join(BASE_DIR, 'media'))
 
 PG_BIN = os.environ.get('PG_BIN', '')
-# Configuración de Correo Electrónico (Brevo SMTP)
+# Configuración de Correo Electrónico (Gmail SMTP con contraseña de aplicación)
 EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',
     'django.core.mail.backends.smtp.EmailBackend'
 )
-EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp-relay.brevo.com')
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 't')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'sgcub.notificaciones@gmail.com')
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', 15))
+EMAIL_SEND_INTERVAL = float(os.environ.get('EMAIL_SEND_INTERVAL', 1))
 
 #Conf de logging
 LOGGING = {
