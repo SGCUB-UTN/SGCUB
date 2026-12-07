@@ -63,7 +63,7 @@ HTML_EMAIL_TEMPLATE = """<!DOCTYPE html>
           <tr>
             <td style="padding: 16px 28px; background-color: #f8f9ff; border-top: 1px solid #dde3ea; border-radius: 0 0 8px 8px; font-family: {{ font }}; font-size: 14px; line-height: 1.5; color: #3e4850;">
               {% if club_email %}
-              <p style="margin: 0;">Por consultas, respondé este mail o escribinos a <a href="mailto:{{ club_email }}" style="color: #006493;">{{ club_email }}</a>.</p>
+              <p style="margin: 0;">Por consultas, respondé este email o escribinos a <a href="mailto:{{ club_email }}" style="color: #006493;">{{ club_email }}</a>.</p>
               {% else %}
               <p style="margin: 0;">Por consultas, acercate a la secretaría del club.</p>
               {% endif %}
@@ -237,7 +237,7 @@ def email_parts(asunto, contenido, logo_src=""):
         "font": FONT_STACK,
     }))
     consultas = (
-        f"Por consultas, respondé este mail o escribinos a {club_email}."
+        f"Por consultas, respondé este email o escribinos a {club_email}."
         if club_email
         else "Por consultas, acercate a la secretaría del club."
     )

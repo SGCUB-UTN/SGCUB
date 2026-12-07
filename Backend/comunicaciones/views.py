@@ -236,6 +236,9 @@ def notificacion_list_create(request):
             .all()
             .order_by("-fecha_creacion")
         )
+        canal = request.query_params.get("canal")
+        if canal in CanalNotificacion.values:
+            notificaciones = notificaciones.filter(envios__canal=canal).distinct()
         serializer = NotificacionSerializer(notificaciones, many=True)
         return Response(serializer.data)
 

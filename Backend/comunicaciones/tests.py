@@ -182,7 +182,7 @@ class MailInstitucionalTest(TestCase):
         self.assertIn(f'src="cid:{LOGO_CID}"', html)
         self.assertIn("font-size: 16px", html)
         self.assertEqual([imagen["Content-ID"] for imagen in imagenes], [f"<{LOGO_CID}>"])
-        self.assertIn("respondé este mail", mensaje.body)
+        self.assertIn("respondé este email", mensaje.body)
 
     def test_la_vista_previa_devuelve_el_mismo_html_con_el_escudo_embebido(self):
         from django.contrib.auth import get_user_model
@@ -197,6 +197,24 @@ class MailInstitucionalTest(TestCase):
         self.assertEqual((vista["asunto"], vista["responder_a"]), ("[C.U.B.] Aviso", "secretaria@cub.org.ar"))
         self.assertIn('src="data:image/png;base64,', vista["html"])
         self.assertIn("Hola", vista["html"])
+
+
+class HistorialPorCanalTest(TestCase):
+    def test_filtra_los_comunicados_por_canal(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com", telefono="2214567890"))
+        por_mail = enqueue_notification(titulo="Mail", asunto="Mail", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio])
+        por_whatsapp = Notificacion.objects.create(titulo="WhatsApp", contenido="Texto")
+        EnvioNotificacion.objects.create(notificacion=por_whatsapp, socio=socio, canal=CanalNotificacion.WHATSAPP, estado=EstadoNotificacion.ENVIADA)
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="historial"))
+
+        ids = [item["id"] for item in client.get(reverse("notificacion-list-create"), {"canal": "MAIL"}).data]
+
+        self.assertEqual(ids, [por_mail.pk])
 
 
 class ContactosMailTest(TestCase):
@@ -340,7 +358,7 @@ class ColaMailsTest(TestCase):
 
         resultado, _ = self.despachar()
         self.assertEqual(resultado["enviados"], 7)
-        self.assertEqual(resultado["motivo"], "Se alcanzó el límite de mails de las últimas 24 horas")
+        self.assertEqual(resultado["motivo"], "Se alcanzó el límite de emails de las últimas 24 horas")
 
         self.encolar(1, PrioridadEnvio.CRITICA)
         resultado, conexion = self.despachar()

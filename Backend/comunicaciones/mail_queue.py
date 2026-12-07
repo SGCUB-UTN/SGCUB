@@ -377,7 +377,7 @@ def dispatch_batch():
         for envio in candidates:
             room = critical_room if envio.prioridad == PrioridadEnvio.CRITICA else general_room
             if room <= 0:
-                result["motivo"] = "Se alcanzó el límite de mails de las últimas 24 horas"
+                result["motivo"] = "Se alcanzó el límite de emails de las últimas 24 horas"
                 stopped = True
                 break
 
@@ -426,7 +426,7 @@ def dispatch_batch():
                     connection = None
                     consecutive_errors += 1
                     if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
-                        result["motivo"] = "Demasiados errores seguidos del servidor de mail"
+                        result["motivo"] = "Demasiados errores seguidos del servidor de email"
                         stopped = True
                         break
                     continue
