@@ -500,3 +500,20 @@ class ResumenCuotaDiariaTest(TestCase):
             },
         )
         self.assertIsNotNone(cuota["pausado_hasta"])
+
+    def test_la_tasa_de_entrega_no_cuenta_cola_ni_cancelados(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
+        estados = [EstadoNotificacion.ENVIADA] * 3 + [EstadoNotificacion.FALLIDA, EstadoNotificacion.PROGRAMADA, EstadoNotificacion.CANCELADA]
+        for estado in estados:
+            notificacion = enqueue_notification(titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio])
+            notificacion.envios.update(estado=estado)
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="tasa"))
+
+        resumen = client.get(reverse("comunicaciones-resumen")).data
+
+        self.assertEqual((resumen["tasa_entrega"], resumen["mensajes_totales"]), (75.0, 6))

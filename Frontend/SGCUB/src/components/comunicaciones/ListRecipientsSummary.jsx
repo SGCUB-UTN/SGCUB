@@ -30,8 +30,8 @@ export default function ListRecipientsSummary({
       </div>
 
       {missingSocioCount > 0 && (
-        <div className="px-4 py-2.5 bg-warning-container/40 border-b border-warning/25 text-xs text-on-surface flex items-center gap-2">
-          <span className="material-symbols-outlined text-[16px] text-warning shrink-0" aria-hidden="true">
+        <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-on-surface flex items-center gap-2">
+          <span className="material-symbols-outlined text-[16px] text-amber-700 shrink-0" aria-hidden="true">
             info
           </span>
           <span>

@@ -1,7 +1,13 @@
 import { formatDni, formatPhone } from '../personas/format'
 import { SecondaryButton } from '../personas/tabs/parts'
 
-export default function ExcludedListModal({ isOpen, onClose, excludedList = [] }) {
+export default function ExcludedListModal({
+  isOpen,
+  onClose,
+  excludedList = [],
+  title = 'Personas sin datos de contacto',
+  description = 'Socios que no poseen correo electrónico o teléfono válido para el envío.',
+}) {
   if (!isOpen) return null
 
   return (
@@ -14,15 +20,15 @@ export default function ExcludedListModal({ isOpen, onClose, excludedList = [] }
       <div className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-outline-variant/40 bg-surface-container-low flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-[20px] text-warning" aria-hidden="true">
+            <span className="material-symbols-outlined text-[20px] text-amber-700" aria-hidden="true">
               person_off
             </span>
             <div>
               <h2 id="excluded-modal-title" className="text-base font-bold text-on-surface">
-                Personas sin datos de contacto ({excludedList.length})
+                {title} ({excludedList.length})
               </h2>
               <p className="text-xs text-on-surface-variant">
-                Socios que no poseen correo electrónico o teléfono válido para el envío.
+                {description}
               </p>
             </div>
           </div>

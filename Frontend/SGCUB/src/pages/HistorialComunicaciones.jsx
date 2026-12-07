@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { getComunicacionesKPIs, getHistorialNotificaciones } from '../api/comunicaciones'
 import { getSocios } from '../api/socios'
 import ComunicacionesKPIs from '../components/comunicaciones/ComunicacionesKPIs'
-import CupoMailsPanel from '../components/comunicaciones/CupoMailsPanel'
 import { deliveryBreakdown, deliveryCounts } from '../components/comunicaciones/deliveryStates'
 import ExcludedListModal from '../components/comunicaciones/ExcludedListModal'
 import HistorialComunicacionesTable from '../components/comunicaciones/HistorialComunicacionesTable'
@@ -128,33 +127,27 @@ export default function HistorialComunicaciones() {
     }
   }, [debtNotice, fetchDashboardData])
 
-  const sociosSinContacto = useMemo(() => {
+  const sociosSinEmail = useMemo(() => {
     return socios.filter((s) => {
       const isActivo = !s.estado_administrativo_nombre || s.estado_administrativo_nombre === 'Activo'
-      if (!isActivo) return false
-      const hasEmail = Boolean(s.email && s.email.includes('@'))
-      const hasPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
-      return !hasEmail && !hasPhone
+      return isActivo && !(s.email && s.email.includes('@'))
     })
   }, [socios])
 
   const computedKpis = useMemo(() => {
     if (kpis) return kpis
     const totalNotif = notificaciones.length
-    const todosEnvios = notificaciones.flatMap((n) => n.envios || [])
-    const entregados = todosEnvios.filter((e) => e.estado === 'ENVIADA').length
-    const fallidos = todosEnvios.filter((e) => e.estado === 'FALLIDA').length
-    const tasa = todosEnvios.length > 0 ? Math.round((entregados / todosEnvios.length) * 1000) / 10 : 0
+    const mails = notificaciones.flatMap((n) => n.envios || []).filter((e) => e.canal === 'MAIL')
     return {
       envios_mes: totalNotif,
       notificaciones_totales: totalNotif,
-      mensajes_entregados: entregados,
-      mensajes_fallidos: fallidos,
-      mensajes_totales: todosEnvios.length,
-      tasa_entrega: tasa,
-      sin_contacto: sociosSinContacto.length,
+      por_canal: {
+        mail_enviados: mails.filter((e) => e.estado === 'ENVIADA').length,
+        mail_fallidos: mails.filter((e) => e.estado === 'FALLIDA').length,
+      },
+      cobertura: { sin_email: sociosSinEmail.length },
     }
-  }, [kpis, notificaciones, sociosSinContacto])
+  }, [kpis, notificaciones, sociosSinEmail])
 
   if (debtNotice) return null
 
@@ -228,7 +221,6 @@ export default function HistorialComunicaciones() {
             kpis={computedKpis}
             onOpenExcluded={() => setIsExcludedOpen(true)}
           />
-          <CupoMailsPanel cupo={kpis?.cuota_diaria} />
           <HistorialComunicacionesTable
             notificaciones={notificaciones}
             onViewDetail={(notif) => navigate(`/comunicaciones/${notif.id}`)}
@@ -239,7 +231,9 @@ export default function HistorialComunicaciones() {
       <ExcludedListModal
         isOpen={isExcludedOpen}
         onClose={() => setIsExcludedOpen(false)}
-        excludedList={sociosSinContacto}
+        excludedList={sociosSinEmail}
+        title="Socios activos sin email"
+        description="No reciben los avisos por mail. Cargá el email en la ficha de cada socio."
       />
     </div>
   )

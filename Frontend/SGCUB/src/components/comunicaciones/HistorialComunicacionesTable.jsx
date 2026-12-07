@@ -214,7 +214,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
                     </span>
                   )}
                   {canales.includes('WHATSAPP') && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-success/10 text-success text-xs font-medium">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-xs font-medium">
                       <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chat</span>
                       WhatsApp
                     </span>

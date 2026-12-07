@@ -41,9 +41,9 @@ export default function CoverageAlerts({
       </div>
 
       {excludedCount > 0 ? (
-        <div className="p-3.5 rounded-lg bg-warning-container/40 border border-warning/30 flex items-start justify-between gap-3">
+        <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <span className="material-symbols-outlined text-[20px] text-warning shrink-0 mt-0.5" aria-hidden="true">
+            <span className="material-symbols-outlined text-[20px] text-amber-700 shrink-0 mt-0.5" aria-hidden="true">
               warning
             </span>
             <div className="text-xs leading-relaxed">
@@ -66,8 +66,8 @@ export default function CoverageAlerts({
           )}
         </div>
       ) : (
-        <div className="p-3.5 rounded-lg bg-success-container/30 border border-success/25 flex items-center gap-2.5 text-xs text-on-surface">
-          <span className="material-symbols-outlined text-[20px] text-success shrink-0" aria-hidden="true">
+        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2.5 text-xs text-on-surface">
+          <span className="material-symbols-outlined text-[20px] text-emerald-700 shrink-0" aria-hidden="true">
             check_circle
           </span>
           <span>Todos los destinatarios seleccionados cuentan con datos de contacto válidos.</span>

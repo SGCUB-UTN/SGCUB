@@ -91,7 +91,7 @@ export default function IndividualPlayerSelector({
                     </span>
                     <span
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
-                        sPhone ? 'bg-success/10 text-success' : 'bg-surface-container text-on-surface-variant/60'
+                        sPhone ? 'bg-emerald-50 text-emerald-700' : 'bg-surface-container text-on-surface-variant/60'
                       }`}
                     >
                       <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chat</span>

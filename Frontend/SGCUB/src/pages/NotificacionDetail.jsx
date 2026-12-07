@@ -288,7 +288,7 @@ export default function NotificacionDetail() {
                   </span>
                 )}
                 {metrics.canales.includes('WHATSAPP') && (
-                  <span className="px-2 py-0.5 rounded bg-success/10 text-success font-semibold text-xs">
+                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-xs">
                     WhatsApp
                   </span>
                 )}
@@ -386,7 +386,7 @@ export default function NotificacionDetail() {
                       Email
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-success/10 text-success text-xs font-medium">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-xs font-medium">
                       <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chat</span>
                       WhatsApp
                     </span>

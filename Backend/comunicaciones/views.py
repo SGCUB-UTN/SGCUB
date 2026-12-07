@@ -50,7 +50,8 @@ def resumen_comunicaciones(request):
     envios_mes_exitosos = envios_mes_qs.filter(estado=EstadoNotificacion.ENVIADA).count()
     envios_mes_fallidos = envios_mes_qs.filter(estado=EstadoNotificacion.FALLIDA).count()
 
-    tasa_entrega = round((envios_exitosos / total_envios) * 100, 1) if total_envios > 0 else 0.0
+    envios_resueltos = envios_exitosos + envios_fallidos
+    tasa_entrega = round((envios_exitosos / envios_resueltos) * 100, 1) if envios_resueltos > 0 else 0.0
 
     socios_activos = Socio.objects.select_related("persona", "estado_administrativo").filter(
         estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_ACTIVO

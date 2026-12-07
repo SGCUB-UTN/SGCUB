@@ -6,7 +6,7 @@ import TableSearchInput from '../shared/TableSearchInput'
 import TableTabs from '../shared/TableTabs'
 
 const ESTADO_BADGES = {
-  ENVIADA: { label: 'Enviada', tono: 'exito', icon: 'check_circle' },
+  ENVIADA: { label: 'Enviada', tono: 'ok', icon: 'check_circle' },
   PROGRAMADA: { label: 'Programada', tono: 'alerta', icon: 'schedule' },
   FALLIDA: { label: 'Fallida', tono: 'error', icon: 'error' },
   CANCELADA: { label: 'Cancelada', tono: 'neutro', icon: 'block' },
@@ -175,7 +175,7 @@ export default function DetalleNotificacionModal({ isOpen, onClose, notificacion
                                 Email
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-success/10 text-success text-xs font-medium">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-xs font-medium">
                                 <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chat</span>
                                 WhatsApp
                               </span>
