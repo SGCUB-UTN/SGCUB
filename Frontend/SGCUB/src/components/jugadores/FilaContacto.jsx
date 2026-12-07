@@ -214,15 +214,32 @@ export default function FilaContacto({
       </div>
 
       {mostrarResponsableLegal && (
-        <label className={`flex items-center gap-2 cursor-pointer select-none w-fit ${resaltarResponsable ? 'px-2 py-1 -mx-2 rounded border-2 border-error bg-error-container/30' : ''}`}>
-          <input
-            type="checkbox"
-            className="w-4 h-4 accent-primary cursor-pointer"
-            checked={Boolean(fila.responsable_legal)}
-            onChange={(event) => onChange('responsable_legal', event.target.checked)}
-          />
-          <span className="text-base text-on-surface font-medium">Responsable legal</span>
-        </label>
+        <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+          <label className={`flex items-center gap-2 cursor-pointer select-none w-fit ${resaltarResponsable ? 'px-2 py-1 -mx-2 rounded border-2 border-error bg-error-container/30' : ''}`}>
+            <input
+              type="checkbox"
+              className="w-4 h-4 accent-primary cursor-pointer"
+              checked={Boolean(fila.responsable_legal)}
+              onChange={(event) => onChange('responsable_legal', event.target.checked)}
+            />
+            <span className="text-base text-on-surface font-medium">Responsable legal</span>
+          </label>
+          <label className="flex items-start gap-2 cursor-pointer select-none w-fit">
+            <input
+              type="checkbox"
+              className="w-4 h-4 mt-1 accent-primary cursor-pointer"
+              checked={Boolean(fila.remitente_notificaciones)}
+              onChange={(event) => onChange('remitente_notificaciones', event.target.checked)}
+              aria-describedby={`${idCampoContacto(fila, 'remitente_notificaciones')}-ayuda`}
+            />
+            <span className="flex flex-col">
+              <span className="text-base text-on-surface font-medium">Remitente de notificaciones</span>
+              <span id={`${idCampoContacto(fila, 'remitente_notificaciones')}-ayuda`} className="text-sm text-on-surface-variant">
+                Le llegan los emails del club sobre el {etiquetaTitular}.
+              </span>
+            </span>
+          </label>
+        </div>
       )}
     </div>
   )

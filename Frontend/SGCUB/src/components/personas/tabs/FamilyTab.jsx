@@ -47,6 +47,9 @@ function ContactDetailsModal({ contact, onClose, mostrarResponsableLegal = true 
                 ? { label: 'Responsable legal autorizado', tono: 'ok' }
                 : { label: 'Solo contacto de emergencia', tono: 'neutro' }}
             />
+            {contact.remitente_notificaciones && (
+              <StatusBadge size="md" badge={{ label: 'Remitente de notificaciones', tono: 'info', icon: 'mail' }} />
+            )}
           </div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
