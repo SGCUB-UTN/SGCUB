@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { formatCount, formatDateTime } from '../cuota/cuotaPeriod'
 import { PANEL_CLASS, PANEL_HEADING_CLASS as HEADING_CLASS } from '../shared/panel'
+import { formatFileSize } from '../shared/fileSize'
 import { formatPeriod } from '../shared/periodFormat'
 import SectionHeading from '../shared/SectionHeading'
 import { HeadingSkeleton, SkeletonBlock, SkeletonStatus } from '../shared/Skeleton'
@@ -96,31 +97,27 @@ function mailRow(failures) {
   }
 }
 
-const formatSize = (bytes) => {
-  const megabytes = bytes / (1024 * 1024)
-  if (megabytes >= 1) return `${megabytes.toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB`
-  return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString('es-AR')} KB`
-}
-
 function backupRow(backup) {
-  const base = { key: 'backup', title: 'Backup de los datos' }
+  const base = { key: 'backup', title: 'Backup de los datos', to: '/configuracion?tab=backup' }
   if (!backup.configured) {
-    return { ...base, description: 'Todavía no hay un backup automático configurado.', tone: 'neutral', status: 'Sin configurar' }
+    return { ...base, description: 'Todavía no se configuró la carpeta donde guardar el backup.', tone: 'warning', status: 'Sin configurar' }
   }
-  const attempt = backup.last_attempt
-  if (attempt && !attempt.successful) {
-    const when = attempt.finished_at ? ` (${formatDateTime(attempt.finished_at)})` : ''
+  if (backup.in_progress) {
+    return { ...base, description: 'Hay un backup en curso.', tone: 'neutral', status: 'En curso' }
+  }
+  const failure = backup.last_failure
+  if (failure) {
     return {
       ...base,
-      description: `El último backup falló${when}: ${(attempt.error || 'error desconocido').replace(/\.$/, '')}.`,
+      description: `El último backup falló (${formatDateTime(failure.finished_at)}): ${(failure.error || 'error desconocido').replace(/\.$/, '')}.`,
       tone: 'error',
       status: 'Con errores',
     }
   }
-  if (!backup.last_backup_at) {
-    return { ...base, description: 'No se encontró ningún backup en la carpeta configurada.', tone: 'warning', status: 'Sin backups' }
+  if (!backup.last_success) {
+    return { ...base, description: 'Todavía no se hizo ningún backup.', tone: 'warning', status: 'Sin backups' }
   }
-  const last = `Último backup: ${formatDateTime(backup.last_backup_at)} · ${formatSize(backup.last_backup_size)}.`
+  const last = `Último backup: ${formatDateTime(backup.last_success.finished_at)} · ${formatFileSize(backup.last_success.size)}.`
   if (backup.stale) {
     return {
       ...base,

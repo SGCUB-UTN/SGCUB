@@ -53,6 +53,14 @@ const AUTOMATION_CATALOG = {
     area: 'Finanzas',
     changesLabel: ['beca finalizada', 'becas finalizadas'],
   },
+  'configuracion.tasks.run_backup_task': {
+    title: 'Backup de los datos',
+    description: 'Guarda una copia de la base de datos y de la documentación del padrón en la carpeta definida en Configuración → Backup. Conserva las copias de la base de los últimos 30 días.',
+    whenOff: 'Si la apagás, no se van a generar backups nuevos y ante una falla de la PC se podrían perder los datos cargados desde el último backup.',
+    icon: 'backup',
+    area: 'Sistema',
+    changesLabel: ['backup generado', 'backups generados'],
+  },
   [CATEGORY_UPDATE_FUNC]: {
     title: 'Actualizar las categorías al nuevo año',
     description: 'Pasa las categorías al año en curso y actualiza el nombre de las infantiles (por ejemplo, "2015" pasa a "2016"). Se hace una vez por año, antes de la recategorización.',
