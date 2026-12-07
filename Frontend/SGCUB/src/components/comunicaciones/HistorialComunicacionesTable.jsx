@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import DataTable from '../shared/DataTable'
+import RowIconButton, { RowIcon } from '../shared/RowIconButton'
 import FilterSelect from '../shared/FilterSelect'
 import { PANEL_CLASS } from '../shared/panel'
 import SectionHeading from '../shared/SectionHeading'
@@ -9,6 +10,7 @@ import TableMessageRow from '../shared/TableMessageRow'
 import TablePagination from '../shared/TablePagination'
 import TableSearchInput from '../shared/TableSearchInput'
 import TableTabs from '../shared/TableTabs'
+import CancelQueueDialog from './CancelQueueDialog'
 import { NOTIFICATION_BADGES, deliveryCounts, stateBadge } from './deliveryStates'
 
 const ORIGEN_OPTIONS = [
@@ -30,13 +32,14 @@ function formatFechaHora(iso) {
   return `${fecha} ${hora}`
 }
 
-export default function HistorialComunicacionesTable({ notificaciones = [], onViewDetail }) {
+export default function HistorialComunicacionesTable({ notificaciones = [], onViewDetail, onQueueChanged }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('TODAS')
   const [origenFilter, setOrigenFilter] = useState('')
   const [orden, setOrden] = useState({ columna: 'fecha_creacion', direccion: 'desc' })
   const [page, setPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(25)
+  const [cancelTarget, setCancelTarget] = useState(null)
 
   const tabOptions = useMemo(() => {
     const count = (estado) => notificaciones.filter((n) => n.estado === estado).length
@@ -100,6 +103,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
   const totalPages = Math.max(1, Math.ceil(sorted.length / rowsPerPage))
   const currentPage = Math.min(page, totalPages)
   const paginated = sorted.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage)
+  const canCancel = paginated.some((notif) => notif.estado === 'PROGRAMADA')
 
   const handleSort = (columna) => {
     setOrden((current) => ({
@@ -164,11 +168,16 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
             <SortableHeader className="py-3 px-4" etiqueta="Asunto" columna="asunto" orden={orden} onOrdenar={handleSort} />
             <SortableHeader className="py-3 px-4 w-40 whitespace-nowrap text-right max-sm:hidden" etiqueta="Destinatarios" columna="destinatarios" orden={orden} onOrdenar={handleSort} />
             <SortableHeader className="py-3 px-4 w-36 whitespace-nowrap" etiqueta="Estado" columna="estado" orden={orden} onOrdenar={handleSort} />
+            {canCancel && (
+              <th scope="col" className="py-3 px-4 w-16">
+                <span className="sr-only">Acciones</span>
+              </th>
+            )}
           </>
         }
       >
         <TableMessageRow
-          colSpan={4}
+          colSpan={canCancel ? 5 : 4}
           isEmpty={paginated.length === 0}
           emptyText={
             notificaciones.length === 0
@@ -214,6 +223,25 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
                   </p>
                 )}
               </td>
+              {canCancel && (
+                <td className="py-2 px-4 text-right">
+                  {counts.enCola > 0 && (
+                    <RowIconButton
+                      tone="danger"
+                      label={`Cancelar los emails en cola de “${notif.asunto || notif.titulo || 'Sin asunto'}”`}
+                      onClick={() =>
+                        setCancelTarget({
+                          notificationId: notif.id,
+                          subject: notif.asunto || notif.titulo || 'Sin asunto',
+                          count: counts.enCola,
+                        })
+                      }
+                    >
+                      <RowIcon name="cancel_schedule_send" />
+                    </RowIconButton>
+                  )}
+                </td>
+              )}
             </tr>
           )
         })}
@@ -229,6 +257,15 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
             setRowsPerPage(newSize)
             setPage(1)
           }}
+        />
+      )}
+
+      {cancelTarget && (
+        <CancelQueueDialog
+          target={cancelTarget}
+          onClose={() => setCancelTarget(null)}
+          onCancelled={(updated) => onQueueChanged?.(updated)}
+          onStale={() => onQueueChanged?.()}
         />
       )}
     </section>

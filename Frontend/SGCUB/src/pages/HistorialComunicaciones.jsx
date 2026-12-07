@@ -125,6 +125,17 @@ export default function HistorialComunicaciones() {
     fetchDashboardData()
   }, [fetchDashboardData])
 
+  const handleQueueChanged = useCallback((updated) => {
+    getComunicacionesKPIs().then(setKpis).catch(() => {})
+    if (updated) {
+      setNotificaciones((current) => current.map((notif) => (notif.id === updated.id ? updated : notif)))
+      return
+    }
+    getHistorialNotificaciones()
+      .then((data) => Array.isArray(data) && setNotificaciones(data))
+      .catch(() => {})
+  }, [])
+
   const sociosSinEmail = useMemo(() => {
     return socios.filter((s) => {
       const isActivo = !s.estado_administrativo_nombre || s.estado_administrativo_nombre === 'Activo'
@@ -222,6 +233,7 @@ export default function HistorialComunicaciones() {
           <HistorialComunicacionesTable
             notificaciones={notificaciones}
             onViewDetail={(notif) => navigate(emailDetailPath(notif.id))}
+            onQueueChanged={handleQueueChanged}
           />
         </>
       )}
