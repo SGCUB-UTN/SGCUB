@@ -9,8 +9,7 @@ import TableMessageRow from '../shared/TableMessageRow'
 import TablePagination from '../shared/TablePagination'
 import TableSearchInput from '../shared/TableSearchInput'
 import TableTabs from '../shared/TableTabs'
-import { NOTIFICATION_BADGES, deliveryBreakdown, deliveryCounts, stateBadge } from './deliveryStates'
-
+import { NOTIFICATION_BADGES, deliveryCounts, stateBadge } from './deliveryStates'
 
 const CANAL_OPTIONS = [
   { value: '', label: 'Todos los canales' },
@@ -18,22 +17,30 @@ const CANAL_OPTIONS = [
   { value: 'WHATSAPP', label: 'WhatsApp' },
 ]
 
+const ORIGEN_OPTIONS = [
+  { value: '', label: 'Todos' },
+  { value: 'MANUAL', label: 'Manuales' },
+  { value: 'AUTOMATICA', label: 'Automáticos' },
+]
+
+const WITH_FAILURES = 'CON_FALLOS'
+
+const hasFailures = (notif) => (notif.envios || []).some((envio) => envio.estado === 'FALLIDA')
+
 function formatFechaHora(iso) {
-  if (!iso) return { fecha: '—', hora: null }
-  try {
-    const d = new Date(iso)
-    const fecha = d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    const hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
-    return { fecha, hora }
-  } catch {
-    return { fecha: iso, hora: null }
-  }
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const fecha = date.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const hora = date.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+  return `${fecha} ${hora}`
 }
 
 export default function HistorialComunicacionesTable({ notificaciones = [], onViewDetail }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('TODAS')
   const [canalFilter, setCanalFilter] = useState('')
+  const [origenFilter, setOrigenFilter] = useState('')
   const [orden, setOrden] = useState({ columna: 'fecha_creacion', direccion: 'desc' })
   const [page, setPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(25)
@@ -44,7 +51,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
       { value: 'TODAS', label: 'Todas', count: notificaciones.length },
       { value: 'PROGRAMADA', label: 'En cola', count: count('PROGRAMADA') },
       { value: 'ENVIADA', label: 'Enviadas', count: count('ENVIADA') },
-      { value: 'FALLIDA', label: 'Fallidas', count: count('FALLIDA') },
+      { value: WITH_FAILURES, label: 'Con fallos', count: notificaciones.filter(hasFailures).length },
       { value: 'CANCELADA', label: 'Canceladas', count: count('CANCELADA') },
     ]
   }, [notificaciones])
@@ -52,7 +59,10 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
     return notificaciones.filter((notif) => {
-      if (statusFilter !== 'TODAS' && notif.estado !== statusFilter) {
+      if (statusFilter === WITH_FAILURES ? !hasFailures(notif) : statusFilter !== 'TODAS' && notif.estado !== statusFilter) {
+        return false
+      }
+      if (origenFilter && notif.origen !== origenFilter) {
         return false
       }
       const envios = notif.envios || []
@@ -72,7 +82,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
         )
       return matchText
     })
-  }, [notificaciones, search, statusFilter, canalFilter])
+  }, [notificaciones, search, statusFilter, origenFilter, canalFilter])
 
   const sorted = useMemo(() => {
     const copy = [...filtered]
@@ -118,6 +128,21 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <FilterSelect
+              etiqueta="Origen:"
+              value={origenFilter}
+              onChange={(event) => {
+                setOrigenFilter(event.target.value)
+                setPage(1)
+              }}
+              className="bg-surface-container-low border border-outline-variant/40 rounded text-sm text-on-surface"
+            >
+              {ORIGEN_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </FilterSelect>
+            <FilterSelect
               etiqueta="Canal:"
               value={canalFilter}
               onChange={(event) => {
@@ -160,16 +185,15 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
       <DataTable
         headers={
           <>
-            <SortableHeader className="py-3 px-3 w-28 whitespace-nowrap" etiqueta="Fecha" columna="fecha_creacion" orden={orden} onOrdenar={handleSort} />
-            <SortableHeader className="py-3 px-4" etiqueta="Asunto y mensaje" columna="asunto" orden={orden} onOrdenar={handleSort} />
-            <th scope="col" className="py-3 px-3 w-28 whitespace-nowrap">Canales</th>
-            <SortableHeader className="py-3 px-3 w-44 whitespace-nowrap" etiqueta="Destinatarios" columna="destinatarios" orden={orden} onOrdenar={handleSort} />
-            <SortableHeader className="py-3 px-3 w-28 whitespace-nowrap" etiqueta="Estado" columna="estado" orden={orden} onOrdenar={handleSort} />
+            <SortableHeader className="py-3 px-4 w-44 whitespace-nowrap" etiqueta="Fecha" columna="fecha_creacion" orden={orden} onOrdenar={handleSort} />
+            <SortableHeader className="py-3 px-4" etiqueta="Asunto" columna="asunto" orden={orden} onOrdenar={handleSort} />
+            <SortableHeader className="py-3 px-4 w-40 whitespace-nowrap text-right max-sm:hidden" etiqueta="Destinatarios" columna="destinatarios" orden={orden} onOrdenar={handleSort} />
+            <SortableHeader className="py-3 px-4 w-36 whitespace-nowrap" etiqueta="Estado" columna="estado" orden={orden} onOrdenar={handleSort} />
           </>
         }
       >
         <TableMessageRow
-          colSpan={5}
+          colSpan={4}
           isEmpty={paginated.length === 0}
           emptyText={
             notificaciones.length === 0
@@ -178,12 +202,9 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
           }
         />
         {paginated.map((notif) => {
-          const envios = notif.envios || []
-          const counts = deliveryCounts(envios)
-          const breakdown = counts.total > 1 ? deliveryBreakdown(counts) : ''
-          const canales = [...new Set(envios.map((e) => e.canal))]
+          const counts = deliveryCounts(notif.envios || [])
           const badge = stateBadge(NOTIFICATION_BADGES, notif.estado)
-          const { fecha, hora } = formatFechaHora(notif.fecha_creacion)
+          const partialFailures = notif.estado !== 'FALLIDA' && counts.fallidos > 0
 
           return (
             <tr
@@ -199,47 +220,24 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
               title="Hacé clic para ver el detalle del comunicado"
               className="hover:bg-surface-container-low/70 transition-colors cursor-pointer group focus-visible:outline-none focus-visible:bg-surface-container-low focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60"
             >
-              <td className="py-3 px-3 w-28 whitespace-nowrap text-sm tabular-nums leading-tight">
-                <span className="block font-medium text-on-surface">{fecha}</span>
-                {hora && <span className="block text-xs text-on-surface-variant">{hora}</span>}
+              <td className="py-3 px-4 whitespace-nowrap text-sm tabular-nums text-on-surface-variant">
+                {formatFechaHora(notif.fecha_creacion)}
               </td>
               <td className="py-3 px-4 max-w-md">
                 <p className="font-semibold text-on-surface group-hover:text-primary transition-colors truncate">
                   {notif.asunto || notif.titulo || 'Sin asunto'}
                 </p>
-                <p className="text-sm text-on-surface-variant truncate mt-0.5">
-                  {notif.contenido || '—'}
-                </p>
               </td>
-              <td className="py-3 px-3 w-28 whitespace-nowrap">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {canales.length === 0 && <span className="text-xs text-on-surface-variant">—</span>}
-                  {canales.includes('MAIL') && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 text-primary text-xs font-medium">
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">mail</span>
-                      Email
-                    </span>
-                  )}
-                  {canales.includes('WHATSAPP') && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-xs font-medium">
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chat</span>
-                      WhatsApp
-                    </span>
-                  )}
-                </div>
+              <td className="py-3 px-4 text-right tabular-nums text-on-surface max-sm:hidden">
+                {counts.total.toLocaleString('es-AR')}
               </td>
-              <td className="py-3 px-3 w-44">
-                <p className="text-sm font-semibold text-on-surface tabular-nums whitespace-nowrap">
-                  {counts.total} {counts.total === 1 ? 'destinatario' : 'destinatarios'}
-                </p>
-                {breakdown && (
-                  <p className={`text-sm tabular-nums mt-0.5 ${counts.fallidos > 0 ? 'text-error' : 'text-on-surface-variant'}`}>
-                    {breakdown}
+              <td className="py-3 px-4 whitespace-nowrap">
+                <StatusBadge badge={badge} />
+                {partialFailures && (
+                  <p className="mt-1 text-sm font-medium text-error tabular-nums">
+                    {counts.fallidos === 1 ? '1 fallido' : `${counts.fallidos} fallidos`}
                   </p>
                 )}
-              </td>
-              <td className="py-3 px-3 w-28 whitespace-nowrap">
-                <StatusBadge badge={badge} />
               </td>
             </tr>
           )
