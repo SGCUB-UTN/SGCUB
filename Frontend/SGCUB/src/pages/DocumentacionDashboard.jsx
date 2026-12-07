@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Menu } from '@mantine/core'
 import { createDocumento, downloadPadronDocumentalPdf, updateDocumento } from '../api/documentacion'
 import useDocumentacionPadron from '../hooks/useDocumentacionPadron'
 import useDocumentUploadForm from '../hooks/useDocumentUploadForm'
+import NotifyEmailDialog from '../components/comunicaciones/NotifyEmailDialog'
 import DocumentAffectedCategories from '../components/documental/DocumentAffectedCategories'
 import DocumentPadronTable from '../components/documental/DocumentPadronTable'
 import DocumentacionUploadModal from '../components/documental/DocumentacionUploadModal'
@@ -85,12 +86,12 @@ function DashboardSkeleton() {
 }
 
 export default function DocumentacionDashboard() {
-  const navigate = useNavigate()
   const { isLoading, error, personas, rows, tipos, resumen, reload } = useDocumentacionPadron()
   const [isExporting, setIsExporting] = useState(false)
   const [exportError, setExportError] = useState('')
   const [filters, setFilters] = useState(INITIAL_FILTERS)
   const [uploadRow, setUploadRow] = useState(null)
+  const [notice, setNotice] = useState(null)
   const upload = useDocumentUploadForm({ tipos, create: saveNew, update: saveEdit })
 
   const uploadTipos = tipos.filter((tipo) => (
@@ -108,10 +109,9 @@ export default function DocumentacionDashboard() {
   const withoutDocuments = rows.length > 0 && rows.every((row) => row.documentos.length === 0)
   const disabledPlayers = personas.filter((persona) => !persona.habilitado && persona.perfil === PROFILES.JUGADOR)
 
-  const notifyPersonas = (selected) => navigate('/comunicaciones', { state: { debtNotice: selectionNotice(selected) } })
+  const notifyPersonas = (selected) => setNotice(selectionNotice(selected))
 
-
-  const notifyDisabled = () => navigate('/comunicaciones', { state: { debtNotice: bulkDocumentNotice(disabledPlayers) } })
+  const notifyDisabled = () => setNotice(bulkDocumentNotice(disabledPlayers))
 
   const exportPdf = async () => {
     setExportError('')
@@ -148,7 +148,7 @@ export default function DocumentacionDashboard() {
                 disabled={disabledPlayers.length === 0}
                 title={disabledPlayers.length === 0
                   ? 'No hay jugadores activos inhabilitados para avisar'
-                  : 'Prepara un email para los jugadores activos inhabilitados en Comunicaciones'}
+                  : 'Prepara un email para los jugadores activos inhabilitados'}
               >
                 Avisar por email a inhabilitados{disabledPlayers.length > 0 && ` (${disabledPlayers.length})`}
               </PrimaryButton>
@@ -226,6 +226,17 @@ export default function DocumentacionDashboard() {
         saving={upload.saving}
         subtitle={uploadRow ? `${personaName(uploadRow)} · DNI ${uploadRow.dni}` : undefined}
       />
+
+      {notice && (
+        <NotifyEmailDialog
+          title="Avisar documentación pendiente por email"
+          recipients={notice.recipients}
+          emptyText="No hay jugadores con documentación pendiente."
+          defaultSubject={notice.subject}
+          defaultMessage={notice.body}
+          onClose={() => setNotice(null)}
+        />
+      )}
     </div>
   )
 }

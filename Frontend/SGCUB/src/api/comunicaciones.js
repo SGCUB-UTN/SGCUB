@@ -35,8 +35,9 @@ export const getCupoMails = async () => {
   return response.data
 }
 
-export const getContactosMail = async () => {
-  const response = await api.get(`${comunicacionesEndpoint}contactos-mail/`)
+export const getContactosMail = async (socioIds = null) => {
+  const params = socioIds ? { socios: socioIds.join(',') } : undefined
+  const response = await api.get(`${comunicacionesEndpoint}contactos-mail/`, { params })
   return response.data
 }
 

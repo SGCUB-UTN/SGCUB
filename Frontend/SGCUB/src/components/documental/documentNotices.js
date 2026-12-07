@@ -1,9 +1,9 @@
-import { DOCUMENT_STATES, PROFILES, formatDate } from './padronDocumental'
+import { DOCUMENT_STATES, PROFILES, formatDate, personaName } from './padronDocumental'
 
 const SUBJECT = 'Documentación pendiente en el club'
 const CLUB_NAME = 'Club Universitario de Berisso'
 
-const recipient = (persona) => ({ socio_id: persona.socio_id, dni: persona.dni })
+const recipient = (persona) => ({ socioId: persona.socio_id, name: personaName(persona) })
 
 const PENDING_DETAILS = {
   [DOCUMENT_STATES.VENCIDO]: (documento) => `vencido el ${formatDate(documento.fecha_vencimiento)}`,
