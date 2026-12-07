@@ -1,8 +1,12 @@
+import json
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta
+from pathlib import Path
 
+from django.conf import settings
 from django.db.models import Count, Max
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from comunicaciones.models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, OrigenNotificacion
 from documental.services import (
@@ -24,6 +28,8 @@ from padron.models import RecategorizacionEjecucion, get_anio_actual
 from padron.services import categories_status, mark_stale_runs_as_failed
 
 MAIL_FAILURE_DAYS = 7
+BACKUP_STALE_HOURS = 36
+BACKUP_STATUS_FILE = "backup_status.json"
 
 
 def member_counts():
@@ -69,6 +75,43 @@ def mail_failures(now):
     return {"days": MAIL_FAILURE_DAYS, **failures}
 
 
+def latest_dump(backup_dir):
+    dumps = list((backup_dir / "db").glob("*.dump"))
+    return max(dumps, key=lambda dump: dump.stat().st_mtime, default=None)
+
+
+def last_backup_attempt(backup_dir):
+    try:
+        data = json.loads((backup_dir / BACKUP_STATUS_FILE).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {
+        "successful": data.get("successful") is True,
+        "finished_at": parse_datetime(str(data.get("finished_at") or "")),
+        "error": data.get("error"),
+    }
+
+
+def backup_status(now):
+    if not settings.BACKUP_DIR:
+        return {"configured": False}
+    backup_dir = Path(settings.BACKUP_DIR)
+    dump = latest_dump(backup_dir)
+    last_backup_at = None
+    if dump is not None:
+        last_backup_at = datetime.fromtimestamp(dump.stat().st_mtime, tz=timezone.get_current_timezone())
+    return {
+        "configured": True,
+        "stale_hours": BACKUP_STALE_HOURS,
+        "last_backup_at": last_backup_at,
+        "last_backup_size": dump.stat().st_size if dump else None,
+        "stale": last_backup_at is None or now - last_backup_at > timedelta(hours=BACKUP_STALE_HOURS),
+        "last_attempt": last_backup_attempt(backup_dir),
+    }
+
+
 def documentation_status():
     personas = build_padron_documental()["personas"]
     profiles = {perfil: {"total": 0, "up_to_date": 0} for perfil in PROFILES}
@@ -102,7 +145,7 @@ def home_summary():
             "recategorization": recategorization_status(year),
             "last_generation": last_generation(),
             "mail_failures": mail_failures(now),
-            "backup": {"configured": False},
+            "backup": backup_status(now),
         },
         "documentation": documentation_status(),
     }

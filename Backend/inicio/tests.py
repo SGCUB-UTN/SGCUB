@@ -1,7 +1,11 @@
+import os
+import tempfile
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -222,8 +226,72 @@ class ResumenInicioAlertasTests(ResumenInicioTestCase):
     def test_sin_fallos_de_mail_devuelve_cero(self):
         self.assertEqual(self.alerts()["mail_failures"], {"days": 7, "count": 0, "last_failure_at": None})
 
-    def test_backup_figura_sin_configurar(self):
-        self.assertEqual(self.alerts()["backup"], {"configured": False})
+
+class ResumenInicioBackupTests(ResumenInicioTestCase):
+    def setUp(self):
+        super().setUp()
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.backup_dir = Path(temp_dir.name)
+        (self.backup_dir / "db").mkdir()
+
+    def backup(self):
+        with override_settings(BACKUP_DIR=str(self.backup_dir)):
+            return self.summary()["alerts"]["backup"]
+
+    def dump(self, name, hours_ago, size=10):
+        path = self.backup_dir / "db" / name
+        path.write_bytes(b"x" * size)
+        timestamp = (timezone.now() - timedelta(hours=hours_ago)).timestamp()
+        os.utime(path, (timestamp, timestamp))
+
+    def status_file(self, content):
+        (self.backup_dir / "backup_status.json").write_text(content, encoding="utf-8-sig")
+
+    def test_sin_carpeta_configurada_figura_sin_configurar(self):
+        with override_settings(BACKUP_DIR=""):
+            self.assertEqual(self.summary()["alerts"]["backup"], {"configured": False})
+
+    def test_informa_el_dump_mas_reciente(self):
+        self.dump("sgcub_viejo.dump", hours_ago=30, size=5)
+        self.dump("sgcub_nuevo.dump", hours_ago=2, size=42)
+        self.status_file('{"successful": true, "finished_at": "2026-12-06T02:31:05-03:00", "error": null}')
+
+        backup = self.backup()
+
+        self.assertTrue(backup["configured"])
+        self.assertFalse(backup["stale"])
+        self.assertEqual(backup["last_backup_size"], 42)
+        self.assertLess(timezone.now() - backup["last_backup_at"], timedelta(hours=3))
+        self.assertEqual(backup["last_attempt"]["successful"], True)
+        self.assertEqual(backup["last_attempt"]["finished_at"].isoformat(), "2026-12-06T02:31:05-03:00")
+
+    def test_sin_dumps_recientes_figura_desactualizado(self):
+        self.dump("sgcub_viejo.dump", hours_ago=40)
+
+        self.assertTrue(self.backup()["stale"])
+
+    def test_sin_dumps_figura_desactualizado_y_sin_fecha(self):
+        backup = self.backup()
+
+        self.assertTrue(backup["stale"])
+        self.assertIsNone(backup["last_backup_at"])
+        self.assertIsNone(backup["last_backup_size"])
+        self.assertIsNone(backup["last_attempt"])
+
+    def test_informa_el_error_del_ultimo_intento(self):
+        self.dump("sgcub_nuevo.dump", hours_ago=1)
+        self.status_file('{"successful": false, "finished_at": "2026-12-06T02:31:05-03:00", "error": "robocopy falló con código 8"}')
+
+        attempt = self.backup()["last_attempt"]
+
+        self.assertFalse(attempt["successful"])
+        self.assertEqual(attempt["error"], "robocopy falló con código 8")
+
+    def test_ignora_un_archivo_de_estado_invalido(self):
+        self.status_file("no es json")
+
+        self.assertIsNone(self.backup()["last_attempt"])
 
 
 class OrigenNotificacionTests(APITestCase):
