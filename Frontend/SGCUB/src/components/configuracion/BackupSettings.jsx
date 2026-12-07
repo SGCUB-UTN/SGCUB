@@ -35,12 +35,6 @@ function FolderSection({ config }) {
           onChange={(event) => config.setGeneralField('ruta_backup', event.target.value)}
         />
       </CompactField>
-      <Notice tone="info">
-        Para subir el backup a Google Drive, usá una carpeta local y no la unidad G:. En Google Drive para escritorio entrá a
-        {' '}<strong>Preferencias → Mi computadora → Agregar carpeta</strong>, elegí esta carpeta y marcá
-        {' '}<strong>Sincronizar con Google Drive</strong>. La unidad G: solo existe mientras hay una sesión de Windows abierta,
-        y el backup automático se hace de madrugada.
-      </Notice>
     </SettingsSection>
   )
 }
