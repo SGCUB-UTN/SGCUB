@@ -1,10 +1,39 @@
+import logging
+import os
+import shutil
+import subprocess
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from finanzas.models import OrigenEjecucionChoices
+
+from .models import ConfiguracionGeneral, EjecucionBackup
+
+logger = logging.getLogger(__name__)
+
+BACKUP_TASK = "configuracion.tasks.run_backup_task"
+BACKUP_SUBFOLDER = "SGCUB"
+DUMP_PREFIX = "sgcub_"
+DUMP_RETENTION = timedelta(days=30)
+DUMP_TIMEOUT_SECONDS = 300
+STALE_BACKUP_TIMEOUT = timedelta(hours=2)
+MTIME_TOLERANCE_SECONDS = 2
 
 
-class BackupFolderError(Exception):
+class BackupError(Exception):
+    pass
+
+
+class BackupFolderError(BackupError):
+    pass
+
+
+class BackupInProgress(Exception):
     pass
 
 
@@ -40,3 +69,158 @@ def validate_backup_folder(value):
     if not can_write(folder):
         raise BackupFolderError("El sistema no tiene permiso para escribir en esa carpeta.")
     return str(folder)
+
+
+def pg_dump_command(database, target):
+    if database["ENGINE"] != "django.db.backends.postgresql":
+        raise BackupError("El backup solo funciona con la base de datos PostgreSQL.")
+    executable = str(Path(settings.PG_BIN) / "pg_dump") if settings.PG_BIN else "pg_dump"
+    command = [
+        executable,
+        "-h", str(database["HOST"]),
+        "-p", str(database["PORT"]),
+        "-U", str(database["USER"]),
+        "-F", "c",
+        "-f", str(target),
+        str(database["NAME"]),
+    ]
+    return command, {**os.environ, "PGPASSWORD": str(database["PASSWORD"])}
+
+
+def dump_database(target):
+    partial = target.with_name(f"{target.name}.parcial")
+    command, env = pg_dump_command(settings.DATABASES["default"], partial)
+    try:
+        result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=DUMP_TIMEOUT_SECONDS)
+    except FileNotFoundError:
+        raise BackupError("No se encontró pg_dump. Revisá la variable PG_BIN del archivo .env.") from None
+    except subprocess.TimeoutExpired:
+        partial.unlink(missing_ok=True)
+        raise BackupError("pg_dump tardó demasiado y se canceló.") from None
+    if result.returncode != 0:
+        partial.unlink(missing_ok=True)
+        detail = (result.stderr or "").strip() or f"código {result.returncode}"
+        raise BackupError(f"pg_dump falló: {detail}")
+    partial.replace(target)
+    return target.stat().st_size
+
+
+def remove_old_dumps(folder, now):
+    limit = (now - DUMP_RETENTION).timestamp()
+    for dump in folder.glob(f"{DUMP_PREFIX}*.dump"):
+        if dump.stat().st_mtime < limit:
+            dump.unlink()
+
+
+def is_same_file(source, target):
+    if not target.is_file():
+        return False
+    source_stat, target_stat = source.stat(), target.stat()
+    return (
+        source_stat.st_size == target_stat.st_size
+        and abs(source_stat.st_mtime - target_stat.st_mtime) <= MTIME_TOLERANCE_SECONDS
+    )
+
+
+def mirror_folder(source, target):
+    target.mkdir(parents=True, exist_ok=True)
+    copied = removed = 0
+    source_files = set()
+    if source.is_dir():
+        for path in source.rglob("*"):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(source)
+            source_files.add(relative)
+            destination = target / relative
+            if is_same_file(path, destination):
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+            copied += 1
+    for path in sorted(target.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+        relative = path.relative_to(target)
+        if path.is_file() and relative not in source_files:
+            path.unlink()
+            removed += 1
+        elif path.is_dir() and not any(path.iterdir()):
+            path.rmdir()
+    return copied, removed
+
+
+def mark_stale_backups_as_failed():
+    EjecucionBackup.objects.filter(
+        exitosa__isnull=True,
+        fecha_inicio__lt=timezone.now() - STALE_BACKUP_TIMEOUT,
+    ).update(exitosa=False, fecha_fin=timezone.now(), error="El backup se interrumpió antes de terminar.")
+
+
+def start_backup(origin=OrigenEjecucionChoices.AUTOMATICA, user=None):
+    mark_stale_backups_as_failed()
+    with transaction.atomic():
+        if EjecucionBackup.objects.select_for_update().filter(exitosa__isnull=True).exists():
+            raise BackupInProgress()
+        return EjecucionBackup.objects.create(origen=origin, usuario=user, ruta=ConfiguracionGeneral.load().ruta_backup)
+
+
+def write_backup(execution):
+    if not execution.ruta:
+        raise BackupError("No hay una carpeta de backup configurada.")
+    root = Path(validate_backup_folder(execution.ruta)) / BACKUP_SUBFOLDER
+    database_folder = root / "db"
+    database_folder.mkdir(parents=True, exist_ok=True)
+    now = timezone.localtime()
+    target = database_folder / f"{DUMP_PREFIX}{now:%Y-%m-%d_%H-%M-%S}.dump"
+    execution.tamano = dump_database(target)
+    execution.archivo = str(target)
+    remove_old_dumps(database_folder, now)
+    execution.documentos_copiados, execution.documentos_eliminados = mirror_folder(
+        Path(settings.MEDIA_ROOT), root / "documentacion",
+    )
+
+
+def run_backup(execution):
+    try:
+        write_backup(execution)
+    except BackupError as error:
+        execution.exitosa, execution.error = False, str(error)
+    except OSError as error:
+        execution.exitosa, execution.error = False, f"No se pudo escribir el backup: {error}"
+    except Exception as error:
+        logger.exception("Error inesperado al generar el backup")
+        execution.exitosa, execution.error = False, f"Error inesperado: {error}"
+    else:
+        execution.exitosa = True
+    execution.fecha_fin = timezone.now()
+    execution.save()
+    return execution
+
+
+def serialize_execution(execution):
+    if execution is None:
+        return None
+    return {
+        "id": execution.pk,
+        "started_at": execution.fecha_inicio,
+        "finished_at": execution.fecha_fin,
+        "origin": execution.origen,
+        "user": (execution.usuario.get_full_name() or execution.usuario.username) if execution.usuario else None,
+        "successful": execution.exitosa,
+        "folder": execution.ruta,
+        "file": execution.archivo,
+        "size": execution.tamano,
+        "documents_copied": execution.documentos_copiados,
+        "documents_removed": execution.documentos_eliminados,
+        "error": execution.error,
+    }
+
+
+def backup_overview():
+    mark_stale_backups_as_failed()
+    executions = EjecucionBackup.objects.select_related("usuario")
+    return {
+        "folder": ConfiguracionGeneral.load().ruta_backup,
+        "in_progress": executions.filter(exitosa__isnull=True).exists(),
+        "last_execution": serialize_execution(executions.exclude(exitosa__isnull=True).first()),
+        "last_success": serialize_execution(executions.filter(exitosa=True).first()),
+    }

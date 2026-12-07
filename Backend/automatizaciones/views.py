@@ -60,6 +60,7 @@ CHANGE_KEYS_BY_FUNC = {
     "finanzas.tasks.send_scheduled_due_reminders": ("avisos_enviados",),
     "padron.tasks.send_scheduled_birthday_greetings": ("despachados",),
     "documental.tasks.refresh_document_states": ("documentos_actualizados", "alertas_enviadas"),
+    "configuracion.tasks.run_backup_task": ("backups_generados",),
 }
 
 

@@ -247,6 +247,7 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = os.environ.get('MEDIA_ROOT', os.path.join(BASE_DIR, 'media'))
 
 BACKUP_DIR = os.environ.get('BACKUP_DIR', '')
+PG_BIN = os.environ.get('PG_BIN', '')
 # Configuración de Correo Electrónico (Brevo SMTP)
 EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',

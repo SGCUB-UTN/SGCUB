@@ -1,7 +1,10 @@
 import json
+import os
+import subprocess
 import tempfile
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
@@ -9,22 +12,36 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django_q.models import Schedule
 from rest_framework.test import APITestCase
 
 from comunicaciones.services import enviar_email_individual
 from documental.models import TipoDocumento
 from finanzas.delinquency import delinquency_report
 from finanzas.delinquency_pdf import render_delinquency_pdf
-from finanzas.models import ConfiguracionFinanciera, CuentaCorriente, Cuota, EstadoCuotaChoices, ItemCuota, MedioPago, MovimientoCuenta
+from finanzas.models import (
+    ConfiguracionFinanciera,
+    CuentaCorriente,
+    Cuota,
+    EstadoCuotaChoices,
+    ItemCuota,
+    MedioPago,
+    MovimientoCuenta,
+    OrigenEjecucionChoices,
+)
 from finanzas.services import CUOTA_WINDOW_MONTHS, create_or_update_player_current_cuota
 from usuarios.testing import authorizer_id
 from padron.models import Categoria, Jugador, Localidad, Persona, Socio
 
-from .models import ConfiguracionGeneral
+from .backup import BACKUP_SUBFOLDER, BACKUP_TASK, BackupError, pg_dump_command
+from .models import ConfiguracionGeneral, EjecucionBackup
 from .services import change_fields, configuration_events
+from .tasks import run_backup_task
 
 
 def config_changes():
@@ -419,3 +436,198 @@ class RutaBackupTests(APITestCase):
     def test_rechaza_carpetas_sin_permiso_de_escritura(self):
         with mock.patch("configuracion.backup.can_write", return_value=False):
             self.assertIn("permiso", self.ruta_error(str(self.backup_dir)))
+
+
+def fake_pg_dump(returncode=0, stderr=""):
+    def run(command, **kwargs):
+        if returncode == 0:
+            Path(command[-1]).write_bytes(b"dump")
+        return subprocess.CompletedProcess(command, returncode, "", stderr)
+    return run
+
+
+class BackupTestCase(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="admin", first_name="Laura", last_name="Gómez")
+        self.client.force_authenticate(user=self.user)
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.root = Path(temp_dir.name)
+        self.media = self.root / "documentacion"
+        self.media.mkdir()
+        self.backup_dir = self.root / "backups"
+        self.backup_dir.mkdir()
+        media_override = override_settings(MEDIA_ROOT=str(self.media))
+        media_override.enable()
+        self.addCleanup(media_override.disable)
+        configuracion = ConfiguracionGeneral.load()
+        configuracion.ruta_backup = str(self.backup_dir)
+        configuracion.save()
+        self.patch("configuracion.backup.pg_dump_command", side_effect=lambda database, target: (["pg_dump", str(target)], {}))
+        self.run_mock = self.patch("configuracion.backup.subprocess.run", side_effect=fake_pg_dump())
+
+    def patch(self, target, **kwargs):
+        patcher = mock.patch(target, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    @property
+    def db_folder(self):
+        return self.backup_dir / BACKUP_SUBFOLDER / "db"
+
+    @property
+    def docs_folder(self):
+        return self.backup_dir / BACKUP_SUBFOLDER / "documentacion"
+
+
+class BackupEjecucionTests(BackupTestCase):
+    def test_genera_el_dump_y_copia_la_documentacion(self):
+        (self.media / "jugadores").mkdir()
+        (self.media / "jugadores" / "dni.pdf").write_bytes(b"pdf")
+
+        result = run_backup_task()
+
+        execution = EjecucionBackup.objects.get()
+        self.assertTrue(execution.exitosa)
+        self.assertEqual(execution.origen, OrigenEjecucionChoices.AUTOMATICA)
+        self.assertEqual(Path(execution.archivo).parent, self.db_folder)
+        self.assertEqual(Path(execution.archivo).read_bytes(), b"dump")
+        self.assertEqual(execution.tamano, 4)
+        self.assertEqual((self.docs_folder / "jugadores" / "dni.pdf").read_bytes(), b"pdf")
+        self.assertEqual(result["backups_generados"], 1)
+        self.assertEqual(result["documentos_copiados"], 1)
+
+    def test_la_copia_de_documentacion_es_espejo_e_incremental(self):
+        (self.media / "a.pdf").write_bytes(b"a")
+        run_backup_task()
+        (self.docs_folder / "viejo").mkdir()
+        (self.docs_folder / "viejo" / "borrado.pdf").write_bytes(b"x")
+
+        result = run_backup_task()
+
+        self.assertEqual((result["documentos_copiados"], result["documentos_eliminados"]), (0, 1))
+        self.assertFalse((self.docs_folder / "viejo").exists())
+
+    def test_borra_los_dumps_de_mas_de_30_dias(self):
+        self.db_folder.mkdir(parents=True)
+        viejo = self.db_folder / "sgcub_viejo.dump"
+        reciente = self.db_folder / "sgcub_reciente.dump"
+        for dump, days in ((viejo, 31), (reciente, 29)):
+            dump.write_bytes(b"x")
+            timestamp = (timezone.now() - timedelta(days=days)).timestamp()
+            os.utime(dump, (timestamp, timestamp))
+
+        run_backup_task()
+
+        self.assertFalse(viejo.exists())
+        self.assertTrue(reciente.exists())
+
+    def test_registra_el_error_de_pg_dump_sin_dejar_archivos_parciales(self):
+        self.run_mock.side_effect = fake_pg_dump(returncode=1, stderr="password authentication failed")
+
+        with self.assertRaisesMessage(BackupError, "password authentication failed"):
+            run_backup_task()
+
+        execution = EjecucionBackup.objects.get()
+        self.assertFalse(execution.exitosa)
+        self.assertIn("pg_dump falló", execution.error)
+        self.assertEqual(list(self.db_folder.iterdir()), [])
+
+    def test_sin_carpeta_configurada_falla_con_un_mensaje_claro(self):
+        ConfiguracionGeneral.objects.update(ruta_backup="")
+
+        with self.assertRaisesMessage(BackupError, "No hay una carpeta de backup configurada."):
+            run_backup_task()
+
+    def test_no_arranca_si_hay_otro_backup_en_curso(self):
+        EjecucionBackup.objects.create()
+
+        result = run_backup_task()
+
+        self.assertEqual(result["backups_generados"], 0)
+        self.assertEqual(EjecucionBackup.objects.count(), 1)
+
+    def test_un_backup_colgado_se_marca_como_fallido(self):
+        colgado = EjecucionBackup.objects.create(fecha_inicio=timezone.now() - timedelta(hours=3))
+
+        run_backup_task()
+
+        colgado.refresh_from_db()
+        self.assertFalse(colgado.exitosa)
+        self.assertIn("interrumpió", colgado.error)
+        self.assertTrue(EjecucionBackup.objects.filter(exitosa=True).exists())
+
+    def test_el_comando_informa_el_resultado(self):
+        out = StringIO()
+        call_command("backup", stdout=out)
+        self.assertIn("Backup generado", out.getvalue())
+
+        self.run_mock.side_effect = fake_pg_dump(returncode=1, stderr="sin conexión")
+        with self.assertRaisesMessage(CommandError, "sin conexión"):
+            call_command("backup")
+
+    def test_la_tarea_esta_programada_todos_los_dias(self):
+        schedule = Schedule.objects.get(func=BACKUP_TASK)
+
+        self.assertEqual(schedule.schedule_type, Schedule.DAILY)
+        self.assertEqual(timezone.localtime(schedule.next_run).hour, 3)
+
+
+class BackupPgDumpTests(APITestCase):
+    DATABASE = {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": "127.0.0.1",
+        "PORT": "5432",
+        "USER": "sgcub_user",
+        "PASSWORD": "clave",
+        "NAME": "sgcub_db",
+    }
+
+    def test_arma_el_comando_con_pg_bin_y_la_clave_en_el_entorno(self):
+        with override_settings(PG_BIN="C:/PostgreSQL/18/bin"):
+            command, env = pg_dump_command(self.DATABASE, Path("salida.dump"))
+
+        self.assertEqual(command[0], str(Path("C:/PostgreSQL/18/bin") / "pg_dump"))
+        self.assertIn("salida.dump", command)
+        self.assertEqual(command[-1], "sgcub_db")
+        self.assertEqual(env["PGPASSWORD"], "clave")
+
+    def test_rechaza_bases_que_no_son_postgresql(self):
+        with self.assertRaisesMessage(BackupError, "PostgreSQL"):
+            pg_dump_command({"ENGINE": "django.db.backends.sqlite3"}, Path("salida.dump"))
+
+
+class BackupEndpointTests(BackupTestCase):
+    def test_hacer_backup_ahora_encola_una_ejecucion_manual(self):
+        with mock.patch("configuracion.views.async_task") as async_task:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(reverse("configuracion-backup-ejecutar"))
+
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertTrue(response.data["in_progress"])
+        execution = EjecucionBackup.objects.get()
+        self.assertEqual((execution.origen, execution.usuario), (OrigenEjecucionChoices.MANUAL, self.user))
+        async_task.assert_called_once_with(BACKUP_TASK, execution.pk)
+
+        run_backup_task(execution.pk)
+
+        status_data = self.client.get(reverse("configuracion-backup")).data
+        self.assertFalse(status_data["in_progress"])
+        self.assertEqual(status_data["folder"], str(self.backup_dir))
+        self.assertTrue(status_data["last_execution"]["successful"])
+        self.assertEqual(status_data["last_success"]["user"], "Laura Gómez")
+
+    def test_no_permite_dos_backups_a_la_vez(self):
+        EjecucionBackup.objects.create()
+
+        response = self.client.post(reverse("configuracion-backup-ejecutar"))
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_exige_una_carpeta_configurada(self):
+        ConfiguracionGeneral.objects.update(ruta_backup="")
+
+        response = self.client.post(reverse("configuracion-backup-ejecutar"))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(EjecucionBackup.objects.exists())
