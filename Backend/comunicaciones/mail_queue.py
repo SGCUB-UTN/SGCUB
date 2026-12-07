@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from auditoria.services import display_name
 from configuracion.models import ConfiguracionGeneral
 
 from .models import (
@@ -303,6 +304,22 @@ def mark_cancelled(envio, reason):
     update_queued(envio, estado=EstadoNotificacion.CANCELADA, detalle_fallo=reason)
 
 
+def cancel_queued(notificacion_id, user=None, envio_ids=None):
+    queued = EnvioNotificacion.objects.filter(notificacion_id=notificacion_id, estado=EstadoNotificacion.PROGRAMADA)
+    if envio_ids is not None:
+        queued = queued.filter(pk__in=envio_ids)
+    name = display_name(user) if getattr(user, "is_authenticated", False) else ""
+    reason = f"Cancelado por {name}" if name else "Cancelado antes de enviarse"
+    cancelled = queued.update(estado=EstadoNotificacion.CANCELADA, detalle_fallo=reason, proximo_intento=None)
+    if cancelled:
+        refresh_notification_state(notificacion_id)
+    return cancelled
+
+
+def still_queued(envio):
+    return EnvioNotificacion.objects.filter(pk=envio.pk, estado=EstadoNotificacion.PROGRAMADA).exists()
+
+
 def schedule_retry(envio, detail, now):
     attempts = envio.intentos + 1
     if attempts >= MAX_ATTEMPTS:
@@ -380,6 +397,9 @@ def dispatch_batch():
                 result["motivo"] = "Se alcanzó el límite de emails de las últimas 24 horas"
                 stopped = True
                 break
+
+            if not still_queued(envio):
+                continue
 
             reason = cancellation_reason(envio, now)
             if reason:

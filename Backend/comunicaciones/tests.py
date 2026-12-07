@@ -617,3 +617,112 @@ class ResumenCuotaDiariaTest(TestCase):
         resumen = client.get(reverse("comunicaciones-resumen")).data
 
         self.assertEqual((resumen["tasa_entrega"], resumen["mensajes_totales"]), (75.0, 6))
+
+
+class CancelOnFirstSendConnection(FakeSmtpConnection):
+    def __init__(self, envio_id):
+        super().__init__()
+        self.envio_id = envio_id
+
+    def send_messages(self, messages):
+        from .mail_queue import cancel_queued
+
+        if self.envio_id is not None:
+            envio = EnvioNotificacion.objects.get(pk=self.envio_id)
+            cancel_queued(envio.notificacion_id, envio_ids=[envio.pk])
+            self.envio_id = None
+        return super().send_messages(messages)
+
+
+@override_settings(EMAIL_SEND_INTERVAL=0)
+class CancelarColaTest(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+
+        self.usuario = get_user_model().objects.create_user(username="secretaria", first_name="Ana", last_name="Paz")
+        self.client = APIClient()
+        self.client.force_authenticate(self.usuario)
+        self.dni = 41000000
+
+    def socio(self):
+        self.dni += 1
+        persona = Persona.objects.create(nombre="Socio", apellido="Cancela", dni=str(self.dni), email="socio@example.com")
+        return Socio.objects.create(persona=persona)
+
+    def comunicado(self, cantidad):
+        return enqueue_notification(
+            titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL,
+            socios=[self.socio() for _ in range(cantidad)], prioridad=PrioridadEnvio.MASIVA,
+        )
+
+    def cancelar(self, notificacion, data=None):
+        from django.urls import reverse
+
+        return self.client.post(
+            reverse("notificacion-cancelar-cola", args=[notificacion.pk]), data or {}, format="json"
+        )
+
+    def test_cancela_todo_lo_pendiente_y_registra_quien(self):
+        notificacion = self.comunicado(3)
+
+        respuesta = self.cancelar(notificacion)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data["cancelados"], 3)
+        self.assertEqual(respuesta.data["notificacion"]["estado"], EstadoNotificacion.CANCELADA)
+        detalles = set(notificacion.envios.values_list("estado", "detalle_fallo"))
+        self.assertEqual(detalles, {(EstadoNotificacion.CANCELADA, "Cancelado por Ana Paz")})
+
+    def test_cancela_solo_los_destinatarios_indicados(self):
+        notificacion = self.comunicado(3)
+        primero = notificacion.envios.order_by("pk").first()
+
+        respuesta = self.cancelar(notificacion, {"envios": [primero.pk]})
+
+        self.assertEqual(respuesta.data["cancelados"], 1)
+        estados = list(notificacion.envios.order_by("pk").values_list("estado", flat=True))
+        self.assertEqual(estados, [EstadoNotificacion.CANCELADA, EstadoNotificacion.PROGRAMADA, EstadoNotificacion.PROGRAMADA])
+        notificacion.refresh_from_db()
+        self.assertEqual(notificacion.estado, EstadoNotificacion.PROGRAMADA)
+
+    def test_no_toca_los_enviados_ni_los_fallidos(self):
+        notificacion = self.comunicado(3)
+        enviado, fallido, _ = notificacion.envios.order_by("pk")
+        EnvioNotificacion.objects.filter(pk=enviado.pk).update(estado=EstadoNotificacion.ENVIADA, fecha_envio=timezone.now())
+        EnvioNotificacion.objects.filter(pk=fallido.pk).update(estado=EstadoNotificacion.FALLIDA, detalle_fallo="Rebotó")
+
+        respuesta = self.cancelar(notificacion)
+
+        self.assertEqual(respuesta.data["cancelados"], 1)
+        estados = list(notificacion.envios.order_by("pk").values_list("estado", "detalle_fallo"))
+        self.assertEqual(estados[:2], [(EstadoNotificacion.ENVIADA, None), (EstadoNotificacion.FALLIDA, "Rebotó")])
+        self.assertEqual(respuesta.data["notificacion"]["estado"], EstadoNotificacion.ENVIADA)
+
+    def test_sin_pendientes_responde_conflicto(self):
+        notificacion = self.comunicado(1)
+        self.cancelar(notificacion)
+
+        respuesta = self.cancelar(notificacion)
+
+        self.assertEqual(respuesta.status_code, 409)
+
+    def test_rechaza_una_lista_invalida(self):
+        notificacion = self.comunicado(1)
+
+        respuesta = self.cancelar(notificacion, {"envios": "todos"})
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(notificacion.envios.get().estado, EstadoNotificacion.PROGRAMADA)
+
+    def test_el_despacho_no_envia_lo_cancelado_durante_la_tanda(self):
+        notificacion = self.comunicado(2)
+        primero, segundo = notificacion.envios.order_by("pk")
+        conexion = CancelOnFirstSendConnection(segundo.pk)
+
+        with patch("comunicaciones.mail_queue.get_connection", return_value=conexion):
+            resultado = dispatch_batch()
+
+        self.assertEqual((resultado["enviados"], len(conexion.sent)), (1, 1))
+        estados = list(notificacion.envios.order_by("pk").values_list("estado", flat=True))
+        self.assertEqual(estados, [EstadoNotificacion.ENVIADA, EstadoNotificacion.CANCELADA])

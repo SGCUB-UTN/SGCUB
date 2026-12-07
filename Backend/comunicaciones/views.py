@@ -17,7 +17,7 @@ from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
 from .models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, Notificacion
 from .serializers import EnvioNotificacionSerializer, NotificacionSerializer
-from .mail_queue import queue_manual_notification, queue_summary
+from .mail_queue import cancel_queued, queue_manual_notification, queue_summary
 from .services import email_preview, mail_contacts, whatsapp_url
 
 logger = logging.getLogger(__name__)
@@ -332,6 +332,29 @@ def notificacion_detail(request, pk):
 
     notificacion.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(
+    tags=["Comunicaciones / Envíos"],
+    summary="Cancelar emails en cola",
+    description="Cancela los emails del comunicado que todavía no salieron. Sin cuerpo cancela todos; con envios (lista de ids) solo esos destinatarios. Los enviados, fallidos o ya cancelados no cambian.",
+)
+@api_view(["POST"])
+def cancelar_cola_notificacion(request, pk):
+    get_object_or_404(Notificacion, pk=pk)
+    envio_ids = request.data.get("envios") if hasattr(request.data, "get") else None
+    if envio_ids is not None and (
+        not isinstance(envio_ids, list) or not envio_ids or not all(type(value) is int for value in envio_ids)
+    ):
+        raise ValidationError({"envios": "Indicá una lista de ids de envío."})
+    cancelados = cancel_queued(pk, request.user, envio_ids)
+    if not cancelados:
+        return Response(
+            {"detail": "No quedan emails en cola para cancelar: ya salieron o se cancelaron."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    notificacion = Notificacion.objects.select_related("usuario").prefetch_related("envios__socio__persona").get(pk=pk)
+    return Response({"cancelados": cancelados, "notificacion": NotificacionSerializer(notificacion).data})
 
 
 @extend_schema(

@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    cancelar_cola_notificacion,
     envio_notificacion_detail,
     contactos_mail,
     cupo_mails,
@@ -19,5 +20,6 @@ urlpatterns = [
     path("opciones/", opciones_comunicacion, name="comunicaciones-opciones"),
     path("notificacion/", notificacion_list_create, name="notificacion-list-create"),
     path("notificacion/<int:pk>/", notificacion_detail, name="notificacion-detail"),
+    path("notificacion/<int:pk>/cancelar-cola/", cancelar_cola_notificacion, name="notificacion-cancelar-cola"),
     path("envio-notificacion/<int:pk>/", envio_notificacion_detail, name="envio-notificacion-detail"),
 ]
