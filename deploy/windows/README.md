@@ -63,7 +63,6 @@ Para exponer la API y los archivos desde la PC del club sin abrir puertos en el 
    ```powershell
    New-Item -ItemType Directory -Force -Path C:\tools, C:\documentacion-padron | Out-Null
    Copy-Item C:\sgcub\deploy\windows\Caddyfile C:\tools\Caddyfile
-   Copy-Item C:\sgcub\deploy\windows\backup_sgcub.ps1 C:\tools\backup_sgcub.ps1
    Copy-Item C:\sgcub\deploy\windows\actualizar_sgcub.ps1 C:\tools\actualizar_sgcub.ps1
    ```
 
@@ -85,7 +84,7 @@ Para exponer la API y los archivos desde la PC del club sin abrir puertos en el 
    ADMIN_DNI=12345678
    ADMIN_PASSWORD=CAMBIAR_AL_INGRESAR
    MEDIA_ROOT=C:/documentacion-padron
-   BACKUP_DIR=C:/Users/Club/OneDrive/Backups_SGCUB
+   PG_BIN=C:/Program Files/PostgreSQL/18/bin
 
    EMAIL_HOST=smtp-relay.brevo.com
    EMAIL_PORT=587
@@ -96,7 +95,7 @@ Para exponer la API y los archivos desde la PC del club sin abrir puertos en el 
    ```
    > **Importante:** En ejecución nativa sin Docker se usa **`MEDIA_ROOT`** (no `MEDIA_PATH`).
    >
-   > **`BACKUP_DIR`** tiene que ser la misma carpeta que `$backupDir` en `backup_sgcub.ps1`. Si queda vacía, la fila de backup del inicio figura como *Sin configurar*.
+   > **`PG_BIN`** es la carpeta de `pg_dump.exe` (usar `\15\` o `\18\` según la versión instalada). La carpeta donde se guarda el backup no va acá: se configura desde el sistema (ver sección 3).
 
 3. **Instalar dependencias del backend, migrar y preparar estáticos:**
    ```powershell
@@ -167,44 +166,55 @@ Con esto, todos los servicios arrancan automáticamente al prender Windows (sin 
 
 ---
 
-## 3. Backups automáticos en Google Drive o OneDrive
+## 3. Backup automático con Google Drive
 
-El script listo está en `C:\tools\backup_sgcub.ps1` (copiado de `deploy/windows/backup_sgcub.ps1`). Hace:
-1. Dump comprimido de PostgreSQL (`pg_dump -F c`).
-2. Limpieza de dumps con más de 30 días.
-3. Copia incremental (`robocopy /MIR`) de `C:\documentacion-padron` verificando errores (`$LASTEXITCODE -ge 8`).
-4. Registro del resultado (correcto o con error) en `backup_status.json`, dentro de `$backupDir`.
+El backup lo hace el propio sistema, como una tarea programada más (corre dentro del servicio `sgcub-qcluster`, aunque nadie haya iniciado sesión en Windows). Cada ejecución:
+1. Hace un dump comprimido de PostgreSQL (`pg_dump -F c`) en `<carpeta>\SGCUB\db\sgcub_FECHA.dump`.
+2. Borra los dumps con más de 30 días.
+3. Copia en espejo la documentación (`MEDIA_ROOT`) en `<carpeta>\SGCUB\documentacion`: solo copia lo nuevo o modificado y borra lo que se eliminó.
+4. Registra el resultado, que se ve en **Configuración → Backup**, en **Automatizaciones** y en **Inicio → Alertas y tareas pendientes**.
+
+### Por qué no usar la unidad `G:\`
+Google Drive para escritorio monta `G:\` solo mientras hay una sesión de Windows abierta y solo para ese usuario. El backup corre de madrugada desde un servicio de Windows, que no ve esa unidad. Por eso se usa una **carpeta local** que Drive sincroniza; el sistema rechaza cualquier carpeta a la que no pueda acceder.
+
+### Puesta en marcha
+1. Crear la carpeta local (fuera de `C:\sgcub` y de `C:\documentacion-padron`):
+   ```powershell
+   New-Item -ItemType Directory -Force -Path C:\backups-sgcub | Out-Null
+   ```
+2. En **Google Drive para escritorio** → ⚙ **Preferencias** → **Mi computadora** → **Agregar carpeta** → elegir `C:\backups-sgcub` → marcar **Sincronizar con Google Drive** → **Listo**. Verificar que Drive esté configurado para **iniciarse con Windows**.
+3. Verificar que `PG_BIN` del `.env` apunte a la carpeta de `pg_dump.exe` y reiniciar los servicios si se cambió:
+   ```powershell
+   Test-Path "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe"
+   Restart-Service sgcub-backend, sgcub-qcluster
+   ```
+4. En el sistema: **Configuración → Backup** → cargar `C:\backups-sgcub` → **Guardar cambios**.
+5. En la misma pestaña, **Hacer backup ahora**. Al terminar tiene que figurar como **Correcto**, con el tamaño y el archivo generado. Si falla, el mensaje indica la causa (clave, `PG_BIN`, permisos).
+6. Revisar en Google Drive (web) → **Computadoras** que aparezca la carpeta con `SGCUB\db` y `SGCUB\documentacion`.
+
+El horario (por defecto todos los días a las **03:00**) se puede cambiar o pausar desde **Automatizaciones → Backup de los datos**.
 
 ### Estado del backup en el sistema
-En **Inicio → Alertas y tareas pendientes**, la fila *Backup de los datos* lee `BACKUP_DIR` y muestra:
-- **Correcto:** fecha y tamaño del último dump.
-- **Con errores:** el mensaje del último intento fallido (por ejemplo, `pg_dump falló con código 1`).
-- **Desactualizado:** pasaron más de 36 h desde el último dump (la tarea no corrió: PC apagada, tarea deshabilitada, etc.).
+La fila *Backup de los datos* de **Inicio** muestra:
+- **Correcto:** fecha y tamaño del último backup.
+- **Con errores:** el mensaje del último intento fallido.
+- **Desactualizado:** pasaron más de 36 h sin un backup correcto (PC apagada, tarea pausada, etc.).
+- **Sin configurar:** todavía no se cargó la carpeta en Configuración.
 
-Indica que el backup **se generó** en la carpeta; no puede confirmar que OneDrive o Google Drive ya lo hayan subido a la nube.
+El sistema confirma que el backup **se generó** en la carpeta; no puede confirmar que Google Drive ya lo haya subido. Drive lo sube cuando alguien inicia sesión en Windows.
 
-Antes de programarlo, **editar `C:\tools\backup_sgcub.ps1`** para ajustar:
-- `$pgDump`: ruta de la versión instalada (`\15\` o `\18\`).
-- `$env:PGPASSWORD`: la clave de `sgcub_user`.
-- `$backupDir`: carpeta sincronizada de OneDrive o Google Drive del club.
-
-> **Nota:** si la PC se reinicia sola tras un corte de luz, el dump local se genera igual en la carpeta, y se termina de subir a OneDrive/Google Drive cuando alguien inicia sesión en Windows.
-
-*(Para restaurar un backup en caso de emergencia: `pg_restore -h 127.0.0.1 -U sgcub_user -d sgcub_db --clean --if-exists sgcub_FECHA.dump`).*
-
-### Programar backup diario (Programador de tareas)
-1. Abrir **Programador de tareas** (*Task Scheduler*) → **Crear tarea**.
-2. En **General**: marcar **"Ejecutar tanto si el usuario inició sesión como si no"** y **"Ejecutar con los privilegios más altos"**.
-3. En **Desencadenadores**: *Diariamente* a las **02:30 AM**.
-4. En **Acciones**:
-   * Programa/script: `powershell.exe`
-   * Argumentos: `-NoProfile -ExecutionPolicy Bypass -File C:\tools\backup_sgcub.ps1`
+### Restaurar un backup
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" -h 127.0.0.1 -U sgcub_user -d sgcub_db --clean --if-exists "C:\backups-sgcub\SGCUB\db\sgcub_FECHA.dump"
+robocopy C:\backups-sgcub\SGCUB\documentacion C:\documentacion-padron /E
+```
+Conviene probarlo una vez en una base aparte (`createdb sgcub_prueba` y restaurar ahí) para confirmar que los backups sirven.
 
 ---
 
 ## 4. Actualización automática nocturna desde `main`
 
-El script listo está en `C:\tools\actualizar_sgcub.ps1` (copiado de `deploy/windows/actualizar_sgcub.ps1`). Revisa `origin/main`: si no hay commits nuevos termina al instante; si hay cambios, corre primero `backup_sgcub.ps1`, hace `git pull --ff-only`, y si hubo cambios en `Backend/` actualiza `requirements.txt`, corre `migrate` + `collectstatic` y reinicia `sgcub-backend` y `sgcub-qcluster`. *(El frontend se actualiza por separado en Vercel).*
+El script listo está en `C:\tools\actualizar_sgcub.ps1` (copiado de `deploy/windows/actualizar_sgcub.ps1`). Revisa `origin/main`: si no hay commits nuevos termina al instante; si hay cambios, corre primero un backup preventivo (`python manage.py backup`; si falla, cancela la actualización y lo deja anotado en `C:\tools\update_sgcub.log`), hace `git pull --ff-only`, y si hubo cambios en `Backend/` actualiza `requirements.txt`, corre `migrate` + `collectstatic` y reinicia `sgcub-backend` y `sgcub-qcluster`. *(El frontend se actualiza por separado en Vercel).*
 
 ### Programar actualización nocturna (Programador de tareas)
 1. Abrir **Programador de tareas** → **Crear tarea** (marcando *"Ejecutar tanto si el usuario inició sesión como si no"* y *"privilegios más altos"*).

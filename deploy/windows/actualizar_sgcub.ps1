@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $repoDir = "C:\sgcub"
 $pyExe   = "C:\sgcub\Backend\venv\Scripts\python.exe"
@@ -24,7 +24,12 @@ Log "Nueva versión detectada ($local -> $remote). Iniciando actualización..."
 $changedFiles = git diff --name-only HEAD origin/main
 
 # Backup preventivo antes de tocar código o base de datos
-& "C:\tools\backup_sgcub.ps1"
+Log "Generando backup preventivo..."
+& $pyExe "C:\sgcub\Backend\manage.py" backup
+if ($LASTEXITCODE -ne 0) {
+    Log "El backup preventivo falló: se cancela la actualización."
+    exit 1
+}
 
 git pull origin main --ff-only
 
