@@ -57,7 +57,7 @@ export default function PreviewModal({
             <button
               type="button"
               onClick={() => setActiveTab('email')}
-              className={`px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3.5 py-2 text-base font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
                 currentTab === 'email'
                   ? 'border-primary text-primary'
                   : 'border-transparent text-on-surface-variant hover:text-on-surface'
@@ -71,7 +71,7 @@ export default function PreviewModal({
             <button
               type="button"
               onClick={() => setActiveTab('whatsapp')}
-              className={`px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3.5 py-2 text-base font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
                 currentTab === 'whatsapp'
                   ? 'border-primary text-primary'
                   : 'border-transparent text-on-surface-variant hover:text-on-surface'
@@ -96,16 +96,16 @@ export default function PreviewModal({
                 />
                 <div>
                   <p className="text-sm font-semibold leading-tight">{nombreRemitente}</p>
-                  <p className="text-[11px] text-slate-300">Secretaría</p>
+                  <p className="text-xs text-slate-300">Secretaría</p>
                 </div>
               </div>
               <div className="p-4">
-                <div className="bg-white rounded-lg p-3.5 shadow-2xs text-xs text-slate-800 space-y-2">
+                <div className="bg-white rounded-lg p-3.5 shadow-2xs text-sm text-slate-800 space-y-2">
                   {asunto && <p className="font-bold text-slate-900">*{asunto}*</p>}
                   <p className="whitespace-pre-wrap leading-relaxed">
                     {cuerpo || '(El cuerpo del mensaje está vacío)'}
                   </p>
-                  <p className="pt-1.5 border-t border-slate-100 text-[11px] text-slate-500 whitespace-pre-wrap">
+                  <p className="pt-1.5 border-t border-slate-100 text-xs text-slate-500 whitespace-pre-wrap">
                     — {firma}
                   </p>
                 </div>

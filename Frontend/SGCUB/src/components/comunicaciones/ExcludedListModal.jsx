@@ -27,7 +27,7 @@ export default function ExcludedListModal({
               <h2 id="excluded-modal-title" className="text-base font-bold text-on-surface">
                 {title} ({excludedList.length})
               </h2>
-              <p className="text-xs text-on-surface-variant">
+              <p className="text-sm text-on-surface-variant">
                 {description}
               </p>
             </div>
@@ -44,7 +44,7 @@ export default function ExcludedListModal({
 
         <div className="overflow-y-auto flex-1">
           {excludedList.length === 0 ? (
-            <p className="p-8 text-center text-sm text-on-surface-variant">
+            <p className="p-8 text-center text-base text-on-surface-variant">
               Todas las personas seleccionadas poseen datos de contacto válidos.
             </p>
           ) : (
@@ -66,14 +66,14 @@ export default function ExcludedListModal({
                     <td className="tabular-nums text-on-surface-variant">
                       {formatDni(s.dni) || '—'}
                     </td>
-                    <td className="text-xs">
+                    <td>
                       {s.email && s.email.includes('@') ? (
                         <span className="text-on-surface">{s.email}</span>
                       ) : (
                         <span className="text-error font-medium">Faltante</span>
                       )}
                     </td>
-                    <td className="text-xs tabular-nums">
+                    <td className="tabular-nums">
                       {s.telefono && String(s.telefono).trim() ? (
                         <span className="text-on-surface">{formatPhone(s.telefono)}</span>
                       ) : (

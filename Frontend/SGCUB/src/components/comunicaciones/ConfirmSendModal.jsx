@@ -52,12 +52,12 @@ export default function ConfirmSendModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-4 text-sm">
+        <div className="p-6 space-y-4 text-base">
           <p className="text-on-surface-variant leading-relaxed">
             Revisá el resumen antes de enviar.
           </p>
 
-          <dl className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2.5 text-xs">
+          <dl className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2.5 text-base">
             <div className="flex justify-between gap-3">
               <dt className="text-on-surface-variant">Alcance:</dt>
               <dd className="font-semibold text-on-surface text-right">{scopeText}</dd>

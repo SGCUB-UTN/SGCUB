@@ -41,8 +41,8 @@ export default function IndividualPlayerSelector({
     <div className="border border-outline-variant/40 rounded-lg bg-surface-container-lowest p-4 flex flex-col gap-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h4 className="text-sm font-semibold text-on-surface">Destinatario individual</h4>
-          <p className="text-xs text-on-surface-variant">
+          <h4 className="text-base font-semibold text-on-surface">Destinatario individual</h4>
+          <p className="text-sm text-on-surface-variant">
             Buscá al socio o jugador por nombre, apellido, DNI o número de socio.
           </p>
         </div>
@@ -57,7 +57,7 @@ export default function IndividualPlayerSelector({
       {searchQuery.trim() && (
         <div className="border border-outline-variant/50 rounded-lg bg-surface-container-lowest divide-y divide-outline-variant/30 max-h-60 overflow-y-auto shadow-xs">
           {filteredSocios.length === 0 ? (
-            <p className="p-4 text-center text-sm text-on-surface-variant">
+            <p className="p-4 text-center text-base text-on-surface-variant">
               No se encontraron socios para "{searchQuery}".
             </p>
           ) : (
@@ -72,10 +72,10 @@ export default function IndividualPlayerSelector({
                   className="w-full px-4 py-2.5 text-left hover:bg-surface-container-low flex items-center justify-between gap-3 transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-on-surface truncate">
+                    <p className="text-base font-semibold text-on-surface truncate">
                       {s.nombre} {s.apellido}
                     </p>
-                    <p className="text-xs text-on-surface-variant">
+                    <p className="text-sm text-on-surface-variant">
                       DNI {formatDni(s.dni)}
                       {s.numero_socio ? ` · Socio #${s.numero_socio}` : ''}
                     </p>
@@ -113,10 +113,10 @@ export default function IndividualPlayerSelector({
                 {(selectedSocio.nombre?.[0] || '') + (selectedSocio.apellido?.[0] || '')}
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-on-surface truncate">
+                <p className="text-base font-bold text-on-surface truncate">
                   {selectedSocio.nombre} {selectedSocio.apellido}
                 </p>
-                <p className="text-xs text-on-surface-variant">
+                <p className="text-sm text-on-surface-variant">
                   DNI {formatDni(selectedSocio.dni)}
                   {selectedSocio.numero_socio ? ` · Socio #${selectedSocio.numero_socio}` : ''}
                 </p>
@@ -125,7 +125,7 @@ export default function IndividualPlayerSelector({
             <button
               type="button"
               onClick={() => onSelectSocio(null)}
-              className="text-xs font-medium text-on-surface-variant hover:text-error flex items-center gap-1 cursor-pointer"
+              className="text-sm font-medium text-on-surface-variant hover:text-error flex items-center gap-1 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
             </button>
@@ -150,8 +150,8 @@ export default function IndividualPlayerSelector({
                   className="w-4 h-4 rounded accent-primary cursor-default"
                 />
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-on-surface">Correo electrónico</p>
-                  <p className="text-xs text-on-surface-variant truncate">
+                  <p className="text-base font-semibold text-on-surface">Correo electrónico</p>
+                  <p className="text-sm text-on-surface-variant truncate">
                     {hasEmail ? selectedSocio.email : 'Sin correo registrado'}
                   </p>
                 </div>
@@ -175,12 +175,12 @@ export default function IndividualPlayerSelector({
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <p className="text-xs font-semibold text-on-surface-variant">WhatsApp</p>
-                    <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-semibold text-on-surface-variant">
+                    <p className="text-base font-semibold text-on-surface-variant">WhatsApp</p>
+                    <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-xs font-semibold text-on-surface-variant">
                       No configurado
                     </span>
                   </div>
-                  <p className="text-xs text-on-surface-variant truncate">
+                  <p className="text-sm text-on-surface-variant truncate">
                     {hasWhatsapp ? formatPhone(selectedSocio.telefono) : 'Sin teléfono registrado'}
                   </p>
                 </div>
@@ -192,7 +192,7 @@ export default function IndividualPlayerSelector({
           </div>
         </div>
       ) : (
-        <div className="py-5 px-4 rounded-lg border border-dashed border-outline-variant/50 text-center text-xs text-on-surface-variant">
+        <div className="py-5 px-4 rounded-lg border border-dashed border-outline-variant/50 text-center text-base text-on-surface-variant">
           Todavía no seleccionaste ningún socio destinatario. Usá el buscador superior para elegirlo.
         </div>
       )}

@@ -9,9 +9,9 @@ const PRIORITY_LABELS = [
 function Stat({ label, value, detail }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-xs text-on-surface-variant">{label}</span>
+      <span className="text-sm text-on-surface-variant">{label}</span>
       <span className="text-lg font-semibold text-on-surface tabular-nums">{value}</span>
-      {detail && <span className="text-xs text-on-surface-variant">{detail}</span>}
+      {detail && <span className="text-sm text-on-surface-variant">{detail}</span>}
     </div>
   )
 }
@@ -32,11 +32,11 @@ export default function MailQuota({ cupo }) {
         Cupo de las últimas 24 horas
       </h3>
       <div className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-base">
           <span className="text-on-surface">
             <span className="font-semibold tabular-nums">{sent}</span> de {limit} mails enviados
           </span>
-          <span className="text-xs text-on-surface-variant">Los últimos {reserve} quedan reservados para recibos</span>
+          <span className="text-sm text-on-surface-variant">Los últimos {reserve} quedan reservados para recibos</span>
         </div>
         <div
           className="relative h-2.5 w-full overflow-hidden rounded-full bg-surface-container-high"
@@ -51,7 +51,7 @@ export default function MailQuota({ cupo }) {
         </div>
       </div>
       {waiting > 0 && !cupo.pausado_hasta && (
-        <p className="flex items-start gap-2 text-sm text-on-surface-variant">
+        <p className="flex items-start gap-2 text-base text-on-surface-variant">
           <span className="material-symbols-outlined shrink-0 text-amber-700" style={{ fontSize: 20 }} aria-hidden="true">hourglass_top</span>
           {waiting === 1 ? '1 mail espera' : `${waiting} mails esperan`} a que se libere el cupo: salen solos a medida que pasan 24 horas de los envíos anteriores.
         </p>

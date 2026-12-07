@@ -7,7 +7,7 @@ export default function CanalesSelector({ canales, setCanales, remitente }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+      <span className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">
         Canales de envío
       </span>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -26,8 +26,8 @@ export default function CanalesSelector({ canales, setCanales, remitente }) {
               className="w-4 h-4 rounded accent-primary cursor-pointer shrink-0"
             />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-on-surface">Correo electrónico (SMTP)</p>
-              <p className="text-xs text-on-surface-variant truncate">
+              <p className="text-base font-semibold text-on-surface">Correo electrónico (SMTP)</p>
+              <p className="text-sm text-on-surface-variant truncate">
                 {emailRemitente ? `Desde ${emailRemitente}` : 'Envío institucional por correo electrónico'}
               </p>
             </div>
@@ -57,12 +57,12 @@ export default function CanalesSelector({ canales, setCanales, remitente }) {
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold text-on-surface-variant">WhatsApp</p>
-                <span className="px-2 py-0.5 rounded bg-surface-container-high text-[10px] font-semibold uppercase tracking-wide text-on-surface-variant">
+                <p className="text-base font-semibold text-on-surface-variant">WhatsApp</p>
+                <span className="px-2 py-0.5 rounded bg-surface-container-high text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                   No configurado
                 </span>
               </div>
-              <p className="text-xs text-on-surface-variant truncate">
+              <p className="text-sm text-on-surface-variant truncate">
                 Servicio de mensajería no vinculado en el servidor
               </p>
             </div>

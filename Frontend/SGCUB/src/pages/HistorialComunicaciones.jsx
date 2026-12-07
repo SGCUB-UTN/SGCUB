@@ -188,7 +188,7 @@ export default function HistorialComunicaciones() {
             </span>
             <div className="min-w-0 text-on-surface">
               <p className="font-semibold">{flash.title}</p>
-              {flash.detail && <p className="text-sm text-on-surface-variant mt-0.5">{flash.detail}</p>}
+              {flash.detail && <p className="text-base text-on-surface-variant mt-0.5">{flash.detail}</p>}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -214,7 +214,7 @@ export default function HistorialComunicaciones() {
       {error && (
         <div
           role="alert"
-          className="p-4 bg-error-container/40 border border-error/20 rounded-md text-sm text-on-error-container"
+          className="p-4 bg-error-container/40 border border-error/20 rounded-md text-base text-on-error-container"
         >
           {error}
         </div>

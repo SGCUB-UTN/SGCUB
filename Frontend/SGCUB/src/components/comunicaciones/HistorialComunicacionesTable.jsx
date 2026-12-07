@@ -192,15 +192,15 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
               title="Hacé clic para ver el detalle del comunicado"
               className="hover:bg-surface-container-low/70 transition-colors cursor-pointer group"
             >
-              <td className="py-3 px-3 w-28 whitespace-nowrap text-xs tabular-nums leading-tight">
+              <td className="py-3 px-3 w-28 whitespace-nowrap text-sm tabular-nums leading-tight">
                 <span className="block font-medium text-on-surface">{fecha}</span>
-                {hora && <span className="block text-[11px] text-on-surface-variant">{hora}</span>}
+                {hora && <span className="block text-xs text-on-surface-variant">{hora}</span>}
               </td>
               <td className="py-3 px-4 max-w-md">
                 <p className="font-semibold text-on-surface group-hover:text-primary transition-colors truncate">
                   {notif.asunto || notif.titulo || 'Sin asunto'}
                 </p>
-                <p className="text-xs text-on-surface-variant truncate mt-0.5">
+                <p className="text-sm text-on-surface-variant truncate mt-0.5">
                   {notif.contenido || '—'}
                 </p>
               </td>
@@ -226,7 +226,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
                   {counts.total} {counts.total === 1 ? 'destinatario' : 'destinatarios'}
                 </p>
                 {breakdown && (
-                  <p className={`text-xs tabular-nums mt-0.5 ${counts.fallidos > 0 ? 'text-error' : 'text-on-surface-variant'}`}>
+                  <p className={`text-sm tabular-nums mt-0.5 ${counts.fallidos > 0 ? 'text-error' : 'text-on-surface-variant'}`}>
                     {breakdown}
                   </p>
                 )}

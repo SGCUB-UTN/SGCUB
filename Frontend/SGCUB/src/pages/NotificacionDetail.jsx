@@ -175,7 +175,7 @@ export default function NotificacionDetail() {
             </SecondaryButton>
           }
         />
-        <div className="p-4 bg-error-container/40 border border-error/20 rounded-md text-sm text-on-error-container" role="alert">
+        <div className="p-4 bg-error-container/40 border border-error/20 rounded-md text-base text-on-error-container" role="alert">
           {error || 'No se encontró la notificación seleccionada.'}
         </div>
       </div>
@@ -220,7 +220,7 @@ export default function NotificacionDetail() {
           />
           <div className={`${PANEL_BODY_CLASS} flex flex-col gap-4`}>
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant block mb-1">
+              <span className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant block mb-1">
                 Asunto
               </span>
               <p className="text-base font-bold text-on-surface">
@@ -229,10 +229,10 @@ export default function NotificacionDetail() {
             </div>
 
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant block mb-1.5">
+              <span className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant block mb-1.5">
                 Mensaje
               </span>
-              <div className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface whitespace-pre-wrap leading-relaxed">
+              <div className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 text-base text-on-surface whitespace-pre-wrap leading-relaxed">
                 {notificacion.contenido || '—'}
               </div>
             </div>
@@ -245,7 +245,7 @@ export default function NotificacionDetail() {
             icon="analytics"
             title="Resumen del envío"
           />
-          <div className={`${PANEL_BODY_CLASS} flex flex-col gap-3.5 text-sm`}>
+          <div className={`${PANEL_BODY_CLASS} flex flex-col gap-3.5 text-base`}>
             {inQueue && (
               <p className="flex items-start gap-2 rounded-md bg-primary-fixed/30 px-3 py-2 text-on-surface">
                 <span className="material-symbols-outlined text-primary shrink-0" style={{ fontSize: 20 }} aria-hidden="true">schedule</span>
@@ -374,7 +374,7 @@ export default function NotificacionDetail() {
                       {envio.socio_nombre || 'Destinatario'}
                     </span>
                   )}
-                  <p className="text-xs text-on-surface-variant tabular-nums mt-0.5">
+                  <p className="text-sm text-on-surface-variant tabular-nums mt-0.5">
                     {envio.socio_dni ? `DNI ${formatDni(envio.socio_dni)}` : ''}
                     {envio.socio_numero ? ` · Socio #${envio.socio_numero}` : ''}
                   </p>
@@ -392,7 +392,7 @@ export default function NotificacionDetail() {
                     </span>
                   )}
                 </td>
-                <td className="py-3 px-4 text-xs font-mono text-on-surface">
+                <td className="py-3 px-4 text-sm font-mono text-on-surface">
                   {contactoDisplay}
                 </td>
                 <td className="py-3 px-4 whitespace-nowrap">

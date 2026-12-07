@@ -10,10 +10,10 @@ export default function ListRecipientsSummary({
     <div className="border border-outline-variant/40 rounded-lg bg-surface-container-lowest overflow-hidden">
       <div className="px-4 py-3 bg-surface-container-low border-b border-outline-variant/40 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+          <span className="text-sm font-semibold uppercase tracking-wider text-primary">
             Destinatarios preseleccionados
           </span>
-          <h4 className="text-sm font-bold text-on-surface">
+          <h4 className="text-base font-bold text-on-surface">
             {recipients.length} {recipients.length === 1 ? 'persona seleccionada' : 'personas seleccionadas'}
             {scopeLabel ? ` · ${scopeLabel}` : ''}
           </h4>
@@ -22,7 +22,7 @@ export default function ListRecipientsSummary({
           <button
             type="button"
             onClick={onClearList}
-            className="text-xs font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer"
+            className="text-sm font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer"
           >
             Cambiar selección manualmente
           </button>
@@ -30,7 +30,7 @@ export default function ListRecipientsSummary({
       </div>
 
       {missingSocioCount > 0 && (
-        <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-on-surface flex items-center gap-2">
+        <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-base text-on-surface flex items-center gap-2">
           <span className="material-symbols-outlined text-[16px] text-amber-700 shrink-0" aria-hidden="true">
             info
           </span>
@@ -46,7 +46,7 @@ export default function ListRecipientsSummary({
           const hasEmail = Boolean(socio.email && socio.email.includes('@'))
           const hasPhone = Boolean(socio.telefono && String(socio.telefono).trim().length > 0)
           return (
-            <li key={socio.socio_id || socio.dni} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <li key={socio.socio_id || socio.dni} className="px-4 py-2.5 flex items-center justify-between gap-3 text-sm">
               <div className="min-w-0">
                 <span className="font-semibold text-on-surface">
                   {socio.nombre} {socio.apellido}

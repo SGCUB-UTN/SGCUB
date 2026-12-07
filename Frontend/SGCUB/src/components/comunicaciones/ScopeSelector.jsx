@@ -32,7 +32,7 @@ export default function ScopeSelector({ scope, setScope, hasListSelection = fals
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+      <span className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">
         Alcance del envío
       </span>
       <div
@@ -65,10 +65,10 @@ export default function ScopeSelector({ scope, setScope, hasListSelection = fals
                 </span>
               </span>
               <div className="min-w-0">
-                <p className={`text-sm font-semibold ${active ? 'text-primary' : 'text-on-surface'}`}>
+                <p className={`text-base font-semibold ${active ? 'text-primary' : 'text-on-surface'}`}>
                   {opt.label}
                 </p>
-                <p className="text-xs text-on-surface-variant mt-0.5 leading-snug">
+                <p className="text-sm text-on-surface-variant mt-0.5 leading-snug">
                   {opt.description}
                 </p>
               </div>

@@ -58,10 +58,10 @@ export default function MessageComposer({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+          <span className="text-sm font-semibold uppercase tracking-wider text-on-surface-variant">
             Plantillas sugeridas
           </span>
-          <span className="text-xs text-on-surface-variant">
+          <span className="text-sm text-on-surface-variant">
             Seleccioná una base o redactá el comunicado directamente
           </span>
         </div>
@@ -71,7 +71,7 @@ export default function MessageComposer({
               key={p.id}
               type="button"
               onClick={() => aplicarPlantilla(p)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant/50 bg-surface-container-low hover:bg-surface-container text-xs font-medium text-on-surface transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant/50 bg-surface-container-low hover:bg-surface-container text-sm font-medium text-on-surface transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">
                 {p.icon}
@@ -83,7 +83,7 @@ export default function MessageComposer({
       </div>
 
       <div>
-        <label htmlFor="comunicacion-asunto" className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
+        <label htmlFor="comunicacion-asunto" className="block text-sm font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
           Asunto <span className="text-error">*</span>
         </label>
         <input
@@ -92,16 +92,16 @@ export default function MessageComposer({
           value={asunto}
           onChange={(e) => setAsunto(e.target.value)}
           placeholder="Ej: Información de entrenamientos, Aviso de secretaría..."
-          className="w-full h-10 px-3.5 text-sm rounded-lg border border-outline-variant/60 bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary"
+          className="w-full h-10 px-3.5 text-base rounded-lg border border-outline-variant/60 bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary"
         />
       </div>
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label htmlFor="comunicacion-cuerpo" className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+          <label htmlFor="comunicacion-cuerpo" className="block text-sm font-semibold uppercase tracking-wider text-on-surface-variant">
             Cuerpo del comunicado <span className="text-error">*</span>
           </label>
-          <span className="text-xs text-on-surface-variant tabular-nums">
+          <span className="text-sm text-on-surface-variant tabular-nums">
             {cuerpo.length} caracteres
           </span>
         </div>
@@ -114,8 +114,8 @@ export default function MessageComposer({
               className="w-7 h-7 object-contain shrink-0"
             />
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white leading-tight truncate">{nombreRemitente}</p>
-              <p className="text-[11px] text-slate-400 leading-tight">Comunicado institucional</p>
+              <p className="text-sm font-bold text-white leading-tight truncate">{nombreRemitente}</p>
+              <p className="text-xs text-slate-400 leading-tight">Comunicado institucional</p>
             </div>
           </div>
 
@@ -125,10 +125,10 @@ export default function MessageComposer({
             value={cuerpo}
             onChange={(e) => setCuerpo(e.target.value)}
             placeholder="Estimados socios y familias:..."
-            className="w-full p-3.5 text-sm bg-transparent text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none resize-y leading-relaxed"
+            className="w-full p-3.5 text-base bg-transparent text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none resize-y leading-relaxed"
           />
 
-          <div className="px-4 py-2 bg-surface-container-low/70 border-t border-outline-variant/30 text-xs text-on-surface-variant flex items-center justify-between gap-2">
+          <div className="px-4 py-2 bg-surface-container-low/70 border-t border-outline-variant/30 text-sm text-on-surface-variant flex items-center justify-between gap-2">
             <span>
               Firma al pie: <strong className="text-on-surface font-medium whitespace-pre-wrap">Atentamente, {firma}</strong>
             </span>
@@ -139,7 +139,7 @@ export default function MessageComposer({
       {validationError && (
         <div
           role="alert"
-          className="p-3 rounded-lg bg-error-container/40 border border-error/25 flex items-center gap-2 text-xs text-on-error-container"
+          className="p-3 rounded-lg bg-error-container/40 border border-error/25 flex items-center gap-2 text-base text-on-error-container"
         >
           <span className="material-symbols-outlined text-[18px] text-error shrink-0" aria-hidden="true">
             error

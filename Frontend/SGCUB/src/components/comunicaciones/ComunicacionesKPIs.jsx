@@ -34,7 +34,7 @@ export default function ComunicacionesKPIs({ kpis, onOpenExcluded }) {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {emailRemitente && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container text-xs font-medium text-on-surface-variant border border-outline-variant/40">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container text-sm font-medium text-on-surface-variant border border-outline-variant/40">
                 <span>Remitente: <strong className="font-semibold text-on-surface">{emailRemitente}</strong></span>
               </span>
             )}
@@ -51,7 +51,7 @@ export default function ComunicacionesKPIs({ kpis, onOpenExcluded }) {
 
       <div className={`${PANEL_BODY_CLASS} flex flex-col gap-4`}>
         {cupo?.pausado_hasta && (
-          <div role="alert" className="rounded-md border border-error/30 bg-error-container/40 px-3 py-2 text-sm text-on-error-container">
+          <div role="alert" className="rounded-md border border-error/30 bg-error-container/40 px-3 py-2 text-base text-on-error-container">
             El envío está pausado hasta el {formatPauseEnd(cupo.pausado_hasta)}. {(cupo.motivo_pausa || '').replace(/([^.])$/, '$1.')} Los mails quedan en cola y salen cuando se reanude.
           </div>
         )}
