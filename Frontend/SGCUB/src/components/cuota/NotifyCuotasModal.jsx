@@ -4,9 +4,9 @@ import { formatPeriod } from '../shared/periodFormat'
 import { formatCount, memberName } from './cuotaPeriod'
 
 const defaultMessage = (period) => [
-  'Hola,',
+  'Hola {nombre},',
   '',
-  `Te escribimos para recordarte la cuota de ${formatPeriod(period)}. Si ya la abonaste, por favor desestimá este mensaje.`,
+  `Te escribimos para recordarte la cuota de ${formatPeriod(period)} de {socio}. Si ya la abonaste, por favor desestimá este mensaje.`,
 ].join('\n')
 
 function uniqueRecipients(rows) {

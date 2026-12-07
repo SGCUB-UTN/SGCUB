@@ -6,16 +6,16 @@ const defaultMessage = (rows) => {
   if (rows.length === 1) {
     const row = rows[0]
     return [
-      `Hola ${row.nombre},`,
+      'Hola {nombre},',
       '',
-      `Te recordamos que registrás ${row.cuotas_vencidas} ${row.cuotas_vencidas === 1 ? 'cuota vencida' : 'cuotas vencidas'} con el club por un total de ${formatAmount(row.monto_adeudado)}.`,
+      `Te recordamos que la cuenta de {socio} registra ${row.cuotas_vencidas} ${row.cuotas_vencidas === 1 ? 'cuota vencida' : 'cuotas vencidas'} con el club por un total de ${formatAmount(row.monto_adeudado)}.`,
       'Podés regularizar tu situación o consultar planes de pago en la secretaría del club.',
     ].join('\n')
   }
   return [
-    'Hola,',
+    'Hola {nombre},',
     '',
-    'Te escribimos desde el club para recordarte que registrás cuotas vencidas pendientes de regularización.',
+    'Te escribimos desde el club para recordarte que la cuenta de {socio} registra cuotas vencidas pendientes de regularización.',
     'Por favor, acercate a la secretaría del club o respondé este mensaje para consultar tu saldo y medios de pago.',
   ].join('\n')
 }

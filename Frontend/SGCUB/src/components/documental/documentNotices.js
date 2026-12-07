@@ -22,14 +22,14 @@ export const documentNotice = (persona) => {
   return {
     recipients: [recipient(persona)],
     subject: SUBJECT,
-    body: `Hola ${persona.nombre}, te recordamos que tenés documentación pendiente en el club: ${pending}. Podés presentarla en la secretaría del club.`,
+    body: `Hola {nombre}, te recordamos que {socio} tiene documentación pendiente en el club: ${pending}. Podés presentarla en la secretaría del club.`,
   }
 }
 
 export const bulkDocumentNotice = (personas) => ({
   recipients: personas.map(recipient),
   subject: SUBJECT,
-  body: 'Hola, te recordamos que tenés documentación vencida o sin presentar, por lo que figurás como inhabilitado/a en el club. Podés consultar el detalle y regularizar tu situación en la secretaría del club.',
+  body: 'Hola {nombre}, te recordamos que {socio} tiene documentación vencida o sin presentar, por lo que figura como inhabilitado/a en el club. Podés consultar el detalle y regularizar la situación en la secretaría del club.',
 })
 
 export const whatsAppDocumentMessage = (persona, contacto = null) => {
@@ -47,5 +47,5 @@ export const notifiablePersonas = (rows) => rows.filter(isNotifiable)
 export const selectionNotice = (personas) => (personas.length === 1 ? documentNotice(personas[0]) : {
   recipients: personas.map(recipient),
   subject: SUBJECT,
-  body: 'Hola, te recordamos que tenés documentación vencida, próxima a vencer o sin presentar en el club. Podés consultar el detalle y regularizar tu situación en la secretaría del club.',
+  body: 'Hola {nombre}, te recordamos que {socio} tiene documentación vencida, próxima a vencer o sin presentar en el club. Podés consultar el detalle y regularizar la situación en la secretaría del club.',
 })
