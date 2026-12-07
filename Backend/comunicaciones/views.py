@@ -17,7 +17,7 @@ from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
 from .models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, Notificacion
 from .serializers import EnvioNotificacionSerializer, NotificacionSerializer
-from .mail_queue import queue_manual_notification
+from .mail_queue import queue_manual_notification, queue_summary
 from .services import whatsapp_url
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 @extend_schema(
     tags=["Comunicaciones / Resumen"],
     summary="Resumen e indicadores de comunicaciones",
-    description="Devuelve métricas reales de envíos, tasa de entrega, cobertura de contacto del padrón activo y configuración del remitente.",
+    description="Devuelve métricas reales de envíos, tasa de entrega, cobertura de contacto del padrón activo, configuración del remitente y uso del cupo de mails de las últimas 24 horas.",
 )
 @api_view(["GET"])
 def resumen_comunicaciones(request):
@@ -118,6 +118,7 @@ def resumen_comunicaciones(request):
                 "smtp_host": smtp_host,
                 "smtp_configurado": bool(smtp_host and smtp_user and smtp_pass),
             },
+            "cuota_diaria": queue_summary(),
         }
     )
     

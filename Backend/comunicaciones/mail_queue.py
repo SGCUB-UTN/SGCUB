@@ -101,7 +101,7 @@ def queue_summary(now=None):
         **quota_status(now),
         "pendientes_en_cola": sum(counts.values()),
         "pendientes_por_prioridad": {
-            str(priority.label).lower(): counts.get(priority.value, 0) for priority in PrioridadEnvio
+            priority.name.lower(): counts.get(priority.value, 0) for priority in PrioridadEnvio
         },
         "pausado_hasta": state.pausado_hasta if paused else None,
         "motivo_pausa": state.motivo_pausa if paused else "",

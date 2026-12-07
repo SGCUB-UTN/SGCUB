@@ -472,3 +472,44 @@ class ColaMailsTest(TestCase):
         funcs = [schedule["func"] for schedule in client.get("/api/automatizaciones/").data]
 
         self.assertNotIn(DISPATCH_TASK, funcs)
+
+
+class ResumenCuotaDiariaTest(TestCase):
+    def test_informa_el_uso_del_cupo_y_la_cola(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        from configuracion.models import ConfiguracionGeneral
+
+        configuracion = ConfiguracionGeneral.load()
+        configuracion.email_limite_diario = 450
+        configuracion.email_reserva_critica = 100
+        configuracion.save()
+        socio = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
+        for prioridad in (PrioridadEnvio.CRITICA, PrioridadEnvio.MASIVA, PrioridadEnvio.MASIVA):
+            enqueue_notification(titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio], prioridad=prioridad)
+        enviado = enqueue_notification(titulo="Aviso", asunto="Aviso", contenido="Texto", tipo=TipoNotificacion.MANUAL, socios=[socio])
+        enviado.envios.update(estado=EstadoNotificacion.ENVIADA, fecha_envio=timezone.now())
+        EstadoDespachoMail.objects.update_or_create(pk=EstadoDespachoMail.load().pk, defaults={
+            "pausado_hasta": timezone.now() + timedelta(minutes=30), "motivo_pausa": "Gmail informó que se alcanzó el límite de envíos",
+        })
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="resumen"))
+
+        cuota = client.get(reverse("comunicaciones-resumen")).data["cuota_diaria"]
+
+        self.assertEqual(
+            {key: value for key, value in cuota.items() if key != "pausado_hasta"},
+            {
+                "limite_total": 450,
+                "reserva_critica": 100,
+                "enviados_24h": 1,
+                "cupo_general_disponible": 349,
+                "cupo_critico_disponible": 449,
+                "pendientes_en_cola": 3,
+                "pendientes_por_prioridad": {"critica": 1, "alta": 0, "masiva": 2},
+                "motivo_pausa": "Gmail informó que se alcanzó el límite de envíos",
+            },
+        )
+        self.assertIsNotNone(cuota["pausado_hasta"])
