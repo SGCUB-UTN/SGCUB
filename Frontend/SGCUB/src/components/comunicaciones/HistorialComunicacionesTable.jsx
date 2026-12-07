@@ -11,12 +11,6 @@ import TableSearchInput from '../shared/TableSearchInput'
 import TableTabs from '../shared/TableTabs'
 import { NOTIFICATION_BADGES, deliveryCounts, stateBadge } from './deliveryStates'
 
-const CANAL_OPTIONS = [
-  { value: '', label: 'Todos los canales' },
-  { value: 'MAIL', label: 'Correo electrónico' },
-  { value: 'WHATSAPP', label: 'WhatsApp' },
-]
-
 const ORIGEN_OPTIONS = [
   { value: '', label: 'Todos' },
   { value: 'MANUAL', label: 'Manuales' },
@@ -39,7 +33,6 @@ function formatFechaHora(iso) {
 export default function HistorialComunicacionesTable({ notificaciones = [], onViewDetail }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('TODAS')
-  const [canalFilter, setCanalFilter] = useState('')
   const [origenFilter, setOrigenFilter] = useState('')
   const [orden, setOrden] = useState({ columna: 'fecha_creacion', direccion: 'desc' })
   const [page, setPage] = useState(1)
@@ -66,9 +59,6 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
         return false
       }
       const envios = notif.envios || []
-      if (canalFilter && !envios.some((e) => e.canal === canalFilter)) {
-        return false
-      }
       if (!query) return true
       const matchText =
         (notif.titulo || '').toLowerCase().includes(query) ||
@@ -82,7 +72,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
         )
       return matchText
     })
-  }, [notificaciones, search, statusFilter, origenFilter, canalFilter])
+  }, [notificaciones, search, statusFilter, origenFilter])
 
   const sorted = useMemo(() => {
     const copy = [...filtered]
@@ -124,7 +114,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
       <SectionHeading
         id="historial-comunicaciones-title"
         icon="history"
-        title="Historial de notificaciones"
+        title="Historial de emails"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <FilterSelect
@@ -142,21 +132,6 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
                 </option>
               ))}
             </FilterSelect>
-            <FilterSelect
-              etiqueta="Canal:"
-              value={canalFilter}
-              onChange={(event) => {
-                setCanalFilter(event.target.value)
-                setPage(1)
-              }}
-              className="bg-surface-container-low border border-outline-variant/40 rounded text-sm text-on-surface"
-            >
-              {CANAL_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </FilterSelect>
             <TableSearchInput
               value={search}
               onChange={(val) => {
@@ -164,7 +139,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
                 setPage(1)
               }}
               label="Buscar en historial de notificaciones"
-              placeholder="Buscar por asunto, socio o contacto..."
+              placeholder="Buscar por asunto, socio o email..."
               className="w-64 sm:w-72"
             />
           </div>

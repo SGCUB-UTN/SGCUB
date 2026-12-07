@@ -52,27 +52,27 @@ export default function ComunicacionesKPIs({ kpis, onOpenExcluded }) {
       <div className={`${PANEL_BODY_CLASS} flex flex-col gap-4`}>
         {cupo?.pausado_hasta && (
           <div role="alert" className="rounded-md border border-error/30 bg-error-container/40 px-3 py-2 text-base text-on-error-container">
-            El envío está pausado hasta el {formatPauseEnd(cupo.pausado_hasta)}. {(cupo.motivo_pausa || '').replace(/([^.])$/, '$1.')} Los mails quedan en cola y salen cuando se reanude.
+            El envío está pausado hasta el {formatPauseEnd(cupo.pausado_hasta)}. {(cupo.motivo_pausa || '').replace(/([^.])$/, '$1.')} Los emails quedan en cola y salen cuando se reanude.
           </div>
         )}
         <KpiGrid columns={3}>
           <KpiColumn
-            label="Mails entregados"
+            label="Emails entregados"
             value={resueltos > 0 ? `${tasaEntrega}%` : '—'}
             caption={
               resueltos > 0
-                ? `${entregados} de ${plural(resueltos, 'mail con resultado', 'mails con resultado')}`
-                : 'Todavía no hay mails con resultado'
+                ? `${entregados} de ${plural(resueltos, 'email con resultado', 'emails con resultado')}`
+                : 'Todavía no hay emails con resultado'
             }
           />
           <KpiColumn
-            label="Mails fallidos"
+            label="Emails fallidos"
             value={fallidos}
             tone={fallidos > 0 ? 'text-error' : 'text-on-surface'}
             caption={
               fallidos > 0
                 ? 'Ver en tabla de historial'
-                : 'Ningún mail rechazado'
+                : 'Ningún email rechazado'
             }
           />
           <KpiColumn

@@ -34,7 +34,7 @@ export default function MailQuota({ cupo }) {
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2 text-base">
           <span className="text-on-surface">
-            <span className="font-semibold tabular-nums">{sent}</span> de {limit} mails enviados
+            <span className="font-semibold tabular-nums">{sent}</span> de {limit} emails enviados
           </span>
           <span className="text-sm text-on-surface-variant">Los últimos {reserve} quedan reservados para recibos</span>
         </div>
@@ -44,7 +44,7 @@ export default function MailQuota({ cupo }) {
           aria-valuemin={0}
           aria-valuemax={limit}
           aria-valuenow={sent}
-          aria-label="Mails enviados en las últimas 24 horas"
+          aria-label="Emails enviados en las últimas 24 horas"
         >
           <div className="absolute inset-y-0 right-0 bg-amber-200" style={{ left: `${reserveStart}%` }} aria-hidden="true" />
           <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${usage}%` }} />
@@ -53,7 +53,7 @@ export default function MailQuota({ cupo }) {
       {waiting > 0 && !cupo.pausado_hasta && (
         <p className="flex items-start gap-2 text-base text-on-surface-variant">
           <span className="material-symbols-outlined shrink-0 text-amber-700" style={{ fontSize: 20 }} aria-hidden="true">hourglass_top</span>
-          {waiting === 1 ? '1 mail espera' : `${waiting} mails esperan`} a que se libere el cupo: salen solos a medida que pasan 24 horas de los envíos anteriores.
+          {waiting === 1 ? '1 email espera' : `${waiting} emails esperan`} a que se libere el cupo: salen solos a medida que pasan 24 horas de los envíos anteriores.
         </p>
       )}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">

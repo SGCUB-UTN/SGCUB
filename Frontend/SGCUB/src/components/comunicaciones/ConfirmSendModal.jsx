@@ -8,22 +8,13 @@ export default function ConfirmSendModal({
   onConfirm,
   isSending,
   asunto,
-  canales,
   validCount,
-  mailCount,
   scopeText,
   remitente,
 }) {
   const dialogRef = useDialogFocus(isOpen, isSending ? undefined : onClose)
 
   if (!isOpen) return null
-
-  const activeChannels = [
-    canales?.email ? 'Email' : null,
-    canales?.whatsapp ? 'WhatsApp' : null,
-  ]
-    .filter(Boolean)
-    .join(' y ')
 
   const emailRemitente = remitente?.email_remitente || ''
 
@@ -66,16 +57,12 @@ export default function ConfirmSendModal({
               <dd className="font-semibold text-on-surface text-right">{scopeText}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-on-surface-variant">Destinatarios alcanzables:</dt>
+              <dt className="text-on-surface-variant">Reciben el email:</dt>
               <dd className="font-semibold text-primary tabular-nums">
                 {validCount} {validCount === 1 ? 'persona' : 'personas'}
               </dd>
             </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-on-surface-variant">Canales:</dt>
-              <dd className="font-semibold text-on-surface text-right">{activeChannels}</dd>
-            </div>
-            {canales?.email && emailRemitente && (
+            {emailRemitente && (
               <div className="flex justify-between gap-3">
                 <dt className="text-on-surface-variant">Sale desde:</dt>
                 <dd className="font-mono text-on-surface text-right truncate">{emailRemitente}</dd>
@@ -87,7 +74,7 @@ export default function ConfirmSendModal({
             </div>
           </dl>
 
-          {canales?.email && <MailDispatchNotice count={mailCount} />}
+          <MailDispatchNotice count={validCount} />
         </div>
 
         <div className="px-6 py-3.5 border-t border-outline-variant/40 bg-surface-container-low flex items-center justify-end gap-2.5">

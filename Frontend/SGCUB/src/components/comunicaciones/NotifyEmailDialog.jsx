@@ -6,6 +6,7 @@ import { SECONDARY_BUTTON_CLASS, SUBMIT_BUTTON_CLASS } from '../finanzas/formPar
 import { getErrorMessage } from '../personas/format'
 import { LineSkeletons, SkeletonStatus } from '../shared/Skeleton'
 import EmailPreview from './EmailPreview'
+import { emailDetailPath } from './emailRoutes'
 import MailDispatchNotice from './MailDispatchNotice'
 
 const SUBJECT_MAX_LENGTH = 150
@@ -75,7 +76,7 @@ function SentResult({ count, notificationId, onClose }) {
         <span className="material-symbols-outlined text-primary shrink-0" style={{ fontSize: 20 }} aria-hidden="true">schedule</span>
         <span>
           El aviso para <strong>{plural(count, 'socio', 'socios')}</strong> quedó en cola. Podés seguir el avance en el{' '}
-          <Link to={`/comunicaciones/${notificationId}`} className="font-semibold text-primary hover:underline">detalle del envío</Link>.
+          <Link to={emailDetailPath(notificationId)} className="font-semibold text-primary hover:underline">detalle del envío</Link>.
         </span>
       </p>
       <div className="flex justify-end pt-6">
@@ -100,7 +101,7 @@ function useMailContacts(socioIds) {
     }
     getContactosMail(key.split(','))
       .then((data) => active && setContacts(new Map(data.map((contact) => [String(contact.socio_id), contact]))))
-      .catch(() => active && setError('No pudimos revisar los mails de los destinatarios.'))
+      .catch(() => active && setError('No pudimos revisar los emails de los destinatarios.'))
     return () => {
       active = false
     }
@@ -185,7 +186,7 @@ export default function NotifyEmailDialog({
     }
     if (!contacts) {
       return (
-        <SkeletonStatus label="Revisando los mails de los destinatarios..." className="flex flex-col gap-2">
+        <SkeletonStatus label="Revisando los emails de los destinatarios..." className="flex flex-col gap-2">
           <LineSkeletons count={2} className="flex flex-col gap-2" />
         </SkeletonStatus>
       )
@@ -202,7 +203,7 @@ export default function NotifyEmailDialog({
             recipients={reachable}
           />
         ) : (
-          <p className="text-base text-on-surface-variant">{recipients.length === 0 ? emptyText : 'Ninguno de los socios tiene un mail donde avisarle.'}</p>
+          <p className="text-base text-on-surface-variant">{recipients.length === 0 ? emptyText : 'Ninguno de los socios tiene un email donde avisarle.'}</p>
         )}
         {notes.map((note) => (
           <p key={note} className="flex items-start gap-2 px-3 py-2.5 rounded border border-outline-variant/30 text-base text-on-surface-variant">
@@ -215,7 +216,7 @@ export default function NotifyEmailDialog({
             id="notify-email-excluded"
             icon="warning"
             iconClass="text-amber-700"
-            title={`${plural(excluded.length, 'socio', 'socios')} sin mail: no ${excluded.length === 1 ? 'recibirá' : 'recibirán'} el aviso`}
+            title={`${plural(excluded.length, 'socio', 'socios')} sin email: no ${excluded.length === 1 ? 'recibirá' : 'recibirán'} el aviso`}
             toneClass="text-on-surface"
             recipients={excluded}
           />

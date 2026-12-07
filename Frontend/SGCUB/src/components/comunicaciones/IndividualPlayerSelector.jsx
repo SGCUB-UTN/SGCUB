@@ -1,15 +1,9 @@
 import { useMemo, useState } from 'react'
-import { formatDni, formatPhone } from '../personas/format'
+import { formatDni } from '../personas/format'
 import TableSearchInput from '../shared/TableSearchInput'
+import { mailContactOf } from './mailContacts'
 
-export default function IndividualPlayerSelector({
-  socios = [],
-  selectedSocio,
-  onSelectSocio,
-  canales,
-  setCanales,
-  mailContact,
-}) {
+export default function IndividualPlayerSelector({ socios = [], selectedSocio, onSelectSocio, mailContacts }) {
   const [searchQuery, setSearchQuery] = useState('')
 
   const filteredSocios = useMemo(() => {
@@ -25,17 +19,10 @@ export default function IndividualPlayerSelector({
       .slice(0, 8)
   }, [socios, searchQuery])
 
-  const contactEmail = mailContact === undefined ? (selectedSocio?.email?.includes('@') ? selectedSocio.email : '') : mailContact
-  const hasEmail = Boolean(contactEmail)
-  const hasWhatsapp = Boolean(selectedSocio?.telefono && String(selectedSocio.telefono).trim().length > 0)
+  const contactEmail = selectedSocio ? mailContactOf(selectedSocio, mailContacts) : ''
 
   const handleSelect = (socio) => {
-    const socioHasEmail = Boolean(socio?.email && socio.email.includes('@'))
     onSelectSocio(socio)
-    setCanales({
-      email: socioHasEmail,
-      whatsapp: false,
-    })
     setSearchQuery('')
   }
 
@@ -64,8 +51,7 @@ export default function IndividualPlayerSelector({
             </p>
           ) : (
             filteredSocios.map((s) => {
-              const sEmail = Boolean(s.email && s.email.includes('@'))
-              const sPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
+              const hasEmail = Boolean(mailContactOf(s, mailContacts))
               return (
                 <button
                   key={s.socio_id || s.id}
@@ -82,24 +68,12 @@ export default function IndividualPlayerSelector({
                       {s.numero_socio ? ` · Socio #${s.numero_socio}` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
-                        sEmail ? 'bg-primary/10 text-primary' : 'bg-surface-container text-on-surface-variant/60'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">mail</span>
-                      {sEmail ? 'Email' : 'Sin email'}
+                  {!hasEmail && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 shrink-0">
+                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">warning</span>
+                      Sin email
                     </span>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
-                        sPhone ? 'bg-emerald-50 text-emerald-700' : 'bg-surface-container text-on-surface-variant/60'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chat</span>
-                      {sPhone ? 'WhatsApp' : 'Sin tel.'}
-                    </span>
-                  </div>
+                  )}
                 </button>
               )
             })
@@ -135,65 +109,21 @@ export default function IndividualPlayerSelector({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-outline-variant/30">
-            <label
-              className={`flex items-center justify-between gap-3 p-3 rounded-lg border transition-colors ${
-                !hasEmail
-                  ? 'border-outline-variant/30 bg-surface-container/50 opacity-60 cursor-default'
-                  : canales.email
-                    ? 'border-primary bg-primary/8 cursor-pointer'
-                    : 'border-outline-variant/40 bg-surface-container-lowest cursor-pointer'
-              }`}
+          <p className="flex items-center gap-2 pt-3 border-t border-outline-variant/30 text-base">
+            <span
+              className={`material-symbols-outlined text-[20px] shrink-0 ${contactEmail ? 'text-primary' : 'text-amber-700'}`}
+              aria-hidden="true"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <input
-                  type="checkbox"
-                  disabled={!hasEmail}
-                  checked={hasEmail && canales.email}
-                  onChange={() => hasEmail && setCanales((prev) => ({ ...prev, email: !prev.email }))}
-                  className="w-4 h-4 rounded accent-primary cursor-default"
-                />
-                <div className="min-w-0">
-                  <p className="text-base font-semibold text-on-surface">Correo electrónico</p>
-                  <p className="text-sm text-on-surface-variant truncate">
-                    {hasEmail ? contactEmail : 'Sin correo registrado'}
-                  </p>
-                </div>
-              </div>
-              <span className="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">
-                mail
+              {contactEmail ? 'mail' : 'warning'}
+            </span>
+            {contactEmail ? (
+              <span className="min-w-0 truncate text-on-surface">
+                Se envía a <strong className="font-semibold">{contactEmail}</strong>
               </span>
-            </label>
-
-            <div
-              aria-disabled="true"
-              className="flex items-center justify-between gap-3 p-3 rounded-lg border border-outline-variant/30 bg-surface-container/50 opacity-60 cursor-default select-none"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <input
-                  type="checkbox"
-                  disabled
-                  checked={false}
-                  readOnly
-                  className="w-4 h-4 rounded cursor-default"
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-base font-semibold text-on-surface-variant">WhatsApp</p>
-                    <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-xs font-semibold text-on-surface-variant">
-                      No configurado
-                    </span>
-                  </div>
-                  <p className="text-sm text-on-surface-variant truncate">
-                    {hasWhatsapp ? formatPhone(selectedSocio.telefono) : 'Sin teléfono registrado'}
-                  </p>
-                </div>
-              </div>
-              <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0" aria-hidden="true">
-                chat
-              </span>
-            </div>
-          </div>
+            ) : (
+              <span className="text-on-surface">No tiene un email cargado: no puede recibir el comunicado.</span>
+            )}
+          </p>
         </div>
       ) : (
         <div className="py-5 px-4 rounded-lg border border-dashed border-outline-variant/50 text-center text-base text-on-surface-variant">

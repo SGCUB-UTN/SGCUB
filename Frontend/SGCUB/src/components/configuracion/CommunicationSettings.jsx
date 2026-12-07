@@ -35,7 +35,7 @@ const NOTIFICATIONS = [
   {
     field: 'notificar_comprobante_pago',
     label: 'Enviar comprobantes de pago',
-    description: 'Envía por mail el comprobante cada vez que se registra un pago.',
+    description: 'Envía por email el comprobante cada vez que se registra un pago.',
   },
   {
     field: 'notificar_cumpleanos',
@@ -235,7 +235,7 @@ export default function CommunicationSettings({ config }) {
               onChange={(event) => setField('email_firma', event.target.value)}
             />
           </CompactField>
-          <CompactField id="email_limite_diario" label="Límite de mails en 24 horas" error={errors.email_limite_diario}>
+          <CompactField id="email_limite_diario" label="Límite de emails en 24 horas" error={errors.email_limite_diario}>
             <div className="w-28">
               <IntegerInput
                 id="email_limite_diario"
@@ -261,7 +261,7 @@ export default function CommunicationSettings({ config }) {
           </CompactField>
         </div>
         <p className="mt-4 text-sm text-on-surface-variant">
-          Gmail permite hasta 500 mails por día. Los avisos masivos se reparten en varios días para no superar el límite, y la reserva garantiza que los comprobantes de pago salgan siempre.
+          Gmail permite hasta 500 emails por día. Los avisos masivos se reparten en varios días para no superar el límite, y la reserva garantiza que los comprobantes de pago salgan siempre.
         </p>
       </SettingsSection>
 

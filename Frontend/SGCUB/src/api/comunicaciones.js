@@ -8,7 +8,7 @@ export const getComunicacionesKPIs = async () => {
 }
 
 export const getHistorialNotificaciones = async () => {
-  const response = await api.get(`${comunicacionesEndpoint}notificacion/`)
+  const response = await api.get(`${comunicacionesEndpoint}notificacion/`, { params: { canal: 'MAIL' } })
   return response.data
 }
 

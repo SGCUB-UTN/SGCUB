@@ -1,32 +1,11 @@
-import { useState } from 'react'
 import { SecondaryButton } from '../personas/tabs/parts'
-import EmailPreview from './EmailPreview'
 import useDialogFocus from '../shared/useDialogFocus'
+import EmailPreview from './EmailPreview'
 
-export default function PreviewModal({
-  isOpen,
-  onClose,
-  asunto,
-  cuerpo,
-  canales,
-  remitente,
-}) {
-  const [activeTab, setActiveTab] = useState(canales?.email ? 'email' : 'whatsapp')
-
+export default function PreviewModal({ isOpen, onClose, asunto, cuerpo }) {
   const dialogRef = useDialogFocus(isOpen, onClose)
 
   if (!isOpen) return null
-
-  const currentTab =
-    activeTab === 'email' && !canales?.email && canales?.whatsapp
-      ? 'whatsapp'
-      : activeTab === 'whatsapp' && !canales?.whatsapp && canales?.email
-        ? 'email'
-        : activeTab
-
-  const clubNombre = remitente?.club_nombre || 'Club Universitario de Berisso'
-  const nombreRemitente = remitente?.nombre_remitente || clubNombre
-  const firma = (remitente?.firma || '').trim() || nombreRemitente
 
   return (
     <div
@@ -42,7 +21,7 @@ export default function PreviewModal({
               visibility
             </span>
             <h2 id="preview-modal-title" className="text-base font-bold text-on-surface">
-              Vista previa del comunicado
+              Así llega el email
             </h2>
           </div>
           <button
@@ -55,66 +34,8 @@ export default function PreviewModal({
           </button>
         </div>
 
-        <div className="px-6 pt-3 bg-surface-container-low border-b border-outline-variant/40 flex gap-2">
-          {canales?.email && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('email')}
-              className={`px-3.5 py-2 text-base font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
-                currentTab === 'email'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">mail</span>
-              Correo electrónico
-            </button>
-          )}
-          {canales?.whatsapp && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('whatsapp')}
-              className={`px-3.5 py-2 text-base font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
-                currentTab === 'whatsapp'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chat</span>
-              WhatsApp
-            </button>
-          )}
-        </div>
-
         <div className="p-6 overflow-y-auto flex-1 bg-surface-container/30">
-          {currentTab === 'email' ? (
-            <EmailPreview asunto={asunto} cuerpo={cuerpo} />
-          ) : (
-            <div className="max-w-md mx-auto rounded-xl border border-outline-variant/50 bg-surface-container overflow-hidden">
-              <div className="bg-surface-container-high px-4 py-3 flex items-center gap-3 border-b border-outline-variant/40">
-                <img
-                  src="/escudo-sin-fondo.png"
-                  alt=""
-                  className="w-8 h-8 object-contain shrink-0"
-                />
-                <div>
-                  <p className="text-base font-semibold text-on-surface leading-tight">{nombreRemitente}</p>
-                  <p className="text-xs text-on-surface-variant">Secretaría</p>
-                </div>
-              </div>
-              <div className="p-4">
-                <div className="bg-surface-container-lowest rounded-lg p-3.5 border border-outline-variant/30 text-sm text-on-surface space-y-2">
-                  {asunto && <p className="font-bold">*{asunto}*</p>}
-                  <p className="whitespace-pre-wrap leading-relaxed">
-                    {cuerpo || '(El cuerpo del mensaje está vacío)'}
-                  </p>
-                  <p className="pt-1.5 border-t border-outline-variant/30 text-xs text-on-surface-variant whitespace-pre-wrap">
-                    — {firma}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+          <EmailPreview asunto={asunto} cuerpo={cuerpo} />
         </div>
 
         <div className="px-6 py-3.5 border-t border-outline-variant/40 bg-surface-container-low flex justify-end">

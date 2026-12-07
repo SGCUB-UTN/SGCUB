@@ -7,6 +7,7 @@ import SectionHeading from '../shared/SectionHeading'
 import { HeadingSkeleton, SkeletonBlock, SkeletonStatus } from '../shared/Skeleton'
 import { TONOS_BADGE } from '../shared/statusTones'
 import { formatPauseEnd, waitingForQuota } from '../comunicaciones/mailOutlook'
+import { EMAIL_PATH } from '../comunicaciones/emailRoutes'
 
 const TONES = {
   error: { icon: 'error', iconClass: 'text-error', badge: TONOS_BADGE.error },
@@ -85,17 +86,17 @@ function generationRow(generation) {
 }
 
 function mailRow(failures, queue) {
-  const base = { key: 'mails', title: 'Envío automático de mails', to: '/comunicaciones' }
+  const base = { key: 'mails', title: 'Envío automático de emails', to: EMAIL_PATH }
   if (queue?.pausado_hasta) {
     return {
       ...base,
-      description: `El envío está pausado hasta el ${formatPauseEnd(queue.pausado_hasta)}. ${(queue.motivo_pausa || '').replace(/([^.])$/, '$1.')} Los mails quedan en cola y salen cuando se reanude.`,
+      description: `El envío está pausado hasta el ${formatPauseEnd(queue.pausado_hasta)}. ${(queue.motivo_pausa || '').replace(/([^.])$/, '$1.')} Los emails quedan en cola y salen cuando se reanude.`,
       tone: 'error',
       status: 'Pausado',
     }
   }
   if (failures.count > 0) {
-    const plural = failures.count === 1 ? 'mail automático no se pudo enviar' : 'mails automáticos no se pudieron enviar'
+    const plural = failures.count === 1 ? 'email automático no se pudo enviar' : 'emails automáticos no se pudieron enviar'
     return {
       ...base,
       description: `${formatCount(failures.count)} ${plural} en los últimos ${failures.days} días. Último fallo: ${formatDateTime(failures.last_failure_at)}.`,
@@ -107,7 +108,7 @@ function mailRow(failures, queue) {
   if (waiting > 0) {
     return {
       ...base,
-      description: `${formatCount(waiting)} ${waiting === 1 ? 'mail espera' : 'mails esperan'} a que se libere el cupo de las últimas 24 horas. Salen solos, no hace falta hacer nada.`,
+      description: `${formatCount(waiting)} ${waiting === 1 ? 'email espera' : 'emails esperan'} a que se libere el cupo de las últimas 24 horas. Salen solos, no hace falta hacer nada.`,
       tone: 'neutral',
       status: 'Esperando cupo',
     }

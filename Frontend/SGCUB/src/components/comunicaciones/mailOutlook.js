@@ -19,7 +19,7 @@ export const mailOutlook = (cupo, count) => {
     return {
       tone: 'error',
       icon: 'pause_circle',
-      text: `El envío de mails está pausado hasta el ${formatPauseEnd(cupo.pausado_hasta)}. Estos mails quedan en cola y salen cuando se reanude.`,
+      text: `El envío de emails está pausado hasta el ${formatPauseEnd(cupo.pausado_hasta)}. Estos emails quedan en cola y salen cuando se reanude.`,
     }
   }
   const byPriority = cupo.pendientes_por_prioridad ?? {}
@@ -30,7 +30,7 @@ export const mailOutlook = (cupo, count) => {
       tone: 'info',
       icon: 'schedule',
       text: ahead > 0
-        ? `Salen en los próximos minutos, después de ${plural(ahead, 'mail que ya está', 'mails que ya están')} en cola.`
+        ? `Salen en los próximos minutos, después de ${plural(ahead, 'email que ya está', 'emails que ya están')} en cola.`
         : 'Salen en los próximos minutos.',
     }
   }
@@ -38,7 +38,7 @@ export const mailOutlook = (cupo, count) => {
     return {
       tone: 'alerta',
       icon: 'hourglass_top',
-      text: 'No queda cupo de mails por hoy: estos mails salen a medida que se libere el cupo de las últimas 24 horas.',
+      text: 'No queda cupo de emails por hoy: estos emails salen a medida que se libere el cupo de las últimas 24 horas.',
     }
   }
   return {

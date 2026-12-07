@@ -144,7 +144,7 @@ export default function ClubSettings({ config }) {
       <SettingsSection
         icon="apartment"
         title="Identificación"
-        description="Aparece en los comprobantes, los reportes en PDF y el encabezado de los mails."
+        description="Aparece en los comprobantes, los reportes en PDF y el encabezado de los emails."
       >
         <div className="flex flex-wrap items-start gap-6">
           <CompactField id="club_nombre" label="Nombre del club" error={errors.club_nombre} className="w-full sm:w-80">

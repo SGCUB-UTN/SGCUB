@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { EMAIL_PATH } from '../components/comunicaciones/emailRoutes'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getNotificacionById } from '../api/comunicaciones'
-import { formatDni, formatPhone } from '../components/personas/format'
+import { formatDni } from '../components/personas/format'
 import { SecondaryButton } from '../components/personas/tabs/parts'
 import DataTable from '../components/shared/DataTable'
 import PageHeader from '../components/shared/PageHeader'
@@ -97,7 +98,7 @@ export default function NotificacionDetail() {
   const envios = useMemo(() => notificacion?.envios || [], [notificacion])
 
   const metrics = useMemo(
-    () => ({ ...deliveryCounts(envios), canales: [...new Set(envios.map((e) => e.canal))] }),
+    () => deliveryCounts(envios),
     [envios]
   )
 
@@ -120,8 +121,7 @@ export default function NotificacionDetail() {
       return (
         (e.socio_nombre || '').toLowerCase().includes(q) ||
         (e.socio_dni || '').toLowerCase().includes(q) ||
-        (e.destinatario_contacto || '').toLowerCase().includes(q) ||
-        (e.canal || '').toLowerCase().includes(q)
+        (e.destinatario_contacto || '').toLowerCase().includes(q)
       )
     })
   }, [envios, tab, search])
@@ -135,7 +135,8 @@ export default function NotificacionDetail() {
       <div className="flex flex-col gap-5">
         <PageHeader
           breadcrumb={[
-            { label: 'Comunicaciones', to: '/comunicaciones' },
+            { label: 'Comunicaciones' },
+            { label: 'Email', to: EMAIL_PATH },
             { label: 'Cargando...' },
           ]}
           title="Detalle de notificación"
@@ -165,13 +166,14 @@ export default function NotificacionDetail() {
       <div className="flex flex-col gap-5">
         <PageHeader
           breadcrumb={[
-            { label: 'Comunicaciones', to: '/comunicaciones' },
+            { label: 'Comunicaciones' },
+            { label: 'Email', to: EMAIL_PATH },
             { label: 'Error' },
           ]}
           title="Notificación no encontrada"
           actions={
-            <SecondaryButton icon="arrow_back" onClick={() => navigate('/comunicaciones')}>
-              Volver al historial
+            <SecondaryButton icon="arrow_back" onClick={() => navigate(EMAIL_PATH)}>
+              Volver a Email
             </SecondaryButton>
           }
         />
@@ -190,7 +192,8 @@ export default function NotificacionDetail() {
     <div className="flex flex-col gap-5">
       <PageHeader
         breadcrumb={[
-          { label: 'Comunicaciones', to: '/comunicaciones' },
+          { label: 'Comunicaciones' },
+          { label: 'Email', to: EMAIL_PATH },
           { label: `Comunicado #${notificacion.id}` },
         ]}
         title={notificacion.asunto || notificacion.titulo || `Comunicado #${notificacion.id}`}
@@ -199,9 +202,9 @@ export default function NotificacionDetail() {
           <SecondaryButton
             type="button"
             icon="arrow_back"
-            onClick={() => navigate('/comunicaciones')}
+            onClick={() => navigate(EMAIL_PATH)}
           >
-            Volver al historial
+            Volver a Email
           </SecondaryButton>
         }
       />
@@ -249,7 +252,7 @@ export default function NotificacionDetail() {
             {inQueue && (
               <p className="flex items-start gap-2 rounded-md bg-primary-fixed/30 px-3 py-2 text-on-surface">
                 <span className="material-symbols-outlined text-primary shrink-0" style={{ fontSize: 20 }} aria-hidden="true">schedule</span>
-                <span>Los mails salen de a tandas según el cupo diario de Gmail. Esta página se actualiza sola.</span>
+                <span>Los emails salen de a tandas según el cupo diario de Gmail. Esta página se actualiza sola.</span>
               </p>
             )}
             <SummaryRow label="Estado">
@@ -272,28 +275,14 @@ export default function NotificacionDetail() {
                 <span className="font-bold text-primary tabular-nums">{metrics.enCola}</span>
               </SummaryRow>
             )}
-            <SummaryRow label="Fallidos">
+            <SummaryRow label="Fallidos" last={metrics.cancelados === 0}>
               <span className={`font-bold tabular-nums ${metrics.fallidos > 0 ? 'text-error' : 'text-on-surface'}`}>{metrics.fallidos}</span>
             </SummaryRow>
             {metrics.cancelados > 0 && (
-              <SummaryRow label="Cancelados">
+              <SummaryRow label="Cancelados" last>
                 <span className="font-bold text-on-surface tabular-nums">{metrics.cancelados}</span>
               </SummaryRow>
             )}
-            <SummaryRow label="Canales" last>
-              <div className="flex items-center gap-1.5">
-                {metrics.canales.includes('MAIL') && (
-                  <span className="px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold text-xs">
-                    Email
-                  </span>
-                )}
-                {metrics.canales.includes('WHATSAPP') && (
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-xs">
-                    WhatsApp
-                  </span>
-                )}
-              </div>
-            </SummaryRow>
           </div>
         </section>
       </div>
@@ -332,15 +321,14 @@ export default function NotificacionDetail() {
           headers={
             <>
               <th scope="col" className="py-3 px-4">Destinatario</th>
-              <th scope="col" className="py-3 px-4">Canal</th>
-              <th scope="col" className="py-3 px-4">Contacto</th>
+              <th scope="col" className="py-3 px-4">Email</th>
               <th scope="col" className="py-3 px-4">Estado</th>
               <th scope="col" className="py-3 px-4">Detalle</th>
             </>
           }
         >
           <TableMessageRow
-            colSpan={5}
+            colSpan={4}
             isEmpty={paginatedEnvios.length === 0}
             emptyText={
               envios.length === 0
@@ -350,11 +338,7 @@ export default function NotificacionDetail() {
           />
 
           {paginatedEnvios.map((envio) => {
-            const isMail = envio.canal === 'MAIL'
-            const contactoRaw = envio.destinatario_contacto || ''
-            const contactoDisplay = isMail
-              ? contactoRaw || 'Sin correo registrado'
-              : formatPhone(contactoRaw) || 'Sin teléfono'
+            const contactoDisplay = envio.destinatario_contacto || 'Sin email'
 
             const envioBadge = stateBadge(DELIVERY_BADGES, envio.estado)
             const detail = deliveryDetail(envio)
@@ -378,19 +362,6 @@ export default function NotificacionDetail() {
                     {envio.socio_dni ? `DNI ${formatDni(envio.socio_dni)}` : ''}
                     {envio.socio_numero ? ` · Socio #${envio.socio_numero}` : ''}
                   </p>
-                </td>
-                <td className="py-3 px-4 whitespace-nowrap">
-                  {isMail ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 text-primary text-xs font-medium">
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">mail</span>
-                      Email
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-xs font-medium">
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chat</span>
-                      WhatsApp
-                    </span>
-                  )}
                 </td>
                 <td className="py-3 px-4 text-sm font-mono text-on-surface">
                   {contactoDisplay}

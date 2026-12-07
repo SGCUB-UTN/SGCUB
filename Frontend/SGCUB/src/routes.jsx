@@ -38,6 +38,9 @@ import RecategorizacionRevision from './pages/RecategorizacionRevision'
 import Configuracion from './pages/Configuracion'
 import Auditoria from './pages/Auditoria'
 import NotFound from './pages/NotFound'
+import { EMAIL_NEW_PATH, EMAIL_PATH } from './components/comunicaciones/emailRoutes'
+import LegacyNotificationRedirect from './components/comunicaciones/LegacyNotificationRedirect'
+
 export const router = createBrowserRouter([
   {
     path: '/login',
@@ -169,20 +172,32 @@ export const router = createBrowserRouter([
             element: <DocumentacionDashboard />,
           },
           {
-            path: 'comunicaciones',
+            path: 'comunicaciones/email',
             element: <HistorialComunicaciones />,
           },
           {
-            path: 'comunicaciones/nuevo',
+            path: 'comunicaciones/email/nuevo',
             element: <Comunicaciones />,
           },
           {
-            path: 'comunicaciones/:id',
+            path: 'comunicaciones/email/:id',
             element: <NotificacionDetail />,
           },
           {
+            path: 'comunicaciones',
+            element: <Navigate to={EMAIL_PATH} replace />,
+          },
+          {
             path: 'comunicaciones/historial',
-            element: <Navigate to="/comunicaciones" replace />,
+            element: <Navigate to={EMAIL_PATH} replace />,
+          },
+          {
+            path: 'comunicaciones/nuevo',
+            element: <Navigate to={EMAIL_NEW_PATH} replace />,
+          },
+          {
+            path: 'comunicaciones/:id',
+            element: <LegacyNotificationRedirect />,
           },
           {
             path: 'administracion',

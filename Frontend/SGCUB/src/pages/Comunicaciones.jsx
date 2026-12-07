@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { EMAIL_PATH } from '../components/comunicaciones/emailRoutes'
+import { mailContactOf, mailContactsMap } from '../components/comunicaciones/mailContacts'
 import { getCategorias } from '../api/categorias'
 import { getComunicacionesKPIs, getContactosMail, postEnviarNotificacion } from '../api/comunicaciones'
 import { getJugadores } from '../api/jugadores'
 import { getSocios } from '../api/socios'
-import CanalesSelector from '../components/comunicaciones/CanalesSelector'
 import ConfirmSendModal from '../components/comunicaciones/ConfirmSendModal'
 import CoverageAlerts from '../components/comunicaciones/CoverageAlerts'
 import ExcludedListModal from '../components/comunicaciones/ExcludedListModal'
@@ -18,11 +19,6 @@ import PageHeader from '../components/shared/PageHeader'
 import { PANEL_BODY_CLASS, PANEL_CLASS } from '../components/shared/panel'
 import SectionHeading from '../components/shared/SectionHeading'
 import { HeadingSkeleton, LineSkeletons, SkeletonStatus } from '../components/shared/Skeleton'
-
-const hasMailContact = (socio, mailContacts) =>
-  mailContacts
-    ? Boolean(mailContacts.get(String(socio.socio_id || socio.id)))
-    : Boolean(socio.email && socio.email.includes('@'))
 
 function NuevoEnvioSkeleton() {
   return (
@@ -54,7 +50,6 @@ export default function Comunicaciones() {
   const [jugadores, setJugadores] = useState([])
 
   const [scope, setScope] = useState('segmentada')
-  const [canales, setCanales] = useState({ email: true, whatsapp: false })
   const [selectedCategoryIds, setSelectedCategoryIds] = useState([])
   const [selectedSocio, setSelectedSocio] = useState(null)
 
@@ -92,7 +87,7 @@ export default function Comunicaciones() {
           setJugadores(jugRes.value)
         }
         if (contactsRes.status === 'fulfilled' && Array.isArray(contactsRes.value)) {
-          setMailContacts(new Map(contactsRes.value.map((contact) => [String(contact.socio_id), contact.email])))
+          setMailContacts(mailContactsMap(contactsRes.value))
         }
       } finally {
         setIsLoading(false)
@@ -168,39 +163,21 @@ export default function Comunicaciones() {
     return []
   }, [scope, selectedSocio, activeSocios, selectedCategoryIds, categorySociosMap])
 
-  // Cobertura y exclusiones según los canales elegidos
   const coverage = useMemo(() => {
-    let emailReachable = 0
-    let whatsappReachable = 0
     const reachable = []
     const excluded = []
-
     targetSocios.forEach((s) => {
-      const hasEmail = hasMailContact(s, mailContacts)
-      const hasPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
-      if (hasEmail) emailReachable += 1
-      if (hasPhone) whatsappReachable += 1
-
-      const canReceiveEmail = canales.email && hasEmail
-      const canReceiveWhatsapp = canales.whatsapp && hasPhone
-
-      if (canReceiveEmail || canReceiveWhatsapp) {
-        reachable.push(s)
-      } else {
-        excluded.push(s)
-      }
+      if (mailContactOf(s, mailContacts)) reachable.push(s)
+      else excluded.push(s)
     })
-
     return {
       totalCount: targetSocios.length,
       validCount: reachable.length,
       excludedCount: excluded.length,
-      emailReachable,
-      whatsappReachable,
       reachableSocios: reachable,
       excludedSocios: excluded,
     }
-  }, [targetSocios, canales, mailContacts])
+  }, [targetSocios, mailContacts])
 
   const handleToggleCategory = (catId) => {
     setValidationError('')
@@ -234,10 +211,6 @@ export default function Comunicaciones() {
   }
 
   const validateBeforeAction = () => {
-    if (!canales.email && !canales.whatsapp) {
-      setValidationError('Seleccioná al menos un canal de envío (Correo electrónico o WhatsApp).')
-      return false
-    }
     if (scope === 'individual' && !selectedSocio) {
       setValidationError('Seleccioná un socio destinatario para el envío individual.')
       return false
@@ -248,7 +221,7 @@ export default function Comunicaciones() {
     }
     if (coverage.validCount === 0) {
       setValidationError(
-        'Ninguno de los destinatarios seleccionados posee datos de contacto válidos para el canal elegido.'
+        'Ninguno de los destinatarios seleccionados tiene un email cargado.'
       )
       return false
     }
@@ -265,10 +238,6 @@ export default function Comunicaciones() {
   }
 
   const handleOpenPreview = () => {
-    if (!canales.email && !canales.whatsapp) {
-      setValidationError('Seleccioná al menos un canal para visualizar la vista previa.')
-      return
-    }
     setValidationError('')
     setIsPreviewOpen(true)
   }
@@ -283,19 +252,10 @@ export default function Comunicaciones() {
     setIsSending(true)
     setValidationError('')
     try {
-      const enviosList = []
-      coverage.reachableSocios.forEach((s) => {
-        const socioId = s.socio_id || s.id
-        if (!socioId) return
-        const hasEmail = hasMailContact(s, mailContacts)
-        const hasPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
-        if (canales.email && hasEmail) {
-          enviosList.push({ socio: socioId, canal: 'MAIL', estado: 'PROGRAMADA' })
-        }
-        if (canales.whatsapp && hasPhone) {
-          enviosList.push({ socio: socioId, canal: 'WHATSAPP', estado: 'ENVIADA' })
-        }
-      })
+      const enviosList = coverage.reachableSocios
+        .map((s) => s.socio_id || s.id)
+        .filter(Boolean)
+        .map((socioId) => ({ socio: socioId, canal: 'MAIL', estado: 'PROGRAMADA' }))
 
       const created = await postEnviarNotificacion({
         titulo: asunto.trim(),
@@ -305,7 +265,7 @@ export default function Comunicaciones() {
       })
 
       setIsConfirmOpen(false)
-      navigate('/comunicaciones', { state: { flashResult: created } })
+      navigate(EMAIL_PATH, { state: { flashResult: created } })
     } catch (err) {
       const detail =
         err?.response?.data?.detail ||
@@ -322,18 +282,19 @@ export default function Comunicaciones() {
     <div className="flex flex-col gap-5">
       <PageHeader
         breadcrumb={[
-          { label: 'Comunicaciones', to: '/comunicaciones' },
+          { label: 'Comunicaciones' },
+          { label: 'Email', to: EMAIL_PATH },
           { label: 'Nuevo envío' },
         ]}
         title="Nuevo envío"
-        subtitle="Seleccioná los destinatarios y canales para redactar y enviar un comunicado oficial."
+        subtitle="Elegí los destinatarios y redactá el comunicado que reciben por email."
         actions={
           <SecondaryButton
             type="button"
             icon="arrow_back"
-            onClick={() => navigate('/comunicaciones')}
+            onClick={() => navigate(EMAIL_PATH)}
           >
-            Volver al panel
+            Volver a Email
           </SecondaryButton>
         }
       />
@@ -346,7 +307,7 @@ export default function Comunicaciones() {
             <SectionHeading
               id="destinatarios-heading"
               icon="group"
-              title="1. Destinatarios y canales de envío"
+              title="1. Destinatarios"
             />
             <div className={`${PANEL_BODY_CLASS} flex flex-col gap-5`}>
               <ScopeSelector
@@ -365,13 +326,7 @@ export default function Comunicaciones() {
                     setValidationError('')
                     setSelectedSocio(socio)
                   }}
-                  canales={canales}
-                  setCanales={setCanales}
-                  mailContact={
-                    selectedSocio && mailContacts
-                      ? mailContacts.get(String(selectedSocio.socio_id || selectedSocio.id)) || ''
-                      : undefined
-                  }
+                  mailContacts={mailContacts}
                 />
               )}
 
@@ -386,24 +341,10 @@ export default function Comunicaciones() {
                 />
               )}
 
-              {scope !== 'individual' && (
-                <CanalesSelector
-                  canales={canales}
-                  setCanales={(updater) => {
-                    setValidationError('')
-                    setCanales(updater)
-                  }}
-                  remitente={remitente}
-                />
-              )}
-
               <CoverageAlerts
                 validCount={coverage.validCount}
                 totalCount={coverage.totalCount}
                 excludedCount={coverage.excludedCount}
-                emailReachable={coverage.emailReachable}
-                whatsappReachable={coverage.whatsappReachable}
-                canales={canales}
                 onOpenExcluded={
                   coverage.excludedCount > 0 ? () => setIsExcludedOpen(true) : undefined
                 }
@@ -444,8 +385,6 @@ export default function Comunicaciones() {
         onClose={() => setIsPreviewOpen(false)}
         asunto={asunto}
         cuerpo={cuerpo}
-        canales={canales}
-        remitente={remitente}
       />
 
       <ConfirmSendModal
@@ -454,9 +393,7 @@ export default function Comunicaciones() {
         onConfirm={handleConfirmSend}
         isSending={isSending}
         asunto={asunto}
-        canales={canales}
         validCount={coverage.validCount}
-        mailCount={coverage.emailReachable}
         scopeText={getScopeText()}
         remitente={remitente}
       />
@@ -465,6 +402,8 @@ export default function Comunicaciones() {
         isOpen={isExcludedOpen}
         onClose={() => setIsExcludedOpen(false)}
         excludedList={coverage.excludedSocios}
+        title="Socios sin email"
+        description="No reciben este comunicado. Cargá el email en la ficha de cada socio."
       />
     </div>
   )

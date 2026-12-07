@@ -40,9 +40,9 @@ const formatSentAt = (iso) =>
 
 const failureReason = (detail) => {
   const text = detail || ''
-  if (/5\.1\.1|does not exist|no existe/i.test(text)) return 'La dirección de mail no existe. Corregila en la ficha del socio.'
-  if (text.startsWith('Falló después de')) return 'No se pudo enviar después de varios intentos. Revisá la dirección de mail.'
-  if (/^\d{3} /.test(text)) return 'El servidor de mail rechazó el envío.'
+  if (/5\.1\.1|does not exist|no existe/i.test(text)) return 'La dirección de email no existe. Corregila en la ficha del socio.'
+  if (text.startsWith('Falló después de')) return 'No se pudo enviar después de varios intentos. Revisá la dirección de email.'
+  if (/^\d{3} /.test(text)) return 'El servidor de email rechazó el envío.'
   return text || 'No se pudo enviar.'
 }
 
@@ -52,7 +52,7 @@ export const deliveryDetail = (envio) => {
   }
   if (envio.estado === 'PROGRAMADA') {
     return {
-      text: envio.intentos > 0 ? 'Hubo un problema temporal con el servidor de mail. Se vuelve a intentar solo.' : 'Sale en el próximo despacho.',
+      text: envio.intentos > 0 ? 'Hubo un problema temporal con el servidor de email. Se vuelve a intentar solo.' : 'Sale en el próximo despacho.',
       tone: 'muted',
     }
   }

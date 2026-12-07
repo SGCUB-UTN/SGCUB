@@ -4,6 +4,8 @@ import { getComunicacionesKPIs, getContactosMail, getHistorialNotificaciones } f
 import { getSocios } from '../api/socios'
 import ComunicacionesKPIs from '../components/comunicaciones/ComunicacionesKPIs'
 import { deliveryBreakdown, deliveryCounts } from '../components/comunicaciones/deliveryStates'
+import { EMAIL_NEW_PATH, emailDetailPath } from '../components/comunicaciones/emailRoutes'
+import { mailContactsMap } from '../components/comunicaciones/mailContacts'
 import ExcludedListModal from '../components/comunicaciones/ExcludedListModal'
 import HistorialComunicacionesTable from '../components/comunicaciones/HistorialComunicacionesTable'
 import { PrimaryButton, SecondaryButton } from '../components/personas/tabs/parts'
@@ -63,7 +65,7 @@ function flashSummary(notificacion) {
       tone: 'info',
       icon: 'schedule',
       title: `"${subject}" quedó en cola para ${counts.enCola} ${counts.enCola === 1 ? 'destinatario' : 'destinatarios'}`,
-      detail: `Los mails salen de a tandas según el cupo diario de Gmail.${counts.fallidos > 0 ? ` ${counts.fallidos} sin mail válido no se van a enviar.` : ''}`,
+      detail: `Los emails salen de a tandas según el cupo diario de Gmail.${counts.fallidos > 0 ? ` ${counts.fallidos} sin email válido no se van a enviar.` : ''}`,
     }
   }
   if (counts.enviados === 0) {
@@ -107,7 +109,7 @@ export default function HistorialComunicaciones() {
         setSocios(sociosRes.value)
       }
       if (contactsRes.status === 'fulfilled' && Array.isArray(contactsRes.value)) {
-        setMailContacts(new Map(contactsRes.value.map((contact) => [String(contact.socio_id), contact.email])))
+        setMailContacts(mailContactsMap(contactsRes.value))
       }
       if (kpisRes.status === 'rejected' && notifRes.status === 'rejected') {
         setError('No se pudo cargar la información del panel de comunicaciones.')
@@ -135,13 +137,13 @@ export default function HistorialComunicaciones() {
   const computedKpis = useMemo(() => {
     if (kpis) return kpis
     const totalNotif = notificaciones.length
-    const mails = notificaciones.flatMap((n) => n.envios || []).filter((e) => e.canal === 'MAIL')
+    const emails = notificaciones.flatMap((n) => n.envios || []).filter((e) => e.canal === 'MAIL')
     return {
       envios_mes: totalNotif,
       notificaciones_totales: totalNotif,
       por_canal: {
-        mail_enviados: mails.filter((e) => e.estado === 'ENVIADA').length,
-        mail_fallidos: mails.filter((e) => e.estado === 'FALLIDA').length,
+        mail_enviados: emails.filter((e) => e.estado === 'ENVIADA').length,
+        mail_fallidos: emails.filter((e) => e.estado === 'FALLIDA').length,
       },
       cobertura: { sin_email: sociosSinEmail.length },
     }
@@ -152,14 +154,14 @@ export default function HistorialComunicaciones() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        breadcrumb={[{ label: 'Comunicaciones' }, { label: 'Panel e historial' }]}
-        title="Comunicaciones"
-        subtitle="Resumen de envíos institucionales, cobertura de contacto del padrón e historial de notificaciones."
+        breadcrumb={[{ label: 'Comunicaciones' }, { label: 'Email' }]}
+        title="Email"
+        subtitle="Estado de los envíos por email, cupo diario e historial de comunicados."
         actions={
           <PrimaryButton
             type="button"
             icon="send"
-            onClick={() => navigate('/comunicaciones/nuevo')}
+            onClick={() => navigate(EMAIL_NEW_PATH)}
           >
             Nuevo envío
           </PrimaryButton>
@@ -184,7 +186,7 @@ export default function HistorialComunicaciones() {
             <SecondaryButton
               type="button"
               icon="visibility"
-              onClick={() => navigate(`/comunicaciones/${flashResult.id}`)}
+              onClick={() => navigate(emailDetailPath(flashResult.id))}
             >
               Ver detalle
             </SecondaryButton>
@@ -219,7 +221,7 @@ export default function HistorialComunicaciones() {
           />
           <HistorialComunicacionesTable
             notificaciones={notificaciones}
-            onViewDetail={(notif) => navigate(`/comunicaciones/${notif.id}`)}
+            onViewDetail={(notif) => navigate(emailDetailPath(notif.id))}
           />
         </>
       )}
@@ -229,7 +231,7 @@ export default function HistorialComunicaciones() {
         onClose={() => setIsExcludedOpen(false)}
         excludedList={sociosSinEmail}
         title="Socios activos sin email"
-        description="No reciben los avisos por mail. Cargá el email en la ficha de cada socio."
+        description="No reciben los avisos por email. Cargá el email en la ficha de cada socio."
       />
     </div>
   )
