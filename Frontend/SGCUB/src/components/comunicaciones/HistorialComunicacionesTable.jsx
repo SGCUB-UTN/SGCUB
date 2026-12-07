@@ -32,7 +32,14 @@ function formatFechaHora(iso) {
   return `${fecha} ${hora}`
 }
 
-export default function HistorialComunicacionesTable({ notificaciones = [], onViewDetail, onQueueChanged }) {
+export default function HistorialComunicacionesTable({
+  notificaciones = [],
+  isLoading = false,
+  loadError = false,
+  onRetry,
+  onViewDetail,
+  onQueueChanged,
+}) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('TODAS')
   const [origenFilter, setOrigenFilter] = useState('')
@@ -153,7 +160,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
       <TableTabs
         id="historial-comunicaciones-tabs"
         label="Filtrar notificaciones por estado"
-        options={tabOptions}
+        options={loadError ? tabOptions.map((option) => ({ ...option, count: null })) : tabOptions}
         value={statusFilter}
         onChange={(id) => {
           setStatusFilter(id)
@@ -178,14 +185,19 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
       >
         <TableMessageRow
           colSpan={canCancel ? 5 : 4}
-          isEmpty={paginated.length === 0}
+          isLoading={isLoading}
+          isEmpty={loadError || paginated.length === 0}
+          error={loadError}
+          loadingText="Cargando el historial de emails..."
+          errorText="No se pudo cargar el historial de emails."
+          onRetry={onRetry}
           emptyText={
             notificaciones.length === 0
               ? 'Todavía no se envió ningún comunicado.'
               : 'No se encontraron notificaciones con los filtros aplicados.'
           }
         />
-        {paginated.map((notif) => {
+        {!isLoading && !loadError && paginated.map((notif) => {
           const counts = deliveryCounts(notif.envios || [])
           const badge = stateBadge(NOTIFICATION_BADGES, notif.estado)
           const partialFailures = notif.estado !== 'FALLIDA' && counts.fallidos > 0
@@ -247,7 +259,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
         })}
       </DataTable>
 
-      {sorted.length > 0 && (
+      {!isLoading && !loadError && sorted.length > 0 && (
         <TablePagination
           page={currentPage}
           totalPages={totalPages}

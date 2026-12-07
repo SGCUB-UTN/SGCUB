@@ -83,6 +83,8 @@ export default function HistorialComunicaciones() {
   const [error, setError] = useState('')
   const [kpis, setKpis] = useState(null)
   const [notificaciones, setNotificaciones] = useState([])
+  const [historyError, setHistoryError] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
   const [socios, setSocios] = useState([])
   const [mailContacts, setMailContacts] = useState(null)
   const [isExcludedOpen, setIsExcludedOpen] = useState(false)
@@ -102,7 +104,9 @@ export default function HistorialComunicaciones() {
       if (kpisRes.status === 'fulfilled') {
         setKpis(kpisRes.value)
       }
-      if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)) {
+      const historyLoaded = notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)
+      setHistoryError(!historyLoaded)
+      if (historyLoaded) {
         setNotificaciones(notifRes.value)
       }
       if (sociosRes.status === 'fulfilled' && Array.isArray(sociosRes.value)) {
@@ -125,16 +129,28 @@ export default function HistorialComunicaciones() {
     fetchDashboardData()
   }, [fetchDashboardData])
 
+  const retryHistory = useCallback(async () => {
+    setHistoryLoading(true)
+    try {
+      const data = await getHistorialNotificaciones()
+      if (!Array.isArray(data)) throw new Error('Respuesta inválida')
+      setNotificaciones(data)
+      setHistoryError(false)
+    } catch {
+      setHistoryError(true)
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [])
+
   const handleQueueChanged = useCallback((updated) => {
     getComunicacionesKPIs().then(setKpis).catch(() => {})
     if (updated) {
       setNotificaciones((current) => current.map((notif) => (notif.id === updated.id ? updated : notif)))
       return
     }
-    getHistorialNotificaciones()
-      .then((data) => Array.isArray(data) && setNotificaciones(data))
-      .catch(() => {})
-  }, [])
+    retryHistory()
+  }, [retryHistory])
 
   const sociosSinEmail = useMemo(() => {
     return socios.filter((s) => {
@@ -232,6 +248,9 @@ export default function HistorialComunicaciones() {
           />
           <HistorialComunicacionesTable
             notificaciones={notificaciones}
+            isLoading={historyLoading}
+            loadError={historyError}
+            onRetry={retryHistory}
             onViewDetail={(notif) => navigate(emailDetailPath(notif.id))}
             onQueueChanged={handleQueueChanged}
           />
