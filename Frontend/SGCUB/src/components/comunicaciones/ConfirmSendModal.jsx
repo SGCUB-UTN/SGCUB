@@ -10,7 +10,6 @@ export default function ConfirmSendModal({
   validCount,
   scopeText,
   remitente,
-  copiaSecretaria,
 }) {
   if (!isOpen) return null
 
@@ -75,12 +74,6 @@ export default function ConfirmSendModal({
               <div className="flex justify-between gap-3">
                 <dt className="text-on-surface-variant">Remitente SMTP:</dt>
                 <dd className="font-mono text-on-surface text-right truncate">{emailRemitente}</dd>
-              </div>
-            )}
-            {copiaSecretaria && (
-              <div className="flex justify-between gap-3">
-                <dt className="text-on-surface-variant">Copia a secretaría:</dt>
-                <dd className="font-semibold text-on-surface text-right">Sí</dd>
               </div>
             )}
             <div className="pt-2 border-t border-outline-variant/30">

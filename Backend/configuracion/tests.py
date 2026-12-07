@@ -20,7 +20,7 @@ from django.utils import timezone
 from django_q.models import Schedule
 from rest_framework.test import APITestCase
 
-from comunicaciones.services import enviar_email_individual
+from comunicaciones.services import build_email_message
 from documental.models import TipoDocumento
 from finanzas.delinquency import delinquency_report
 from finanzas.delinquency_pdf import render_delinquency_pdf
@@ -356,7 +356,7 @@ class AplicacionDeLaConfiguracionTests(APITestCase):
         self.configuracion.club_email = "info@cub.org.ar"
         self.configuracion.save()
 
-        enviar_email_individual("socio@example.com", "Aviso", "Hola")
+        build_email_message("socio@example.com", "Aviso", "Hola").send()
 
         mensaje = mail.outbox[0]
         self.assertTrue(mensaje.from_email.startswith("Tesoreria CUB <"))

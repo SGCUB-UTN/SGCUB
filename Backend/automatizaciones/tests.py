@@ -117,7 +117,7 @@ class AutomatizacionesApiTests(APITestCase):
         ):
             scheduler(broker=Mock())
 
-        enqueue_task.assert_not_called()
+        self.assertNotIn(self.schedule.func, [call.args[0] for call in enqueue_task.call_args_list])
 
     def test_solo_se_puede_modificar_el_estado(self):
         self.client.force_authenticate(self.administrador)

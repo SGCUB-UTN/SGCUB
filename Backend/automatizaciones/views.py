@@ -9,6 +9,7 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from comunicaciones.mail_queue import DISPATCH_TASK
 from padron.models import ActualizacionCategoriasEjecucion, RecategorizacionEjecucion, RecategorizacionResultado
 from padron.serializers import JugadorSerializer
 from padron.services import (
@@ -67,7 +68,7 @@ CHANGE_KEYS_BY_FUNC = {
 @extend_schema(tags=["Automatizaciones"])
 @api_view(["GET"])
 def automatizacion_list(request):
-    schedules = Schedule.objects.order_by("pk")
+    schedules = Schedule.objects.exclude(func=DISPATCH_TASK).order_by("pk")
     return Response([_serialize_schedule(schedule) for schedule in schedules])
 
 
@@ -98,7 +99,7 @@ def automatizacion_detail(request, pk):
     if errors:
         return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-    schedule = get_object_or_404(Schedule, pk=pk)
+    schedule = get_object_or_404(Schedule.objects.exclude(func=DISPATCH_TASK), pk=pk)
     if "is_active" in data:
         schedule.repeats = -1 if data["is_active"] else 0
     if "schedule_type" in data:
@@ -136,7 +137,7 @@ def _recategorization_changes(execution):
 @extend_schema(tags=["Automatizaciones"])
 @api_view(["GET"])
 def automatizacion_execution_list(request):
-    schedules = list(Schedule.objects.order_by("pk").values("name", "func"))
+    schedules = list(Schedule.objects.exclude(func=DISPATCH_TASK).order_by("pk").values("name", "func"))
     schedule_names = {func: name for func, (name, _) in MANUAL_TASKS.items()}
     for schedule in schedules:
         schedule_names.setdefault(schedule["func"], schedule["name"] or schedule["func"])

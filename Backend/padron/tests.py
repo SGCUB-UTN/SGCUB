@@ -2,12 +2,14 @@ from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.db import connection
 from django.db.models import ProtectedError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
+
+from comunicaciones.mail_queue import dispatch_batch
 from padron.serializers import (
     DocenteTableSerializer,
     JugadorSocioSerializer,
@@ -2229,18 +2231,19 @@ class SaludosCumpleanosTest(TestCase):
         )
         s2 = Socio.objects.create(persona=p2)
 
-        with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-            res = send_scheduled_birthday_greetings(today=hoy)
-            self.assertEqual(res["cumpleanieros"], 2)
-            self.assertEqual(res["despachados"], 2)
+        res = send_scheduled_birthday_greetings(today=hoy)
+        self.assertEqual(res["cumpleanieros"], 2)
+        self.assertEqual(res["despachados"], 2)
+        with override_settings(EMAIL_SEND_INTERVAL=0):
+            dispatch_batch()
 
-            envios_s1 = EnvioNotificacion.objects.filter(socio=s1)
-            self.assertTrue(envios_s1.exists())
-            self.assertEqual(envios_s1.first().estado, EstadoNotificacion.ENVIADA)
+        envio_s1 = EnvioNotificacion.objects.get(socio=s1)
+        self.assertEqual(envio_s1.estado, EstadoNotificacion.ENVIADA)
+        self.assertGreater(envio_s1.expira_en, timezone.now())
 
-            envios_s2 = EnvioNotificacion.objects.filter(socio=s2)
-            self.assertTrue(envios_s2.exists())
-            self.assertEqual(envios_s2.first().estado, EstadoNotificacion.FALLIDA)
+        envios_s2 = EnvioNotificacion.objects.filter(socio=s2)
+        self.assertTrue(envios_s2.exists())
+        self.assertEqual(envios_s2.first().estado, EstadoNotificacion.FALLIDA)
 
     def test_send_scheduled_birthday_greetings_con_mensaje_personalizado(self):
         from unittest.mock import patch
@@ -2265,18 +2268,17 @@ class SaludosCumpleanosTest(TestCase):
         )
         s = Socio.objects.create(persona=p)
 
-        with patch("comunicaciones.services.enviar_email_individual", return_value=True):
-            res = send_scheduled_birthday_greetings(today=hoy)
-            self.assertEqual(res["despachados"], 1)
-            envio = EnvioNotificacion.objects.filter(socio=s).first()
-            self.assertIsNotNone(envio)
-            self.assertIn("¡Felicidades Lucas!", envio.notificacion.contenido)
-            self.assertIn(config.club_nombre, envio.notificacion.contenido)
+        res = send_scheduled_birthday_greetings(today=hoy)
+        self.assertEqual(res["despachados"], 1)
+        envio = EnvioNotificacion.objects.filter(socio=s).first()
+        self.assertIsNotNone(envio)
+        self.assertIn("¡Felicidades Lucas!", envio.notificacion.contenido)
+        self.assertIn(config.club_nombre, envio.notificacion.contenido)
 
-            # Segunda ejecución en el mismo día no debe reenviar
-            res_repetido = send_scheduled_birthday_greetings(today=hoy)
-            self.assertEqual(res_repetido["despachados"], 0)
-            self.assertEqual(EnvioNotificacion.objects.filter(socio=s).count(), 1)
+        # Segunda ejecución en el mismo día no debe reenviar
+        res_repetido = send_scheduled_birthday_greetings(today=hoy)
+        self.assertEqual(res_repetido["despachados"], 0)
+        self.assertEqual(EnvioNotificacion.objects.filter(socio=s).count(), 1)
 
 
 class PersonaFotoTests(APITestCase):

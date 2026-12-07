@@ -14,7 +14,7 @@ from comunicaciones.models import (
     Notificacion,
     OrigenNotificacion,
 )
-from comunicaciones.services import crear_y_despachar_notificacion
+from comunicaciones.mail_queue import enqueue_notification
 from configuracion.models import ConfiguracionGeneral, EjecucionBackup
 from documental.models import Documento, EstadoDocumento, TipoDocumento
 from finanzas.generators import PERIOD_FORMAT
@@ -299,7 +299,7 @@ class OrigenNotificacionTests(APITestCase):
     def test_las_notificaciones_del_sistema_se_marcan_como_automaticas(self):
         socio = crear_socio("72000031")
 
-        notificacion = crear_y_despachar_notificacion(titulo="Aviso", asunto="Aviso", contenido="Texto", socios=[socio])
+        notificacion = enqueue_notification(titulo="Aviso", asunto="Aviso", contenido="Texto", tipo="", socios=[socio])
 
         self.assertEqual(notificacion.origen, OrigenNotificacion.AUTOMATICA)
 

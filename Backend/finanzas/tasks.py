@@ -1,5 +1,6 @@
 import logging
 from collections import defaultdict
+from datetime import timedelta
 from decimal import Decimal
 
 from django.utils import timezone
@@ -36,6 +37,7 @@ MEMBER_GROUPS = (MEMBERS, PLAYERS, PARTIAL_LEAVE)
 GROUP_LABELS = {MEMBERS: "Socios", PLAYERS: "Jugadores", PARTIAL_LEAVE: "Jugadores de baja parcial"}
 SURCHARGE_TASKS = {1: TipoTareaCuotaChoices.RECARGO_1, 2: TipoTareaCuotaChoices.RECARGO_2}
 DUE_ORDINALS = {1: "primer", 2: "segundo"}
+GENERATION_NOTICE_DAYS = 5
 
 
 def member_group(socio):
@@ -190,11 +192,12 @@ def run_cuota_generation(today=None, origin=OrigenEjecucionChoices.AUTOMATICA, u
 
     try:
         from configuracion.models import ConfiguracionGeneral
-        from comunicaciones.models import EnvioNotificacion
-        from comunicaciones.services import crear_y_despachar_notificacion
+        from comunicaciones.mail_queue import day_start, enqueue_notification
+        from comunicaciones.models import EnvioNotificacion, PrioridadEnvio, TipoNotificacion
 
         config = ConfiguracionGeneral.load()
-        if config.notificar_generacion_cuota:
+        notice_deadline = day_start(today.replace(day=1) + timedelta(days=GENERATION_NOTICE_DAYS))
+        if config.notificar_generacion_cuota and today.day <= GENERATION_NOTICE_DAYS:
             current_period = today.strftime(PERIOD_FORMAT)
             titulo = f"Nueva cuota emitida: {current_period}"
 
@@ -205,6 +208,8 @@ def run_cuota_generation(today=None, origin=OrigenEjecucionChoices.AUTOMATICA, u
                 )
                 .select_related("movimiento__cuenta_corriente__socio__persona")
             )
+            pending = pending_amounts(cuotas_periodo)
+            cuotas_periodo = [cuota for cuota in cuotas_periodo if pending.get(cuota.pk, Decimal("0.00")) > Decimal("0.00")]
 
             notificados = set(
                 EnvioNotificacion.objects.filter(
@@ -234,11 +239,15 @@ def run_cuota_generation(today=None, origin=OrigenEjecucionChoices.AUTOMATICA, u
                     f"¡Muchas gracias!\n"
                     f"{club}"
                 )
-                crear_y_despachar_notificacion(
+                enqueue_notification(
                     titulo=titulo,
                     asunto=asunto,
                     contenido=contenido,
+                    tipo=TipoNotificacion.GENERACION_CUOTA,
                     socios=[socio],
+                    prioridad=PrioridadEnvio.MASIVA,
+                    cuota=cuota,
+                    expira_en=notice_deadline,
                 )
                 notificados.add(socio.pk)
     except Exception:
@@ -363,7 +372,8 @@ def run_surcharges(today, numbers, origin=OrigenEjecucionChoices.AUTOMATICA, use
 
     try:
         from configuracion.models import ConfiguracionGeneral
-        from comunicaciones.services import crear_y_despachar_notificacion
+        from comunicaciones.mail_queue import enqueue_notification
+        from comunicaciones.models import TipoNotificacion
 
         config = ConfiguracionGeneral.load()
         if config.notificar_cuota_vencida and applied:
@@ -394,11 +404,13 @@ def run_surcharges(today, numbers, origin=OrigenEjecucionChoices.AUTOMATICA, use
                         f"¡Muchas gracias!\n"
                         f"{club}"
                     )
-                    crear_y_despachar_notificacion(
+                    enqueue_notification(
                         titulo=titulo,
                         asunto=asunto,
                         contenido=contenido,
+                        tipo=TipoNotificacion.CUOTA_VENCIDA,
                         socios=[socio],
+                        cuota=cuota,
                     )
     except Exception:
         logger.exception("Error al enviar notificaciones automáticas de cuota vencida")
@@ -430,14 +442,15 @@ def run_manual_surcharges(today=None, user=None):
 def enviar_comprobante_pago_email(comprobante_id):
     """
     Tarea asíncrona de Django-Q (HU-08 / HU-13 / #73):
-    Envía el comprobante de pago en formato PDF al correo electrónico del socio
-    (o a su contacto responsable si es menor de edad).
+    Encola con prioridad crítica el comprobante de pago para el correo del socio
+    (o de su contacto responsable si es menor de edad). El PDF se adjunta al despacharlo.
     Se ejecuta fuera de la transacción principal tras confirmarse el pago.
     """
     from configuracion.models import ConfiguracionGeneral
-    from comunicaciones.services import crear_y_despachar_notificacion, obtener_contacto_socio
+    from comunicaciones.mail_queue import enqueue_notification
+    from comunicaciones.models import PrioridadEnvio, TipoNotificacion
+    from comunicaciones.services import obtener_contacto_socio
     from .models import Comprobante
-    from .receipts import receipt_filename, render_receipt_pdf
 
     try:
         comprobante = Comprobante.objects.select_related(
@@ -448,8 +461,6 @@ def enviar_comprobante_pago_email(comprobante_id):
         return
 
     socio = comprobante.pago.movimiento.cuenta_corriente.socio
-    pdf_bytes = render_receipt_pdf(comprobante)
-    filename = receipt_filename(comprobante)
     club = ConfiguracionGeneral.load().club_nombre
 
     titulo = f"Comprobante de pago N° {comprobante.numero:08d}"
@@ -485,12 +496,14 @@ def enviar_comprobante_pago_email(comprobante_id):
         f"¡Muchas gracias!"
     )
 
-    return crear_y_despachar_notificacion(
+    return enqueue_notification(
         titulo=titulo,
         asunto=asunto,
         contenido=contenido,
+        tipo=TipoNotificacion.COMPROBANTE_PAGO,
         socios=[socio],
-        adjuntos=[(filename, pdf_bytes, "application/pdf")],
+        prioridad=PrioridadEnvio.CRITICA,
+        comprobante=comprobante,
     )
 
 
@@ -501,10 +514,10 @@ def send_scheduled_due_reminders(today=None):
     o que operan su 1° o 2° vencimiento en el día de hoy, y despacha
     recordatorios por correo electrónico a los socios correspondientes.
     """
-    from datetime import timedelta
     from django.db.models import Q
     from configuracion.models import ConfiguracionGeneral
-    from comunicaciones.services import crear_y_despachar_notificacion
+    from comunicaciones.mail_queue import day_start, enqueue_notification
+    from comunicaciones.models import TipoNotificacion
 
     today = today or timezone.localdate()
     config = ConfiguracionGeneral.load()
@@ -569,11 +582,14 @@ def send_scheduled_due_reminders(today=None):
             f"{club}"
         )
 
-        crear_y_despachar_notificacion(
+        enqueue_notification(
             titulo=titulo,
             asunto=asunto,
             contenido=contenido,
+            tipo=TipoNotificacion.RECORDATORIO_VENCIMIENTO,
             socios=[socio],
+            cuota=cuota,
+            expira_en=day_start(vencimiento),
         )
         enviados += 1
 

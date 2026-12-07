@@ -1,7 +1,8 @@
 import logging
 from django.utils import timezone
 from configuracion.models import ConfiguracionGeneral
-from comunicaciones.services import crear_y_despachar_notificacion
+from comunicaciones.mail_queue import day_end, enqueue_notification
+from comunicaciones.models import TipoNotificacion
 from .models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
 logger = logging.getLogger(__name__)
@@ -67,11 +68,13 @@ def send_scheduled_birthday_greetings(today=None):
 
         contenido = plantilla.replace("{nombre}", nombre).replace("{club}", club)
 
-        crear_y_despachar_notificacion(
+        enqueue_notification(
             titulo=titulo,
             asunto=asunto,
             contenido=contenido,
+            tipo=TipoNotificacion.CUMPLEANOS,
             socios=[socio],
+            expira_en=day_end(today),
         )
         enviados += 1
 

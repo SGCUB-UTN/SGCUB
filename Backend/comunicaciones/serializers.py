@@ -12,12 +12,16 @@ class EnvioNotificacionSerializer(serializers.ModelSerializer):
     estado_display = serializers.CharField(source="get_estado_display", read_only=True)
 
     def get_socio_nombre(self, envio):
+        if envio.socio_id is None:
+            return envio.destinatario
         persona = getattr(envio.socio, "persona", None)
         if not persona:
             return f"Socio #{envio.socio_id}"
         return f"{persona.nombre} {persona.apellido}".strip()
 
     def get_destinatario_contacto(self, envio):
+        if envio.destinatario:
+            return envio.destinatario
         if envio.canal == CanalNotificacion.MAIL:
             from .services import obtener_contacto_socio
 
@@ -43,7 +47,10 @@ class EnvioNotificacionSerializer(serializers.ModelSerializer):
             "estado_display",
             "detalle_fallo",
             "fecha_envio",
+            "prioridad",
+            "intentos",
         ]
+        extra_kwargs = {"socio": {"required": True, "allow_null": False}}
         read_only_fields = [
             "id",
             "socio_nombre",
@@ -53,6 +60,8 @@ class EnvioNotificacionSerializer(serializers.ModelSerializer):
             "canal_display",
             "estado_display",
             "fecha_envio",
+            "prioridad",
+            "intentos",
         ]
 
 
@@ -71,6 +80,7 @@ class NotificacionSerializer(serializers.ModelSerializer):
             "contenido",
             "estado",
             "estado_display",
+            "tipo",
             "usuario",
             "usuario_nombre",
             "usuario_email",
@@ -80,6 +90,7 @@ class NotificacionSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "estado_display",
+            "tipo",
             "usuario",
             "usuario_nombre",
             "usuario_email",

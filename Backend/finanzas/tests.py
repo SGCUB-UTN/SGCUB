@@ -8,7 +8,8 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase, TransactionTestCase
+from django.core import mail
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -5727,6 +5728,7 @@ class FinancialAuditTests(PagoTestBase):
 		self.assertEqual(Pago.objects.get().estado_pago, EstadoPagoChoices.ACREDITADO)
 
 
+@override_settings(EMAIL_SEND_INTERVAL=0)
 class AvisosAutomaticosCuotasTest(PagoTestBase):
 	def setUp(self):
 		super().setUp()
@@ -5743,37 +5745,58 @@ class AvisosAutomaticosCuotasTest(PagoTestBase):
 		self.config.save()
 
 	def test_enviar_comprobante_pago_email_adjunta_pdf(self):
-		from unittest.mock import patch
+		from comunicaciones.mail_queue import dispatch_batch
+		from comunicaciones.models import EnvioNotificacion, EstadoNotificacion, PrioridadEnvio, TipoNotificacion
+		from finanzas.tasks import enviar_comprobante_pago_email
+
+		pago, comprobante = register_payment(
+			self.socio.pk,
+			[self.agosto.pk],
+			[{"medio_de_pago": "Efectivo", "monto": "1000.00"}],
+			Decimal("1000.00"),
+			"Abono cuota agosto",
+		)
+
+		notif = enviar_comprobante_pago_email(comprobante.pk)
+		envio = EnvioNotificacion.objects.get(socio=self.socio, notificacion=notif)
+		self.assertEqual((notif.tipo, envio.prioridad, envio.comprobante), (TipoNotificacion.COMPROBANTE_PAGO, PrioridadEnvio.CRITICA, comprobante))
+		self.assertEqual(envio.estado, EstadoNotificacion.PROGRAMADA)
+
+		dispatch_batch()
+
+		nombre_pdf, contenido_pdf, mimetype = mail.outbox[0].attachments[0]
+		self.assertTrue(nombre_pdf.endswith(".pdf"))
+		self.assertEqual(mimetype, "application/pdf")
+		self.assertTrue(len(contenido_pdf) > 0)
+		envio.refresh_from_db()
+		self.assertEqual(envio.estado, EstadoNotificacion.ENVIADA)
+
+	def test_comprobante_anulado_antes_de_enviarse_se_cancela(self):
+		from comunicaciones.mail_queue import dispatch_batch
 		from comunicaciones.models import EnvioNotificacion, EstadoNotificacion
 		from finanzas.tasks import enviar_comprobante_pago_email
 
 		pago, comprobante = register_payment(
 			self.socio.pk,
 			[self.agosto.pk],
-			[{"medio_de_pago": "Efectivo", "monto": Decimal("1000.00")}],
+			[{"medio_de_pago": "Efectivo", "monto": "1000.00"}],
 			Decimal("1000.00"),
 			"Abono cuota agosto",
 		)
+		enviar_comprobante_pago_email(comprobante.pk)
+		from finanzas.models import EstadoComprobanteChoices
 
-		with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-			notif = enviar_comprobante_pago_email(comprobante.pk)
-			self.assertIsNotNone(notif)
-			mock_send.assert_called_once()
-			args, kwargs = mock_send.call_args
-			self.assertTrue(len(kwargs["adjuntos"]) > 0)
-			nombre_pdf, contenido_pdf, mimetype = kwargs["adjuntos"][0]
-			self.assertTrue(nombre_pdf.endswith(".pdf"))
-			self.assertEqual(mimetype, "application/pdf")
-			self.assertTrue(len(contenido_pdf) > 0)
+		Comprobante.objects.filter(pk=comprobante.pk).update(estado=EstadoComprobanteChoices.ANULADO)
 
-			envio = EnvioNotificacion.objects.filter(socio=self.socio, notificacion=notif).first()
-			self.assertIsNotNone(envio)
-			self.assertEqual(envio.estado, EstadoNotificacion.ENVIADA)
+		dispatch_batch()
+
+		self.assertEqual(mail.outbox, [])
+		self.assertEqual(EnvioNotificacion.objects.get().estado, EstadoNotificacion.CANCELADA)
 
 	def test_recordatorio_vencimiento_cuotas_despacha_aviso(self):
 		from datetime import timedelta
-		from unittest.mock import patch
 		from django.utils import timezone
+		from comunicaciones.mail_queue import dispatch_batch
 		from comunicaciones.models import EnvioNotificacion, EstadoNotificacion
 		from finanzas.tasks import send_scheduled_due_reminders
 
@@ -5781,34 +5804,77 @@ class AvisosAutomaticosCuotasTest(PagoTestBase):
 		self.agosto.fecha_venc1 = hoy + timedelta(days=3)
 		self.agosto.save(update_fields=["fecha_venc1"])
 
-		with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-			res = send_scheduled_due_reminders(today=hoy)
-			self.assertGreaterEqual(res["avisos_enviados"], 1)
+		res = send_scheduled_due_reminders(today=hoy)
+		self.assertGreaterEqual(res["avisos_enviados"], 1)
+		dispatch_batch()
 
-			envio = EnvioNotificacion.objects.filter(socio=self.socio).first()
-			self.assertIsNotNone(envio)
-			self.assertEqual(envio.estado, EstadoNotificacion.ENVIADA)
+		envio = EnvioNotificacion.objects.filter(socio=self.socio).first()
+		self.assertEqual((envio.estado, envio.cuota), (EstadoNotificacion.ENVIADA, self.agosto))
 
 	def test_notificar_generacion_cuota_despacha_notificacion(self):
-		from unittest.mock import patch
-		from django.utils import timezone
+		from comunicaciones.mail_queue import day_start, dispatch_batch
+		from comunicaciones.models import EnvioNotificacion, EstadoNotificacion, PrioridadEnvio
+		from finanzas.tasks import run_cuota_generation
+
+		hoy = timezone.localdate().replace(day=3)
+		run_cuota_generation(today=hoy)
+		envio = EnvioNotificacion.objects.filter(socio=self.socio).first()
+		self.assertIsNotNone(envio)
+		self.assertEqual((envio.estado, envio.prioridad), (EstadoNotificacion.PROGRAMADA, PrioridadEnvio.MASIVA))
+		self.assertEqual(envio.expira_en, day_start(hoy.replace(day=6)))
+		self.assertIn("Detalle de la cuota:", envio.notificacion.contenido)
+		self.assertIn("Total:", envio.notificacion.contenido)
+
+		with patch("django.utils.timezone.now", return_value=day_start(hoy) + timedelta(hours=12)):
+			dispatch_batch()
+
+		envio.refresh_from_db()
+		self.assertEqual(envio.estado, EstadoNotificacion.ENVIADA)
+		self.assertEqual(len(mail.outbox), 1)
+
+	def test_el_aviso_de_cuota_generada_solo_sale_en_los_primeros_cinco_dias(self):
+		from comunicaciones.mail_queue import day_start, dispatch_batch
 		from comunicaciones.models import EnvioNotificacion, EstadoNotificacion
 		from finanzas.tasks import run_cuota_generation
 
-		hoy = timezone.localdate()
-		with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-			run_cuota_generation(today=hoy)
-			mock_send.assert_called()
-			envio = EnvioNotificacion.objects.filter(socio=self.socio).first()
-			self.assertIsNotNone(envio)
-			self.assertEqual(envio.estado, EstadoNotificacion.ENVIADA)
-			self.assertIn("Detalle de la cuota:", envio.notificacion.contenido)
-			self.assertIn("Total:", envio.notificacion.contenido)
+		run_cuota_generation(today=timezone.localdate().replace(day=6))
+		self.assertFalse(EnvioNotificacion.objects.filter(socio=self.socio).exists())
+
+		hoy = timezone.localdate().replace(day=5)
+		run_cuota_generation(today=hoy)
+		with patch("django.utils.timezone.now", return_value=day_start(hoy.replace(day=6)) + timedelta(minutes=1)):
+			dispatch_batch()
+
+		envio = EnvioNotificacion.objects.get(socio=self.socio)
+		self.assertEqual((envio.estado, envio.detalle_fallo), (EstadoNotificacion.CANCELADA, "Venció el plazo para enviarlo"))
+		self.assertEqual(mail.outbox, [])
+
+	def test_no_avisa_la_generacion_de_una_cuota_pagada_por_adelantado(self):
+		from comunicaciones.models import EnvioNotificacion
+		from finanzas.tasks import run_cuota_generation
+
+		hoy = timezone.localdate().replace(day=1)
+		cuota_actual = crear_cuota_con_cargo(
+			self.cuenta,
+			hoy.strftime("%Y-%m"),
+			"1000.00",
+			venc1=hoy + timedelta(days=10),
+			venc2=hoy + timedelta(days=20),
+		)
+		self.assertEqual(self.pagar([self.agosto, self.septiembre, cuota_actual], "3000.00").status_code, 201)
+		otro_socio = Socio.objects.create(persona=Persona.objects.create(nombre="Eva", apellido="Sur", dni="56789013", email="eva@example.com"))
+		crear_cuota_con_cargo(account_for(otro_socio), hoy.strftime("%Y-%m"), "1000.00", venc1=hoy + timedelta(days=10), venc2=hoy + timedelta(days=20))
+
+		run_cuota_generation(today=hoy)
+
+		avisados = set(EnvioNotificacion.objects.filter(notificacion__titulo__startswith="Nueva cuota").values_list("socio", flat=True))
+		self.assertIn(otro_socio.pk, avisados)
+		self.assertNotIn(self.socio.pk, avisados)
 
 	def test_notificar_cuota_vencida_recargo_despacha_notificacion(self):
 		from datetime import timedelta
-		from unittest.mock import patch
 		from django.utils import timezone
+		from comunicaciones.mail_queue import dispatch_batch
 		from comunicaciones.models import EnvioNotificacion, EstadoNotificacion
 		from finanzas.models import ConfiguracionFinanciera
 		from finanzas.tasks import run_surcharges
@@ -5828,25 +5894,24 @@ class AvisosAutomaticosCuotasTest(PagoTestBase):
 			venc2=hoy + timedelta(days=10),
 		)
 
-		with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-			run_surcharges(hoy, [1])
-			mock_send.assert_called()
-			envio = EnvioNotificacion.objects.filter(socio=self.socio).first()
-			self.assertIsNotNone(envio)
-			self.assertEqual(envio.estado, EstadoNotificacion.ENVIADA)
-			self.assertIn("Detalle de la cuota:", envio.notificacion.contenido)
-			self.assertIn("Recargo por mora:", envio.notificacion.contenido)
-			self.assertIn("Total:", envio.notificacion.contenido)
+		run_surcharges(hoy, [1])
+		dispatch_batch()
+
+		envio = EnvioNotificacion.objects.filter(socio=self.socio, cuota=cuota_actual).first()
+		self.assertIsNotNone(envio)
+		self.assertEqual(envio.estado, EstadoNotificacion.ENVIADA)
+		self.assertIn("Detalle de la cuota:", envio.notificacion.contenido)
+		self.assertIn("Recargo por mora:", envio.notificacion.contenido)
+		self.assertIn("Total:", envio.notificacion.contenido)
 
 	def test_notificar_cuota_con_beca_desglosa_conceptos_y_descuento(self):
 		from datetime import timedelta
-		from unittest.mock import patch
 		from django.utils import timezone
 		from comunicaciones.models import EnvioNotificacion
 		from finanzas.models import ItemCuota, ConceptoItemChoices
 		from finanzas.tasks import run_cuota_generation
 
-		hoy = timezone.localdate()
+		hoy = timezone.localdate().replace(day=1)
 		periodo_actual = hoy.strftime("%Y-%m")
 
 		cuota_actual = crear_cuota_con_cargo(
@@ -5867,41 +5932,38 @@ class AvisosAutomaticosCuotasTest(PagoTestBase):
 		cuota_actual.movimiento.monto = Decimal("500.00")
 		cuota_actual.movimiento.save()
 
-		with patch("comunicaciones.services.enviar_email_individual", return_value=True) as mock_send:
-			run_cuota_generation(today=hoy)
-			envio = EnvioNotificacion.objects.filter(socio=self.socio, notificacion__titulo__icontains=periodo_actual).first()
-			self.assertIsNotNone(envio)
-			self.assertIn("Detalle de la cuota:", envio.notificacion.contenido)
-			self.assertIn("Beca (Beca Deportiva): -$ 500,00", envio.notificacion.contenido)
-			self.assertIn("Total:", envio.notificacion.contenido)
+		run_cuota_generation(today=hoy)
+		envio = EnvioNotificacion.objects.filter(socio=self.socio, notificacion__titulo__icontains=periodo_actual).first()
+		self.assertIsNotNone(envio)
+		self.assertIn("Detalle de la cuota:", envio.notificacion.contenido)
+		self.assertIn("Beca (Beca Deportiva): -$ 500,00", envio.notificacion.contenido)
+		self.assertIn("Total:", envio.notificacion.contenido)
 
 	def test_modificacion_configuracion_solo_notifica_primer_periodo_afectado(self):
-		from unittest.mock import patch
 		from comunicaciones.models import EnvioNotificacion
 		from finanzas.services import create_configuration_version
 
 		crear_cuota_con_cargo(self.cuenta, "2026-12", "1000.00")
 		crear_cuota_con_cargo(self.cuenta, "2027-01", "1000.00")
 
-		with patch("comunicaciones.services.enviar_email_individual", return_value=True):
-			params = {
-				"periodo_vigencia": "2026-12",
-				"monto_cuota_social": Decimal("1500.00"),
-				"monto_cuota_deportiva": Decimal("2500.00"),
-				"monto_inscripcion": Decimal("0.00"),
-				"valor_recargo_1": Decimal("200.00"),
-				"valor_recargo_2": Decimal("300.00"),
-				"dia_generacion": 1,
-				"dia_vencimiento_1": 10,
-				"dia_vencimiento_2": 20,
-			}
-			create_configuration_version(params, responsable="Tesorería")
+		params = {
+			"periodo_vigencia": "2026-12",
+			"monto_cuota_social": Decimal("1500.00"),
+			"monto_cuota_deportiva": Decimal("2500.00"),
+			"monto_inscripcion": Decimal("0.00"),
+			"valor_recargo_1": Decimal("200.00"),
+			"valor_recargo_2": Decimal("300.00"),
+			"dia_generacion": 1,
+			"dia_vencimiento_1": 10,
+			"dia_vencimiento_2": 20,
+		}
+		create_configuration_version(params, responsable="Tesorería")
 
-			envios = EnvioNotificacion.objects.filter(socio=self.socio, notificacion__titulo__icontains="2026-12")
-			self.assertEqual(envios.count(), 1)
+		envios = EnvioNotificacion.objects.filter(socio=self.socio, notificacion__titulo__icontains="2026-12")
+		self.assertEqual(envios.count(), 1)
 
-			envios_futuros = EnvioNotificacion.objects.filter(socio=self.socio, notificacion__titulo__icontains="2027-01")
-			self.assertEqual(envios_futuros.count(), 0)
+		envios_futuros = EnvioNotificacion.objects.filter(socio=self.socio, notificacion__titulo__icontains="2027-01")
+		self.assertEqual(envios_futuros.count(), 0)
 
 
 def crear_beca(socio, inicio, fin=None, porcentaje=None, monto=None, estado=EstadoBecaChoices.APLICADA, anterior=None, motivo="Rendimiento"):

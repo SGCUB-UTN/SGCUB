@@ -23,7 +23,6 @@ export const postEnviarNotificacion = async (payload) => {
     asunto: payload.asunto || payload.titulo || '',
     contenido: payload.contenido || payload.cuerpo || '',
     estado: 'ENVIADA',
-    copia_secretaria: Boolean(payload.copia_secretaria),
     envios: payload.envios || [],
   }
 

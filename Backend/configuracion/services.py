@@ -33,6 +33,8 @@ FIELD_SECTIONS = {
     "dias_recordatorio_vencimiento": (Seccion.COMUNICACIONES, "Días de anticipación del recordatorio"),
     "email_nombre_remitente": (Seccion.COMUNICACIONES, "Nombre del remitente"),
     "email_firma": (Seccion.COMUNICACIONES, "Firma de los emails"),
+    "email_limite_diario": (Seccion.COMUNICACIONES, "Límite de mails en 24 horas"),
+    "email_reserva_critica": (Seccion.COMUNICACIONES, "Mails reservados para comprobantes"),
     "ruta_backup": (Seccion.BACKUP, "Carpeta de backup"),
 }
 

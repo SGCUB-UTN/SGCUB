@@ -17,7 +17,8 @@ from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 
 from .models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, Notificacion
 from .serializers import EnvioNotificacionSerializer, NotificacionSerializer
-from .services import despachar_envios_email_notificacion, enviar_email_individual, whatsapp_url
+from .mail_queue import queue_manual_notification, queue_summary
+from .services import whatsapp_url
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ logger = logging.getLogger(__name__)
 @extend_schema(
     tags=["Comunicaciones / Resumen"],
     summary="Resumen e indicadores de comunicaciones",
-    description="Devuelve métricas reales de envíos, tasa de entrega, cobertura de contacto del padrón activo y configuración del remitente.",
+    description="Devuelve métricas reales de envíos, tasa de entrega, cobertura de contacto del padrón activo, configuración del remitente y uso del cupo de mails de las últimas 24 horas.",
 )
 @api_view(["GET"])
 def resumen_comunicaciones(request):
@@ -109,7 +110,6 @@ def resumen_comunicaciones(request):
                 "club_nombre": configuracion.club_nombre,
                 "nombre_remitente": configuracion.email_nombre_remitente or configuracion.club_nombre,
                 "email_remitente": default_from,
-                "email_secretaria": configuracion.club_email or default_from,
                 "club_email": configuracion.club_email or "",
                 "club_whatsapp_url": whatsapp_url(configuracion.club_telefono),
                 "club_whatsapp_display": format_phone(configuracion.club_telefono) if configuracion.club_telefono else "",
@@ -117,6 +117,7 @@ def resumen_comunicaciones(request):
                 "smtp_host": smtp_host,
                 "smtp_configurado": bool(smtp_host and smtp_user and smtp_pass),
             },
+            "cuota_diaria": queue_summary(),
         }
     )
     
@@ -221,16 +222,9 @@ def notificacion_list_create(request):
                     if not envio_serializer.is_valid():
                         raise ValidationError({"envios": {index: envio_serializer.errors}})
                     envio_serializer.save()
+                queue_manual_notification(notificacion)
         except ValidationError as exc:
             return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
-
-        # Despachar correos vía SMTP (.env) y actualizar estado real
-        copia_secretaria = bool(request.data.get("copia_secretaria", False))
-        try:
-            despachar_envios_email_notificacion(notificacion.id, copia_secretaria=copia_secretaria)
-            notificacion.refresh_from_db()
-        except Exception as exc:
-            logger.error("Error al despachar envíos de notificación %s: %s", notificacion.id, exc)
 
         notificacion = (
             Notificacion.objects.select_related("usuario")

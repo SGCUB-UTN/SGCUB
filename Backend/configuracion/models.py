@@ -58,6 +58,8 @@ class ConfiguracionGeneral(models.Model):
     dias_recordatorio_vencimiento = models.PositiveSmallIntegerField(default=3)
     email_nombre_remitente = models.CharField(max_length=80, default="Club Universitario de Berisso")
     email_firma = models.TextField(max_length=500, default="Club Social y Deportivo - SGCUB")
+    email_limite_diario = models.PositiveSmallIntegerField(default=450)
+    email_reserva_critica = models.PositiveSmallIntegerField(default=100)
 
     ruta_backup = models.CharField(max_length=260, blank=True)
 

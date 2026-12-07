@@ -65,7 +65,6 @@ export default function Comunicaciones() {
 
   const [asunto, setAsunto] = useState(() => debtNotice?.subject ?? '')
   const [cuerpo, setCuerpo] = useState(() => debtNotice?.body ?? '')
-  const [copiaSecretaria, setCopiaSecretaria] = useState(false)
   const [validationError, setValidationError] = useState('')
 
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
@@ -348,7 +347,6 @@ export default function Comunicaciones() {
         titulo: asunto.trim(),
         asunto: asunto.trim(),
         contenido: cuerpo.trim(),
-        copia_secretaria: copiaSecretaria,
         envios: enviosList,
       })
 
@@ -485,8 +483,6 @@ export default function Comunicaciones() {
                   if (validationError) setValidationError('')
                   setCuerpo(val)
                 }}
-                copiaSecretaria={copiaSecretaria}
-                setCopiaSecretaria={setCopiaSecretaria}
                 remitente={remitente}
                 validationError={validationError}
                 onOpenPreview={handleOpenPreview}
@@ -516,7 +512,6 @@ export default function Comunicaciones() {
         validCount={coverage.validCount}
         scopeText={getScopeText()}
         remitente={remitente}
-        copiaSecretaria={copiaSecretaria}
       />
 
       <ExcludedListModal

@@ -237,7 +237,34 @@ export default function CommunicationSettings({ config }) {
               onChange={(event) => setField('email_firma', event.target.value)}
             />
           </CompactField>
+          <CompactField id="email_limite_diario" label="Límite de mails en 24 horas" error={errors.email_limite_diario}>
+            <div className="w-28">
+              <IntegerInput
+                id="email_limite_diario"
+                unit="mails"
+                maxLength={3}
+                value={form.email_limite_diario}
+                onChange={(value) => setField('email_limite_diario', value)}
+                invalid={Boolean(errors.email_limite_diario)}
+              />
+            </div>
+          </CompactField>
+          <CompactField id="email_reserva_critica" label="Reservados para comprobantes de pago" error={errors.email_reserva_critica}>
+            <div className="w-28">
+              <IntegerInput
+                id="email_reserva_critica"
+                unit="mails"
+                maxLength={3}
+                value={form.email_reserva_critica}
+                onChange={(value) => setField('email_reserva_critica', value)}
+                invalid={Boolean(errors.email_reserva_critica)}
+              />
+            </div>
+          </CompactField>
         </div>
+        <p className="mt-4 text-xs text-on-surface-variant">
+          Gmail permite hasta 500 mails por día. Los avisos masivos se reparten en varios días para no superar el límite, y la reserva garantiza que los comprobantes de pago salgan siempre.
+        </p>
       </SettingsSection>
 
       <BirthdayMessageModal

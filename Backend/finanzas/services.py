@@ -658,7 +658,8 @@ def build_cuota_items_detail(cuota, total_label="Total"):
 def notificar_modificacion_cuota_evento(cuota, motivo, nuevo_monto=None):
     try:
         from configuracion.models import ConfiguracionGeneral
-        from comunicaciones.services import crear_y_despachar_notificacion
+        from comunicaciones.mail_queue import enqueue_notification
+        from comunicaciones.models import TipoNotificacion
 
         config = ConfiguracionGeneral.load()
         if not config.notificar_modificacion_cuota:
@@ -688,11 +689,13 @@ def notificar_modificacion_cuota_evento(cuota, motivo, nuevo_monto=None):
             f"  • Segundo vencimiento: {venc2}\n\n"
             f"Podés consultar el detalle desde tu estado de cuenta o en la secretaría del club."
         )
-        crear_y_despachar_notificacion(
+        enqueue_notification(
             titulo=titulo,
             asunto=asunto,
             contenido=contenido,
+            tipo=TipoNotificacion.MODIFICACION_CUOTA,
             socios=[socio],
+            cuota=cuota,
         )
     except Exception:
         logger.exception("Error al notificar modificación de cuota")
