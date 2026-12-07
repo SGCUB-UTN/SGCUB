@@ -14,6 +14,7 @@ const ESTADO_BADGES = {
   ENVIADA: { label: 'Enviada', tono: 'exito', icon: 'check_circle' },
   PROGRAMADA: { label: 'Programada', tono: 'alerta', icon: 'schedule' },
   FALLIDA: { label: 'Fallida', tono: 'error', icon: 'error' },
+  CANCELADA: { label: 'Cancelada', tono: 'neutro', icon: 'block' },
 }
 
 const CANAL_OPTIONS = [

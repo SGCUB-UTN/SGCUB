@@ -37,6 +37,8 @@ export const GENERAL_FIELD_LABELS = {
   dias_recordatorio_vencimiento: 'Días de anticipación del recordatorio',
   email_nombre_remitente: 'Nombre del remitente',
   email_firma: 'Firma de los mails',
+  email_limite_diario: 'Límite de mails en 24 horas',
+  email_reserva_critica: 'Mails reservados para comprobantes',
   ruta_backup: 'Carpeta de backup',
 }
 

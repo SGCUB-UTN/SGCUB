@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { getComunicacionesKPIs, getHistorialNotificaciones } from '../api/comunicaciones'
 import { getSocios } from '../api/socios'
 import ComunicacionesKPIs from '../components/comunicaciones/ComunicacionesKPIs'
+import CupoMailsPanel from '../components/comunicaciones/CupoMailsPanel'
 import ExcludedListModal from '../components/comunicaciones/ExcludedListModal'
 import HistorialComunicacionesTable from '../components/comunicaciones/HistorialComunicacionesTable'
 import { PrimaryButton, SecondaryButton } from '../components/personas/tabs/parts'
@@ -135,6 +136,7 @@ export default function HistorialComunicaciones() {
   const flashEnvios = flashResult?.envios || []
   const flashExitosos = flashEnvios.filter((e) => e.estado === 'ENVIADA').length
   const flashFallidos = flashEnvios.filter((e) => e.estado === 'FALLIDA').length
+  const flashEnCola = flashEnvios.filter((e) => e.estado === 'PROGRAMADA').length
 
   return (
     <div className="flex flex-col gap-5">
@@ -175,10 +177,13 @@ export default function HistorialComunicaciones() {
               <p className="font-semibold">
                 {flashResult.estado === 'FALLIDA'
                   ? `El envío "${flashResult.asunto || flashResult.titulo}" registró fallos de entrega`
-                  : `Comunicado "${flashResult.asunto || flashResult.titulo}" procesado correctamente`}
+                  : flashEnCola > 0
+                    ? `Comunicado "${flashResult.asunto || flashResult.titulo}" en cola de envío`
+                    : `Comunicado "${flashResult.asunto || flashResult.titulo}" procesado correctamente`}
               </p>
               <p className="text-xs text-on-surface-variant mt-0.5">
                 {flashExitosos} {flashExitosos === 1 ? 'envío entregado' : 'envíos entregados'}
+                {flashEnCola > 0 ? ` · ${flashEnCola} ${flashEnCola === 1 ? 'mail en cola' : 'mails en cola'}` : ''}
                 {flashFallidos > 0
                   ? ` · ${flashFallidos} ${flashFallidos === 1 ? 'envío fallido' : 'envíos fallidos'}`
                   : ''}
@@ -222,6 +227,7 @@ export default function HistorialComunicaciones() {
             kpis={computedKpis}
             onOpenExcluded={() => setIsExcludedOpen(true)}
           />
+          <CupoMailsPanel cupo={kpis?.cuota_diaria} />
           <HistorialComunicacionesTable
             notificaciones={notificaciones}
             onViewDetail={(notif) => navigate(`/comunicaciones/${notif.id}`)}
