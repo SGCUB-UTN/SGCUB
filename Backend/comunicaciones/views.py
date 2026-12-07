@@ -18,7 +18,7 @@ from padron.models import ESTADO_ADMINISTRATIVO_ACTIVO, Socio
 from .models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, Notificacion
 from .serializers import EnvioNotificacionSerializer, NotificacionSerializer
 from .mail_queue import queue_manual_notification, queue_summary
-from .services import whatsapp_url
+from .services import email_preview, mail_contacts, whatsapp_url
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,8 @@ def resumen_comunicaciones(request):
     con_email_q = Q(persona__email__isnull=False) & ~Q(persona__email="") & Q(persona__email__contains="@")
     con_telefono_q = Q(persona__telefono__isnull=False) & ~Q(persona__telefono="")
 
-    con_email = socios_activos.filter(con_email_q).count()
+    contactos = mail_contacts(socios_activos)
+    con_email = sum(1 for contacto in contactos.values() if contacto["email"])
     con_telefono = socios_activos.filter(con_telefono_q).count()
     con_ambos = socios_activos.filter(con_email_q & con_telefono_q).count()
     sin_contacto = socios_activos.exclude(con_email_q | con_telefono_q).count()
@@ -131,6 +132,29 @@ def resumen_comunicaciones(request):
 @api_view(["GET"])
 def cupo_mails(request):
     return Response(queue_summary())
+
+
+@extend_schema(
+    tags=["Comunicaciones / Resumen"],
+    summary="Contactos de mail del padrón activo",
+    description="Devuelve, por socio activo, la dirección a la que se le envían los mails. A los menores se les escribe al responsable legal o a un familiar con email, igual que en el envío real.",
+)
+@api_view(["GET"])
+def contactos_mail(request):
+    socios = Socio.objects.filter(estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_ACTIVO)
+    return Response([{"socio_id": socio_id, **contacto} for socio_id, contacto in mail_contacts(socios).items()])
+
+
+@extend_schema(
+    tags=["Comunicaciones / Envíos"],
+    summary="Vista previa de un mail",
+    description="Devuelve el HTML exacto que recibe el socio, con el remitente, el asunto y la dirección de respuesta.",
+)
+@api_view(["POST"])
+def vista_previa_mail(request):
+    asunto = str(request.data.get("asunto", "")).strip()
+    contenido = str(request.data.get("contenido", "")).strip()
+    return Response(email_preview(asunto, contenido))
 
 
 @extend_schema(

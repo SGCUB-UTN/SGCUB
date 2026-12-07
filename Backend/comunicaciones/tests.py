@@ -163,6 +163,42 @@ class EnvioManualEncoladoTest(TestCase):
         self.assertIsNotNone(response.data["envios"][0]["fecha_envio"])
 
 
+class MailInstitucionalTest(TestCase):
+    def setUp(self):
+        from configuracion.models import ConfiguracionGeneral
+
+        configuracion = ConfiguracionGeneral.load()
+        configuracion.club_email = "secretaria@cub.org.ar"
+        configuracion.save()
+
+    def test_el_mail_lleva_escudo_inline_y_responde_al_club(self):
+        from .services import LOGO_CID, build_email_message
+
+        mensaje = build_email_message("socio@example.com", "Aviso", "Hola")
+        html = mensaje.alternatives[0][0]
+        imagenes = [adjunto for adjunto in mensaje.attachments if not isinstance(adjunto, tuple)]
+
+        self.assertEqual(mensaje.reply_to, ["secretaria@cub.org.ar"])
+        self.assertIn(f'src="cid:{LOGO_CID}"', html)
+        self.assertIn("font-size: 16px", html)
+        self.assertEqual([imagen["Content-ID"] for imagen in imagenes], [f"<{LOGO_CID}>"])
+        self.assertIn("respondé este mail", mensaje.body)
+
+    def test_la_vista_previa_devuelve_el_mismo_html_con_el_escudo_embebido(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="vista"))
+
+        vista = client.post(reverse("comunicaciones-vista-previa"), {"asunto": "Aviso", "contenido": "Hola"}, format="json").data
+
+        self.assertEqual((vista["asunto"], vista["responder_a"]), ("[C.U.B.] Aviso", "secretaria@cub.org.ar"))
+        self.assertIn('src="data:image/png;base64,', vista["html"])
+        self.assertIn("Hola", vista["html"])
+
+
 class ObtenerContactoSocioTest(TestCase):
     def test_socio_menor_prioriza_contacto_responsable(self):
         from datetime import date
@@ -195,6 +231,8 @@ class ObtenerContactoSocioTest(TestCase):
 
         email, destinatario, error = obtener_contacto_socio(socio_menor)
         self.assertEqual(email, "laura_tutor@example.com")
+        from .services import mail_contacts
+        self.assertEqual(mail_contacts(Socio.objects.filter(pk=socio_menor.pk))[socio_menor.pk]["email"], "laura_tutor@example.com")
         self.assertIn("Laura Gómez", destinatario)
         self.assertIsNone(error)
 
