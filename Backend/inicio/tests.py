@@ -15,6 +15,7 @@ from comunicaciones.models import (
     OrigenNotificacion,
 )
 from comunicaciones.services import crear_y_despachar_notificacion
+from configuracion.models import ConfiguracionGeneral, EjecucionBackup
 from documental.models import Documento, EstadoDocumento, TipoDocumento
 from finanzas.generators import PERIOD_FORMAT
 from finanzas.models import EjecucionTareaCuota, EstadoCuotaChoices, OrigenEjecucionChoices, TipoTareaCuotaChoices
@@ -222,8 +223,76 @@ class ResumenInicioAlertasTests(ResumenInicioTestCase):
     def test_sin_fallos_de_mail_devuelve_cero(self):
         self.assertEqual(self.alerts()["mail_failures"], {"days": 7, "count": 0, "last_failure_at": None})
 
-    def test_backup_figura_sin_configurar(self):
-        self.assertEqual(self.alerts()["backup"], {"configured": False})
+
+class ResumenInicioBackupTests(ResumenInicioTestCase):
+    def setUp(self):
+        super().setUp()
+        ConfiguracionGeneral.load()
+        ConfiguracionGeneral.objects.update(ruta_backup="C:/backups")
+
+    def backup(self):
+        return self.summary()["alerts"]["backup"]
+
+    def execution(self, hours_ago, successful, error="", size=2048):
+        finished = timezone.now() - timedelta(hours=hours_ago)
+        return EjecucionBackup.objects.create(
+            fecha_inicio=finished - timedelta(minutes=1),
+            fecha_fin=finished,
+            exitosa=successful,
+            tamano=size if successful else None,
+            error=error,
+        )
+
+    def test_sin_carpeta_configurada_figura_sin_configurar(self):
+        ConfiguracionGeneral.objects.update(ruta_backup="")
+
+        backup = self.backup()
+
+        self.assertFalse(backup["configured"])
+        self.assertTrue(backup["stale"])
+
+    def test_informa_el_ultimo_backup_exitoso(self):
+        self.execution(hours_ago=30, successful=True, size=10)
+        self.execution(hours_ago=2, successful=True, size=42)
+
+        backup = self.backup()
+
+        self.assertTrue(backup["configured"])
+        self.assertFalse(backup["stale"])
+        self.assertIsNone(backup["last_failure"])
+        self.assertEqual(backup["last_success"]["size"], 42)
+        self.assertEqual(backup["stale_hours"], 36)
+
+    def test_informa_el_error_si_el_ultimo_intento_fallo(self):
+        self.execution(hours_ago=26, successful=True)
+        self.execution(hours_ago=1, successful=False, error="pg_dump falló: sin conexión")
+
+        backup = self.backup()
+
+        self.assertEqual(backup["last_failure"]["error"], "pg_dump falló: sin conexión")
+        self.assertFalse(backup["stale"])
+
+    def test_un_exito_posterior_deja_atras_el_fallo(self):
+        self.execution(hours_ago=5, successful=False, error="sin conexión")
+        self.execution(hours_ago=1, successful=True)
+
+        self.assertIsNone(self.backup()["last_failure"])
+
+    def test_sin_backups_recientes_figura_desactualizado(self):
+        self.execution(hours_ago=40, successful=True)
+
+        self.assertTrue(self.backup()["stale"])
+
+    def test_sin_backups_figura_desactualizado_y_sin_ultimo_exito(self):
+        backup = self.backup()
+
+        self.assertTrue(backup["stale"])
+        self.assertIsNone(backup["last_success"])
+
+    def test_indica_si_hay_un_backup_en_curso(self):
+        EjecucionBackup.objects.create()
+
+        self.assertTrue(self.backup()["in_progress"])
 
 
 class OrigenNotificacionTests(APITestCase):

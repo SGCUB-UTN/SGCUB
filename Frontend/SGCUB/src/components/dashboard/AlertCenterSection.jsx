@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { formatCount, formatDateTime } from '../cuota/cuotaPeriod'
 import { PANEL_CLASS, PANEL_HEADING_CLASS as HEADING_CLASS } from '../shared/panel'
+import { formatFileSize } from '../shared/fileSize'
 import { formatPeriod } from '../shared/periodFormat'
 import SectionHeading from '../shared/SectionHeading'
 import { HeadingSkeleton, SkeletonBlock, SkeletonStatus } from '../shared/Skeleton'
@@ -97,15 +98,35 @@ function mailRow(failures) {
 }
 
 function backupRow(backup) {
-  if (backup.configured) return null
-  return {
-    key: 'backup',
-    title: 'Backup de los datos',
-    description: 'Todavía no hay un backup automático configurado.',
-    tone: 'neutral',
-    status: 'Sin configurar',
-    placeholder: true,
+  const base = { key: 'backup', title: 'Backup de los datos', to: '/configuracion?tab=backup' }
+  if (!backup.configured) {
+    return { ...base, description: 'Todavía no se configuró la carpeta donde guardar el backup.', tone: 'warning', status: 'Sin configurar' }
   }
+  if (backup.in_progress) {
+    return { ...base, description: 'Hay un backup en curso.', tone: 'neutral', status: 'En curso' }
+  }
+  const failure = backup.last_failure
+  if (failure) {
+    return {
+      ...base,
+      description: `El último backup falló (${formatDateTime(failure.finished_at)}): ${(failure.error || 'error desconocido').replace(/\.$/, '')}.`,
+      tone: 'error',
+      status: 'Con errores',
+    }
+  }
+  if (!backup.last_success) {
+    return { ...base, description: 'Todavía no se hizo ningún backup.', tone: 'warning', status: 'Sin backups' }
+  }
+  const last = `Último backup: ${formatDateTime(backup.last_success.finished_at)} · ${formatFileSize(backup.last_success.size)}.`
+  if (backup.stale) {
+    return {
+      ...base,
+      description: `${last} Pasaron más de ${backup.stale_hours} h sin un backup nuevo.`,
+      tone: 'warning',
+      status: 'Desactualizado',
+    }
+  }
+  return { ...base, description: last, tone: 'success', status: 'Correcto' }
 }
 
 function buildRows(alerts, year) {
@@ -128,17 +149,10 @@ function AlertRow({ row, canOpen }) {
         <span className="text-base text-on-surface-variant">{row.description}</span>
       </div>
       <span className={`${BADGE_CLASS} ${tone.badge}`}>{row.status}</span>
-      {(canOpen || row.placeholder) && <span className="material-symbols-outlined text-[20px] shrink-0 text-on-surface-variant" aria-hidden="true">chevron_right</span>}
+      {canOpen && <span className="material-symbols-outlined text-[20px] shrink-0 text-on-surface-variant" aria-hidden="true">chevron_right</span>}
     </>
   )
   const rowClass = 'flex items-center gap-3 py-3 px-4 sm:px-5'
-  if (row.placeholder) {
-    return (
-      <li>
-        <div className={`${rowClass} cursor-pointer transition-colors hover:bg-surface-container-low`}>{content}</div>
-      </li>
-    )
-  }
   if (!canOpen) return <li className={rowClass}>{content}</li>
   return (
     <li>

@@ -5,6 +5,7 @@ from django.db.models import Count, Max
 from django.utils import timezone
 
 from comunicaciones.models import CanalNotificacion, EnvioNotificacion, EstadoNotificacion, OrigenNotificacion
+from configuracion.backup import backup_overview
 from documental.services import (
     FALTANTE,
     PERFIL_DOCENTE,
@@ -24,6 +25,7 @@ from padron.models import RecategorizacionEjecucion, get_anio_actual
 from padron.services import categories_status, mark_stale_runs_as_failed
 
 MAIL_FAILURE_DAYS = 7
+BACKUP_STALE_HOURS = 36
 
 
 def member_counts():
@@ -69,6 +71,20 @@ def mail_failures(now):
     return {"days": MAIL_FAILURE_DAYS, **failures}
 
 
+def backup_status(now):
+    overview = backup_overview()
+    last_success, last_execution = overview["last_success"], overview["last_execution"]
+    failed = last_execution is not None and not last_execution["successful"]
+    return {
+        "configured": bool(overview["folder"]),
+        "in_progress": overview["in_progress"],
+        "stale_hours": BACKUP_STALE_HOURS,
+        "stale": last_success is None or now - last_success["finished_at"] > timedelta(hours=BACKUP_STALE_HOURS),
+        "last_success": {"finished_at": last_success["finished_at"], "size": last_success["size"]} if last_success else None,
+        "last_failure": {"finished_at": last_execution["finished_at"], "error": last_execution["error"]} if failed else None,
+    }
+
+
 def documentation_status():
     personas = build_padron_documental()["personas"]
     profiles = {perfil: {"total": 0, "up_to_date": 0} for perfil in PROFILES}
@@ -102,7 +118,7 @@ def home_summary():
             "recategorization": recategorization_status(year),
             "last_generation": last_generation(),
             "mail_failures": mail_failures(now),
-            "backup": {"configured": False},
+            "backup": backup_status(now),
         },
         "documentation": documentation_status(),
     }

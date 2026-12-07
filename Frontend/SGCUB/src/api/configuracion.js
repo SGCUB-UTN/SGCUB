@@ -30,9 +30,19 @@ export const guardarConfiguracion = async (payload, logo = null) => {
   return response.data
 }
 
-// seccion: 'Club' | 'Finanzas' | 'Documentacion' | 'Comunicaciones'; without it, every change
+// seccion: 'Club' | 'Finanzas' | 'Documentacion' | 'Comunicaciones' | 'Backup'; without it, every change
 export const getHistorialConfiguracion = async (seccion) => {
   const response = await api.get(`${generalEndpoint}historial/`, { params: seccion ? { seccion } : {} })
+  return response.data
+}
+
+export const getEstadoBackup = async () => {
+  const response = await api.get(`${generalEndpoint}backup/`)
+  return response.data
+}
+
+export const ejecutarBackup = async () => {
+  const response = await api.post(`${generalEndpoint}backup/ejecutar/`)
   return response.data
 }
 

@@ -1,5 +1,9 @@
+from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
+from django.utils import timezone
+
+from finanzas.models import OrigenEjecucionChoices
 
 LOGO_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "svg"]
 
@@ -10,6 +14,7 @@ class SeccionConfiguracionChoices(models.TextChoices):
     PERSONAS = "Personas", "Personas"
     DOCUMENTACION = "Documentacion", "Documentación"
     COMUNICACIONES = "Comunicaciones", "Comunicaciones"
+    BACKUP = "Backup", "Backup"
 
 
 class ConfiguracionGeneral(models.Model):
@@ -54,6 +59,8 @@ class ConfiguracionGeneral(models.Model):
     email_nombre_remitente = models.CharField(max_length=80, default="Club Universitario de Berisso")
     email_firma = models.TextField(max_length=500, default="Club Social y Deportivo - SGCUB")
 
+    ruta_backup = models.CharField(max_length=260, blank=True)
+
     class Meta:
         db_table = "configuracion_general"
 
@@ -64,3 +71,35 @@ class ConfiguracionGeneral(models.Model):
     def load(cls):
         configuration = cls.objects.order_by("pk").first()
         return configuration or cls.objects.create()
+
+
+class EjecucionBackup(models.Model):
+    ejecucion_id = models.AutoField(primary_key=True)
+    fecha_inicio = models.DateTimeField(default=timezone.now)
+    fecha_fin = models.DateTimeField(null=True, blank=True)
+    origen = models.CharField(
+        max_length=20,
+        choices=OrigenEjecucionChoices.choices,
+        default=OrigenEjecucionChoices.AUTOMATICA,
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="ejecuciones_backup",
+        null=True,
+        blank=True,
+    )
+    exitosa = models.BooleanField(null=True, blank=True)
+    ruta = models.CharField(max_length=260, blank=True)
+    archivo = models.CharField(max_length=260, blank=True)
+    tamano = models.BigIntegerField(null=True, blank=True)
+    documentos_copiados = models.PositiveIntegerField(default=0)
+    documentos_eliminados = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)
+
+    class Meta:
+        db_table = "ejecucion_backup"
+        ordering = ["-fecha_inicio", "-ejecucion_id"]
+
+    def __str__(self):
+        return f"Backup {self.fecha_inicio:%Y-%m-%d %H:%M}"

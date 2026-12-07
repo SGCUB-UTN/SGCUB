@@ -3,6 +3,7 @@ from rest_framework import serializers
 from padron.models import Barrio, Localidad
 from padron.serializers import validate_barrio_localidad
 
+from .backup import BackupFolderError, validate_backup_folder
 from .models import ConfiguracionGeneral, SeccionConfiguracionChoices
 from .services import change_fields, merged_address
 
@@ -42,6 +43,15 @@ class ConfiguracionGeneralSerializer(serializers.ModelSerializer):
         if value and len(digits) != 11:
             raise serializers.ValidationError("El CUIT debe tener 11 dígitos.")
         return f"{digits[:2]}-{digits[2:10]}-{digits[10:]}" if digits else ""
+
+    def validate_ruta_backup(self, value):
+        value = value.strip()
+        if not value:
+            return ""
+        try:
+            return validate_backup_folder(value)
+        except BackupFolderError as error:
+            raise serializers.ValidationError(str(error)) from None
 
     def validate_club_logo(self, value):
         if value and value.size > MAX_LOGO_SIZE:

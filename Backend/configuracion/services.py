@@ -33,6 +33,7 @@ FIELD_SECTIONS = {
     "dias_recordatorio_vencimiento": (Seccion.COMUNICACIONES, "Días de anticipación del recordatorio"),
     "email_nombre_remitente": (Seccion.COMUNICACIONES, "Nombre del remitente"),
     "email_firma": (Seccion.COMUNICACIONES, "Firma de los emails"),
+    "ruta_backup": (Seccion.BACKUP, "Carpeta de backup"),
 }
 
 ADDRESS_FIELDS = ("calle", "numero", "piso", "departamento", "entre_calle_1", "entre_calle_2", "localidad", "barrio")

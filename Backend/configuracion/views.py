@@ -1,18 +1,20 @@
 import json
 
 from django.db import transaction
+from django_q.tasks import async_task
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
-from finanzas.models import ConfiguracionFinanciera
+from finanzas.models import ConfiguracionFinanciera, OrigenEjecucionChoices
 from finanzas.serializers import ConfiguracionFinancieraSerializer, VersionConfiguracionFinancieraSerializer
 from finanzas.services import create_configuration_version
 from padron.models import Categoria
 from usuarios.serializers import AuthorizerField
 
+from .backup import BACKUP_TASK, BackupInProgress, backup_overview, start_backup
 from .models import ConfiguracionGeneral
 from .serializers import ConfiguracionGeneralSerializer, HistorialConfiguracionSerializer
 from .services import configuration_events, update_exempt_categories, update_general_configuration
@@ -132,3 +134,26 @@ def guardar_configuracion(request):
         "financiera": VersionConfiguracionFinancieraSerializer(version).data if version else None,
         "cuotas_anuladas": annulled,
     })
+
+
+@extend_schema(tags=["Configuracion"], summary="Estado del backup")
+@api_view(["GET"])
+def backup_status(request):
+    return Response(backup_overview())
+
+
+@extend_schema(tags=["Configuracion"], summary="Hacer un backup ahora")
+@api_view(["POST"])
+def backup_run(request):
+    if not ConfiguracionGeneral.load().ruta_backup:
+        return Response(
+            {"detail": "Configurá la carpeta de backup antes de ejecutarlo."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    user = request.user if request.user.is_authenticated else None
+    try:
+        execution = start_backup(OrigenEjecucionChoices.MANUAL, user)
+    except BackupInProgress:
+        return Response({"detail": "Ya hay un backup en curso."}, status=status.HTTP_409_CONFLICT)
+    transaction.on_commit(lambda: async_task(BACKUP_TASK, execution.pk))
+    return Response(backup_overview(), status=status.HTTP_202_ACCEPTED)

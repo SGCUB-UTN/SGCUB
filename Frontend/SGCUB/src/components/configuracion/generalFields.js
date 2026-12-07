@@ -37,6 +37,7 @@ export const GENERAL_FIELD_LABELS = {
   dias_recordatorio_vencimiento: 'Días de anticipación del recordatorio',
   email_nombre_remitente: 'Nombre del remitente',
   email_firma: 'Firma de los mails',
+  ruta_backup: 'Carpeta de backup',
 }
 
 export const GENERAL_FIELDS = [...Object.keys(GENERAL_FIELD_LABELS), ...ADDRESS_FIELDS]
