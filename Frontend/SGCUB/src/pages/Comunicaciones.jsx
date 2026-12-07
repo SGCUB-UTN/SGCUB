@@ -336,7 +336,7 @@ export default function Comunicaciones() {
         const hasEmail = Boolean(s.email && s.email.includes('@'))
         const hasPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
         if (canales.email && hasEmail) {
-          enviosList.push({ socio: socioId, canal: 'MAIL', estado: 'ENVIADA' })
+          enviosList.push({ socio: socioId, canal: 'MAIL', estado: 'PROGRAMADA' })
         }
         if (canales.whatsapp && hasPhone) {
           enviosList.push({ socio: socioId, canal: 'WHATSAPP', estado: 'ENVIADA' })

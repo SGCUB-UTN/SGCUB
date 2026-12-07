@@ -14,7 +14,7 @@ export default function ConfirmSendModal({
   if (!isOpen) return null
 
   const activeChannels = [
-    canales?.email ? 'Correo electrónico (SMTP)' : null,
+    canales?.email ? 'Email' : null,
     canales?.whatsapp ? 'WhatsApp' : null,
   ]
     .filter(Boolean)
@@ -51,8 +51,8 @@ export default function ConfirmSendModal({
         </div>
 
         <div className="p-6 space-y-4 text-sm">
-          <p className="text-on-surface-variant text-xs leading-relaxed">
-            Revisá el resumen antes de despachar la notificación. Los correos electrónicos se enviarán de inmediato utilizando la configuración SMTP activa.
+          <p className="text-on-surface-variant leading-relaxed">
+            Revisá el resumen antes de enviar. Los mails quedan en cola y salen de a tandas según el cupo diario de Gmail; los comprobantes de pago siempre tienen prioridad.
           </p>
 
           <dl className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2.5 text-xs">
@@ -72,7 +72,7 @@ export default function ConfirmSendModal({
             </div>
             {canales?.email && emailRemitente && (
               <div className="flex justify-between gap-3">
-                <dt className="text-on-surface-variant">Remitente SMTP:</dt>
+                <dt className="text-on-surface-variant">Sale desde:</dt>
                 <dd className="font-mono text-on-surface text-right truncate">{emailRemitente}</dd>
               </div>
             )}
@@ -93,7 +93,7 @@ export default function ConfirmSendModal({
             disabled={isSending}
             onClick={onConfirm}
           >
-            {isSending ? 'Enviando...' : 'Confirmar y enviar'}
+            {isSending ? 'Preparando el envío...' : 'Confirmar y enviar'}
           </PrimaryButton>
         </div>
       </div>

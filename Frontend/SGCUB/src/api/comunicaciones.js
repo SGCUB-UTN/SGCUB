@@ -22,7 +22,7 @@ export const postEnviarNotificacion = async (payload) => {
     titulo: payload.titulo || payload.asunto || 'Notificación institucional',
     asunto: payload.asunto || payload.titulo || '',
     contenido: payload.contenido || payload.cuerpo || '',
-    estado: 'ENVIADA',
+    estado: 'PROGRAMADA',
     envios: payload.envios || [],
   }
 

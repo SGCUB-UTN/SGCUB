@@ -9,13 +9,8 @@ import TableMessageRow from '../shared/TableMessageRow'
 import TablePagination from '../shared/TablePagination'
 import TableSearchInput from '../shared/TableSearchInput'
 import TableTabs from '../shared/TableTabs'
+import { NOTIFICATION_BADGES, deliveryBreakdown, deliveryCounts, stateBadge } from './deliveryStates'
 
-const ESTADO_BADGES = {
-  ENVIADA: { label: 'Enviada', tono: 'exito', icon: 'check_circle' },
-  PROGRAMADA: { label: 'Programada', tono: 'alerta', icon: 'schedule' },
-  FALLIDA: { label: 'Fallida', tono: 'error', icon: 'error' },
-  CANCELADA: { label: 'Cancelada', tono: 'neutro', icon: 'block' },
-}
 
 const CANAL_OPTIONS = [
   { value: '', label: 'Todos los canales' },
@@ -43,24 +38,16 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
   const [page, setPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(25)
 
-  const counts = useMemo(() => {
-    const enviadas = notificaciones.filter((n) => n.estado === 'ENVIADA').length
-    const fallidas = notificaciones.filter((n) => n.estado === 'FALLIDA').length
-    return {
-      TODAS: notificaciones.length,
-      ENVIADA: enviadas,
-      FALLIDA: fallidas,
-    }
+  const tabOptions = useMemo(() => {
+    const count = (estado) => notificaciones.filter((n) => n.estado === estado).length
+    return [
+      { value: 'TODAS', label: 'Todas', count: notificaciones.length },
+      { value: 'PROGRAMADA', label: 'En cola', count: count('PROGRAMADA') },
+      { value: 'ENVIADA', label: 'Enviadas', count: count('ENVIADA') },
+      { value: 'FALLIDA', label: 'Fallidas', count: count('FALLIDA') },
+      { value: 'CANCELADA', label: 'Canceladas', count: count('CANCELADA') },
+    ]
   }, [notificaciones])
-
-  const tabOptions = useMemo(
-    () => [
-      { value: 'TODAS', label: 'Todas', count: counts.TODAS },
-      { value: 'ENVIADA', label: 'Enviadas', count: counts.ENVIADA },
-      { value: 'FALLIDA', label: 'Fallidas', count: counts.FALLIDA },
-    ],
-    [counts]
-  )
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -176,7 +163,7 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
             <SortableHeader className="py-3 px-3 w-28 whitespace-nowrap" etiqueta="Fecha" columna="fecha_creacion" orden={orden} onOrdenar={handleSort} />
             <SortableHeader className="py-3 px-4" etiqueta="Asunto y mensaje" columna="asunto" orden={orden} onOrdenar={handleSort} />
             <th scope="col" className="py-3 px-3 w-28 whitespace-nowrap">Canales</th>
-            <SortableHeader className="py-3 px-3 w-36 whitespace-nowrap" etiqueta="Destinatarios" columna="destinatarios" orden={orden} onOrdenar={handleSort} />
+            <SortableHeader className="py-3 px-3 w-44 whitespace-nowrap" etiqueta="Destinatarios" columna="destinatarios" orden={orden} onOrdenar={handleSort} />
             <SortableHeader className="py-3 px-3 w-28 whitespace-nowrap" etiqueta="Estado" columna="estado" orden={orden} onOrdenar={handleSort} />
           </>
         }
@@ -186,22 +173,16 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
           isEmpty={paginated.length === 0}
           emptyText={
             notificaciones.length === 0
-              ? 'Todavía no se registraron notificaciones enviadas.'
+              ? 'Todavía no se envió ningún comunicado.'
               : 'No se encontraron notificaciones con los filtros aplicados.'
           }
         />
         {paginated.map((notif) => {
           const envios = notif.envios || []
-          const total = envios.length
-          //KPI no usado por ahora, se puede usar para mostrar un badge de "fallidos" si hay alguno
-         // const exitosos = envios.filter((e) => e.estado === 'ENVIADA').length
-          const fallidos = envios.filter((e) => e.estado === 'FALLIDA').length
+          const counts = deliveryCounts(envios)
+          const breakdown = counts.total > 1 ? deliveryBreakdown(counts) : ''
           const canales = [...new Set(envios.map((e) => e.canal))]
-          const badge = ESTADO_BADGES[notif.estado] || {
-            label: notif.estado || 'Enviada',
-            tono: 'neutral',
-            icon: 'info',
-          }
+          const badge = stateBadge(NOTIFICATION_BADGES, notif.estado)
           const { fecha, hora } = formatFechaHora(notif.fecha_creacion)
 
           return (
@@ -240,17 +221,15 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
                   )}
                 </div>
               </td>
-              <td className="py-3 px-3 w-36 whitespace-nowrap">
-                <div className="flex items-center gap-1.5 text-xs">
-                  <span className="font-semibold text-on-surface tabular-nums">
-                    {total} {total === 1 ? 'destinatario' : 'destinatarios'}
-                  </span>
-                  {fallidos > 0 && (
-                    <span className="text-error font-medium tabular-nums">
-                      ({fallidos} fallido{fallidos === 1 ? '' : 's'})
-                    </span>
-                  )}
-                </div>
+              <td className="py-3 px-3 w-44">
+                <p className="text-sm font-semibold text-on-surface tabular-nums whitespace-nowrap">
+                  {counts.total} {counts.total === 1 ? 'destinatario' : 'destinatarios'}
+                </p>
+                {breakdown && (
+                  <p className={`text-xs tabular-nums mt-0.5 ${counts.fallidos > 0 ? 'text-error' : 'text-on-surface-variant'}`}>
+                    {breakdown}
+                  </p>
+                )}
               </td>
               <td className="py-3 px-3 w-28 whitespace-nowrap">
                 <StatusBadge badge={badge} />

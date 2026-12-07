@@ -13,13 +13,9 @@ import TableMessageRow from '../components/shared/TableMessageRow'
 import TablePagination from '../components/shared/TablePagination'
 import TableSearchInput from '../components/shared/TableSearchInput'
 import TableTabs from '../components/shared/TableTabs'
+import { DELIVERY_BADGES, NOTIFICATION_BADGES, deliveryCounts, deliveryDetail, stateBadge } from '../components/comunicaciones/deliveryStates'
 
-const ESTADO_BADGES = {
-  ENVIADA: { label: 'Enviada', tono: 'exito', icon: 'check_circle' },
-  PROGRAMADA: { label: 'Programada', tono: 'alerta', icon: 'schedule' },
-  FALLIDA: { label: 'Fallida', tono: 'error', icon: 'error' },
-  CANCELADA: { label: 'Cancelada', tono: 'neutro', icon: 'block' },
-}
+const REFRESH_INTERVAL_MS = 30000
 
 function formatFechaCompleta(iso) {
   if (!iso) return '—'
@@ -38,6 +34,15 @@ function formatFechaCompleta(iso) {
   } catch {
     return iso
   }
+}
+
+function SummaryRow({ label, last = false, children }) {
+  return (
+    <div className={`flex items-center justify-between gap-3 py-1 ${last ? '' : 'border-b border-outline-variant/20'}`}>
+      <span className="text-on-surface-variant font-medium">{label}</span>
+      {children}
+    </div>
+  )
 }
 
 export default function NotificacionDetail() {
@@ -79,28 +84,30 @@ export default function NotificacionDetail() {
     }
   }, [id])
 
+  const inQueue = notificacion?.estado === 'PROGRAMADA'
+
+  useEffect(() => {
+    if (!inQueue) return undefined
+    const timer = setInterval(() => {
+      getNotificacionById(id).then(setNotificacion).catch(() => {})
+    }, REFRESH_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [id, inQueue])
+
   const envios = useMemo(() => notificacion?.envios || [], [notificacion])
 
-  const metrics = useMemo(() => {
-    const total = envios.length
-    const exitosos = envios.filter((e) => e.estado === 'ENVIADA').length
-    const fallidos = envios.filter((e) => e.estado === 'FALLIDA').length
-    const tasa = total > 0 ? Math.round((exitosos / total) * 1000) / 10 : 0
-    const canales = [...new Set(envios.map((e) => e.canal))]
-    return {
-      total,
-      exitosos,
-      fallidos,
-      tasa,
-      canales,
-    }
-  }, [envios])
+  const metrics = useMemo(
+    () => ({ ...deliveryCounts(envios), canales: [...new Set(envios.map((e) => e.canal))] }),
+    [envios]
+  )
 
   const tabsOptions = useMemo(
     () => [
       { value: 'TODOS', label: 'Todos', count: metrics.total },
-      { value: 'ENVIADA', label: 'Entregados', count: metrics.exitosos },
+      { value: 'PROGRAMADA', label: 'En cola', count: metrics.enCola },
+      { value: 'ENVIADA', label: 'Enviados', count: metrics.enviados },
       { value: 'FALLIDA', label: 'Fallidos', count: metrics.fallidos },
+      { value: 'CANCELADA', label: 'Cancelados', count: metrics.cancelados },
     ],
     [metrics]
   )
@@ -175,11 +182,7 @@ export default function NotificacionDetail() {
     )
   }
 
-  const badge = ESTADO_BADGES[notificacion.estado] || {
-    label: notificacion.estado || 'Enviada',
-    tono: 'neutral',
-    icon: 'info',
-  }
+  const badge = stateBadge(NOTIFICATION_BADGES, notificacion.estado)
 
   const emisor = notificacion.usuario_nombre || 'Sistema'
 
@@ -191,7 +194,7 @@ export default function NotificacionDetail() {
           { label: `Comunicado #${notificacion.id}` },
         ]}
         title={notificacion.asunto || notificacion.titulo || `Comunicado #${notificacion.id}`}
-        subtitle={`Enviado el ${formatFechaCompleta(notificacion.fecha_creacion)} · Responsable: ${emisor}`}
+        subtitle={`Creado el ${formatFechaCompleta(notificacion.fecha_creacion)} · Responsable: ${emisor}`}
         actions={
           <SecondaryButton
             type="button"
@@ -227,7 +230,7 @@ export default function NotificacionDetail() {
 
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant block mb-1.5">
-                Mensaje enviado
+                Mensaje
               </span>
               <div className="p-4 rounded-lg bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface whitespace-pre-wrap leading-relaxed">
                 {notificacion.contenido || '—'}
@@ -240,69 +243,57 @@ export default function NotificacionDetail() {
           <SectionHeading
             id="resumen-envio-title"
             icon="analytics"
-            title="Resumen del despacho"
+            title="Resumen del envío"
           />
-          <div className={`${PANEL_BODY_CLASS} flex flex-col gap-3.5 text-xs`}>
-            <div className="flex items-center justify-between py-1 border-b border-outline-variant/20">
-              <span className="text-on-surface-variant font-medium">Estado general:</span>
+          <div className={`${PANEL_BODY_CLASS} flex flex-col gap-3.5 text-sm`}>
+            {inQueue && (
+              <p className="flex items-start gap-2 rounded-md bg-primary-fixed/30 px-3 py-2 text-on-surface">
+                <span className="material-symbols-outlined text-primary shrink-0" style={{ fontSize: 20 }} aria-hidden="true">schedule</span>
+                <span>Los mails salen de a tandas según el cupo diario de Gmail. Esta página se actualiza sola.</span>
+              </p>
+            )}
+            <SummaryRow label="Estado">
               <StatusBadge badge={badge} />
-            </div>
-
-            <div className="flex items-center justify-between py-1 border-b border-outline-variant/20">
-              <span className="text-on-surface-variant font-medium">Enviado por:</span>
+            </SummaryRow>
+            <SummaryRow label="Creado por">
               <span className="font-semibold text-on-surface">{emisor}</span>
-            </div>
-
-            <div className="flex items-center justify-between py-1 border-b border-outline-variant/20">
-              <span className="text-on-surface-variant font-medium">Fecha y hora:</span>
-              <span className="font-semibold text-on-surface tabular-nums">
-                {formatFechaCompleta(notificacion.fecha_creacion)}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-1 border-b border-outline-variant/20">
-              <span className="text-on-surface-variant font-medium">Destinatarios totales:</span>
-              <span className="font-bold text-on-surface tabular-nums text-sm">
-                {metrics.total}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-1 border-b border-outline-variant/20">
-              <span className="text-on-surface-variant font-medium">Entregados con éxito:</span>
-              <span className="font-bold text-success tabular-nums text-sm">
-                {metrics.exitosos}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-1 border-b border-outline-variant/20">
-              <span className="text-on-surface-variant font-medium">Envíos fallidos:</span>
-              <span className={`font-bold tabular-nums text-sm ${metrics.fallidos > 0 ? 'text-error' : 'text-on-surface'}`}>
-                {metrics.fallidos}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-1 border-b border-outline-variant/20">
-              <span className="text-on-surface-variant font-medium">Tasa de entrega:</span>
-              <span className="font-bold text-primary tabular-nums text-sm">
-                {metrics.total > 0 ? `${metrics.tasa}%` : '—'}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-on-surface-variant font-medium">Canales utilizados:</span>
+            </SummaryRow>
+            <SummaryRow label="Creado el">
+              <span className="font-semibold text-on-surface tabular-nums">{formatFechaCompleta(notificacion.fecha_creacion)}</span>
+            </SummaryRow>
+            <SummaryRow label="Destinatarios">
+              <span className="font-bold text-on-surface tabular-nums">{metrics.total}</span>
+            </SummaryRow>
+            <SummaryRow label="Enviados">
+              <span className="font-bold text-on-surface tabular-nums">{metrics.enviados}</span>
+            </SummaryRow>
+            {metrics.enCola > 0 && (
+              <SummaryRow label="En cola">
+                <span className="font-bold text-primary tabular-nums">{metrics.enCola}</span>
+              </SummaryRow>
+            )}
+            <SummaryRow label="Fallidos">
+              <span className={`font-bold tabular-nums ${metrics.fallidos > 0 ? 'text-error' : 'text-on-surface'}`}>{metrics.fallidos}</span>
+            </SummaryRow>
+            {metrics.cancelados > 0 && (
+              <SummaryRow label="Cancelados">
+                <span className="font-bold text-on-surface tabular-nums">{metrics.cancelados}</span>
+              </SummaryRow>
+            )}
+            <SummaryRow label="Canales" last>
               <div className="flex items-center gap-1.5">
                 {metrics.canales.includes('MAIL') && (
-                  <span className="px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold text-[11px]">
+                  <span className="px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold text-xs">
                     Email
                   </span>
                 )}
                 {metrics.canales.includes('WHATSAPP') && (
-                  <span className="px-2 py-0.5 rounded bg-success/10 text-success font-semibold text-[11px]">
+                  <span className="px-2 py-0.5 rounded bg-success/10 text-success font-semibold text-xs">
                     WhatsApp
                   </span>
                 )}
               </div>
-            </div>
+            </SummaryRow>
           </div>
         </section>
       </div>
@@ -344,7 +335,7 @@ export default function NotificacionDetail() {
               <th scope="col" className="py-3 px-4">Canal</th>
               <th scope="col" className="py-3 px-4">Contacto</th>
               <th scope="col" className="py-3 px-4">Estado</th>
-              <th scope="col" className="py-3 px-4">Detalle / Motivo</th>
+              <th scope="col" className="py-3 px-4">Detalle</th>
             </>
           }
         >
@@ -365,11 +356,8 @@ export default function NotificacionDetail() {
               ? contactoRaw || 'Sin correo registrado'
               : formatPhone(contactoRaw) || 'Sin teléfono'
 
-            const envioBadge = ESTADO_BADGES[envio.estado] || {
-              label: envio.estado || 'Enviado',
-              tono: 'neutral',
-              icon: 'info',
-            }
+            const envioBadge = stateBadge(DELIVERY_BADGES, envio.estado)
+            const detail = deliveryDetail(envio)
 
             return (
               <tr key={envio.id} className="hover:bg-surface-container-low/50 transition-colors">
@@ -410,16 +398,10 @@ export default function NotificacionDetail() {
                 <td className="py-3 px-4 whitespace-nowrap">
                   <StatusBadge badge={envioBadge} />
                 </td>
-                <td className="py-3 px-4 text-xs max-w-sm">
-                  {envio.estado === 'FALLIDA' ? (
-                    <span className="text-error font-medium">
-                      {envio.detalle_fallo || 'Error en el despacho'}
-                    </span>
-                  ) : (
-                    <span className="text-on-surface-variant">
-                      Entregado correctamente
-                    </span>
-                  )}
+                <td className="py-3 px-4 text-sm max-w-sm">
+                  <span title={detail.title} className={detail.tone === 'error' ? 'text-error font-medium' : 'text-on-surface-variant'}>
+                    {detail.text}
+                  </span>
                 </td>
               </tr>
             )

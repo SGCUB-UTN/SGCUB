@@ -81,15 +81,15 @@ function validate(subject, message) {
   return errors
 }
 
-function SentResult({ count, onClose }) {
+function SentResult({ count, notificationId, onClose }) {
   return (
     <>
       <p className="flex items-start gap-2 text-base text-on-surface">
-        <span className="material-symbols-outlined text-emerald-700 shrink-0" style={{ fontSize: 20 }} aria-hidden="true">check_circle</span>
+        <span className="material-symbols-outlined text-primary shrink-0" style={{ fontSize: 20 }} aria-hidden="true">schedule</span>
         <span>
-          Se envió la notificación a <strong>{plural(count, 'socio', 'socios')}</strong>.
-          Podés seguir el estado de cada envío en el{' '}
-          <Link to="/comunicaciones/historial" className="font-semibold text-primary hover:underline">historial de comunicaciones</Link>.
+          El aviso para <strong>{plural(count, 'socio', 'socios')}</strong> quedó en cola.
+          Los mails salen de a tandas según el cupo diario de Gmail. Podés seguir el avance en el{' '}
+          <Link to={`/comunicaciones/${notificationId}`} className="font-semibold text-primary hover:underline">detalle del envío</Link>.
         </span>
       </p>
       <div className="flex justify-end pt-6">
@@ -110,7 +110,7 @@ function NotifyCuotasModal({ opened, rows, period, onClose, onSent }) {
   const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
   const [requestError, setRequestError] = useState('')
-  const [sentCount, setSentCount] = useState(null)
+  const [sent, setSent] = useState(null)
 
   const close = () => !sending && onClose()
 
@@ -123,13 +123,13 @@ function NotifyCuotasModal({ opened, rows, period, onClose, onSent }) {
     setSending(true)
     setRequestError('')
     try {
-      await postEnviarNotificacion({
+      const created = await postEnviarNotificacion({
         titulo: subject.trim(),
         asunto: subject.trim(),
         contenido: message.trim(),
-        envios: reachable.map((recipient) => ({ socio: recipient.socioId, canal: 'MAIL', estado: 'ENVIADA' })),
+        envios: reachable.map((recipient) => ({ socio: recipient.socioId, canal: 'MAIL', estado: 'PROGRAMADA' })),
       })
-      setSentCount(reachable.length)
+      setSent({ count: reachable.length, notificationId: created.id })
       onSent()
     } catch (error) {
       setRequestError(getErrorMessage(error, 'No se pudo enviar la notificación.'))
@@ -140,8 +140,8 @@ function NotifyCuotasModal({ opened, rows, period, onClose, onSent }) {
 
   return (
     <Modal opened={opened} onClose={close} title="Notificar por email" size="lg" centered>
-      {sentCount != null ? (
-        <SentResult count={sentCount} onClose={onClose} />
+      {sent ? (
+        <SentResult count={sent.count} notificationId={sent.notificationId} onClose={onClose} />
       ) : (
         <form onSubmit={send} noValidate>
           <div className="flex flex-col gap-4">

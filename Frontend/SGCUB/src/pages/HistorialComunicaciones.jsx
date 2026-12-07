@@ -4,6 +4,7 @@ import { getComunicacionesKPIs, getHistorialNotificaciones } from '../api/comuni
 import { getSocios } from '../api/socios'
 import ComunicacionesKPIs from '../components/comunicaciones/ComunicacionesKPIs'
 import CupoMailsPanel from '../components/comunicaciones/CupoMailsPanel'
+import { deliveryBreakdown, deliveryCounts } from '../components/comunicaciones/deliveryStates'
 import ExcludedListModal from '../components/comunicaciones/ExcludedListModal'
 import HistorialComunicacionesTable from '../components/comunicaciones/HistorialComunicacionesTable'
 import { PrimaryButton, SecondaryButton } from '../components/personas/tabs/parts'
@@ -46,6 +47,30 @@ function DashboardSkeleton() {
       </div>
     </SkeletonStatus>
   )
+}
+
+const FLASH_TONES = {
+  info: 'bg-primary-fixed/30 border-primary/20 text-primary',
+  error: 'bg-error-container/40 border-error/30 text-error',
+  ok: 'bg-surface-container-low border-outline-variant/40 text-primary',
+}
+
+function flashSummary(notificacion) {
+  const subject = notificacion.asunto || notificacion.titulo
+  const counts = deliveryCounts(notificacion.envios)
+  const breakdown = deliveryBreakdown(counts)
+  if (counts.enCola > 0) {
+    return {
+      tone: 'info',
+      icon: 'schedule',
+      title: `"${subject}" quedó en cola para ${counts.enCola} ${counts.enCola === 1 ? 'destinatario' : 'destinatarios'}`,
+      detail: `Los mails salen de a tandas según el cupo diario de Gmail.${counts.fallidos > 0 ? ` ${counts.fallidos} sin mail válido no se van a enviar.` : ''}`,
+    }
+  }
+  if (counts.enviados === 0) {
+    return { tone: 'error', icon: 'error', title: `"${subject}" no se pudo enviar`, detail: breakdown }
+  }
+  return { tone: 'ok', icon: 'check_circle', title: `"${subject}" se registró`, detail: breakdown }
 }
 
 export default function HistorialComunicaciones() {
@@ -133,10 +158,7 @@ export default function HistorialComunicaciones() {
 
   if (debtNotice) return null
 
-  const flashEnvios = flashResult?.envios || []
-  const flashExitosos = flashEnvios.filter((e) => e.estado === 'ENVIADA').length
-  const flashFallidos = flashEnvios.filter((e) => e.estado === 'FALLIDA').length
-  const flashEnCola = flashEnvios.filter((e) => e.estado === 'PROGRAMADA').length
+  const flash = flashResult ? flashSummary(flashResult) : null
 
   return (
     <div className="flex flex-col gap-5">
@@ -155,39 +177,18 @@ export default function HistorialComunicaciones() {
         }
       />
 
-      {flashResult && (
+      {flash && (
         <div
           role="status"
-          className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-sm ${
-            flashResult.estado === 'FALLIDA'
-              ? 'bg-error-container/40 border-error/30 text-on-error-container'
-              : 'bg-success-container/35 border-success/30 text-on-surface'
-          }`}
+          className={`p-4 rounded-lg border flex flex-wrap items-center justify-between gap-3 ${FLASH_TONES[flash.tone]}`}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`material-symbols-outlined text-[22px] shrink-0 ${
-                flashResult.estado === 'FALLIDA' ? 'text-error' : 'text-success'
-              }`}
-              aria-hidden="true"
-            >
-              {flashResult.estado === 'FALLIDA' ? 'error' : 'check_circle'}
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="material-symbols-outlined shrink-0" style={{ fontSize: 22 }} aria-hidden="true">
+              {flash.icon}
             </span>
-            <div className="min-w-0">
-              <p className="font-semibold">
-                {flashResult.estado === 'FALLIDA'
-                  ? `El envío "${flashResult.asunto || flashResult.titulo}" registró fallos de entrega`
-                  : flashEnCola > 0
-                    ? `Comunicado "${flashResult.asunto || flashResult.titulo}" en cola de envío`
-                    : `Comunicado "${flashResult.asunto || flashResult.titulo}" procesado correctamente`}
-              </p>
-              <p className="text-xs text-on-surface-variant mt-0.5">
-                {flashExitosos} {flashExitosos === 1 ? 'envío entregado' : 'envíos entregados'}
-                {flashEnCola > 0 ? ` · ${flashEnCola} ${flashEnCola === 1 ? 'mail en cola' : 'mails en cola'}` : ''}
-                {flashFallidos > 0
-                  ? ` · ${flashFallidos} ${flashFallidos === 1 ? 'envío fallido' : 'envíos fallidos'}`
-                  : ''}
-              </p>
+            <div className="min-w-0 text-on-surface">
+              <p className="font-semibold">{flash.title}</p>
+              {flash.detail && <p className="text-sm text-on-surface-variant mt-0.5">{flash.detail}</p>}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
