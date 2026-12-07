@@ -96,16 +96,40 @@ function mailRow(failures) {
   }
 }
 
+const formatSize = (bytes) => {
+  const megabytes = bytes / (1024 * 1024)
+  if (megabytes >= 1) return `${megabytes.toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB`
+  return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString('es-AR')} KB`
+}
+
 function backupRow(backup) {
-  if (backup.configured) return null
-  return {
-    key: 'backup',
-    title: 'Backup de los datos',
-    description: 'Todavía no hay un backup automático configurado.',
-    tone: 'neutral',
-    status: 'Sin configurar',
-    placeholder: true,
+  const base = { key: 'backup', title: 'Backup de los datos' }
+  if (!backup.configured) {
+    return { ...base, description: 'Todavía no hay un backup automático configurado.', tone: 'neutral', status: 'Sin configurar' }
   }
+  const attempt = backup.last_attempt
+  if (attempt && !attempt.successful) {
+    const when = attempt.finished_at ? ` (${formatDateTime(attempt.finished_at)})` : ''
+    return {
+      ...base,
+      description: `El último backup falló${when}: ${(attempt.error || 'error desconocido').replace(/\.$/, '')}.`,
+      tone: 'error',
+      status: 'Con errores',
+    }
+  }
+  if (!backup.last_backup_at) {
+    return { ...base, description: 'No se encontró ningún backup en la carpeta configurada.', tone: 'warning', status: 'Sin backups' }
+  }
+  const last = `Último backup: ${formatDateTime(backup.last_backup_at)} · ${formatSize(backup.last_backup_size)}.`
+  if (backup.stale) {
+    return {
+      ...base,
+      description: `${last} Pasaron más de ${backup.stale_hours} h sin un backup nuevo.`,
+      tone: 'warning',
+      status: 'Desactualizado',
+    }
+  }
+  return { ...base, description: last, tone: 'success', status: 'Correcto' }
 }
 
 function buildRows(alerts, year) {
@@ -128,17 +152,10 @@ function AlertRow({ row, canOpen }) {
         <span className="text-base text-on-surface-variant">{row.description}</span>
       </div>
       <span className={`${BADGE_CLASS} ${tone.badge}`}>{row.status}</span>
-      {(canOpen || row.placeholder) && <span className="material-symbols-outlined text-[20px] shrink-0 text-on-surface-variant" aria-hidden="true">chevron_right</span>}
+      {canOpen && <span className="material-symbols-outlined text-[20px] shrink-0 text-on-surface-variant" aria-hidden="true">chevron_right</span>}
     </>
   )
   const rowClass = 'flex items-center gap-3 py-3 px-4 sm:px-5'
-  if (row.placeholder) {
-    return (
-      <li>
-        <div className={`${rowClass} cursor-pointer transition-colors hover:bg-surface-container-low`}>{content}</div>
-      </li>
-    )
-  }
   if (!canOpen) return <li className={rowClass}>{content}</li>
   return (
     <li>

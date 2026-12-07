@@ -85,6 +85,7 @@ Para exponer la API y los archivos desde la PC del club sin abrir puertos en el 
    ADMIN_DNI=12345678
    ADMIN_PASSWORD=CAMBIAR_AL_INGRESAR
    MEDIA_ROOT=C:/documentacion-padron
+   BACKUP_DIR=C:/Users/Club/OneDrive/Backups_SGCUB
 
    EMAIL_HOST=smtp-relay.brevo.com
    EMAIL_PORT=587
@@ -94,6 +95,8 @@ Para exponer la API y los archivos desde la PC del club sin abrir puertos en el 
    DEFAULT_FROM_EMAIL=sgcub.notificaciones@gmail.com
    ```
    > **Importante:** En ejecución nativa sin Docker se usa **`MEDIA_ROOT`** (no `MEDIA_PATH`).
+   >
+   > **`BACKUP_DIR`** tiene que ser la misma carpeta que `$backupDir` en `backup_sgcub.ps1`. Si queda vacía, la fila de backup del inicio figura como *Sin configurar*.
 
 3. **Instalar dependencias del backend, migrar y preparar estáticos:**
    ```powershell
@@ -170,6 +173,15 @@ El script listo está en `C:\tools\backup_sgcub.ps1` (copiado de `deploy/windows
 1. Dump comprimido de PostgreSQL (`pg_dump -F c`).
 2. Limpieza de dumps con más de 30 días.
 3. Copia incremental (`robocopy /MIR`) de `C:\documentacion-padron` verificando errores (`$LASTEXITCODE -ge 8`).
+4. Registro del resultado (correcto o con error) en `backup_status.json`, dentro de `$backupDir`.
+
+### Estado del backup en el sistema
+En **Inicio → Alertas y tareas pendientes**, la fila *Backup de los datos* lee `BACKUP_DIR` y muestra:
+- **Correcto:** fecha y tamaño del último dump.
+- **Con errores:** el mensaje del último intento fallido (por ejemplo, `pg_dump falló con código 1`).
+- **Desactualizado:** pasaron más de 36 h desde el último dump (la tarea no corrió: PC apagada, tarea deshabilitada, etc.).
+
+Indica que el backup **se generó** en la carpeta; no puede confirmar que OneDrive o Google Drive ya lo hayan subido a la nube.
 
 Antes de programarlo, **editar `C:\tools\backup_sgcub.ps1`** para ajustar:
 - `$pgDump`: ruta de la versión instalada (`\15\` o `\18\`).
