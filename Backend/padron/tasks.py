@@ -42,8 +42,7 @@ def send_scheduled_birthday_greetings(today=None):
             "¡Hola {nombre}!\n\n"
             "Desde el {club} te enviamos nuestros saludos en este día tan especial. "
             "Esperamos que disfrutes de un muy feliz cumpleaños rodeado de tus seres queridos.\n\n"
-            "¡Muchas gracias por ser parte de nuestra familia!\n\n"
-            "Comisión Directiva"
+            "¡Muchas gracias por ser parte de nuestra familia!"
         )
 
     from comunicaciones.models import EnvioNotificacion
