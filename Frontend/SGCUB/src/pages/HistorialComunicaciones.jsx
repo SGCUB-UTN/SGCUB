@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { getComunicacionesKPIs, getHistorialNotificaciones } from '../api/comunicaciones'
+import { getComunicacionesKPIs, getContactosMail, getHistorialNotificaciones } from '../api/comunicaciones'
 import { getSocios } from '../api/socios'
 import ComunicacionesKPIs from '../components/comunicaciones/ComunicacionesKPIs'
 import { deliveryBreakdown, deliveryCounts } from '../components/comunicaciones/deliveryStates'
@@ -83,6 +83,7 @@ export default function HistorialComunicaciones() {
   const [kpis, setKpis] = useState(null)
   const [notificaciones, setNotificaciones] = useState([])
   const [socios, setSocios] = useState([])
+  const [mailContacts, setMailContacts] = useState(null)
   const [isExcludedOpen, setIsExcludedOpen] = useState(false)
   const [flashResult, setFlashResult] = useState(initialFlash)
 
@@ -96,10 +97,11 @@ export default function HistorialComunicaciones() {
     setIsLoading(true)
     setError('')
     try {
-      const [kpisRes, notifRes, sociosRes] = await Promise.allSettled([
+      const [kpisRes, notifRes, sociosRes, contactsRes] = await Promise.allSettled([
         getComunicacionesKPIs(),
         getHistorialNotificaciones(),
         getSocios(),
+        getContactosMail(),
       ])
 
       if (kpisRes.status === 'fulfilled') {
@@ -110,6 +112,9 @@ export default function HistorialComunicaciones() {
       }
       if (sociosRes.status === 'fulfilled' && Array.isArray(sociosRes.value)) {
         setSocios(sociosRes.value)
+      }
+      if (contactsRes.status === 'fulfilled' && Array.isArray(contactsRes.value)) {
+        setMailContacts(new Map(contactsRes.value.map((contact) => [String(contact.socio_id), contact.email])))
       }
       if (kpisRes.status === 'rejected' && notifRes.status === 'rejected') {
         setError('No se pudo cargar la información del panel de comunicaciones.')
@@ -130,9 +135,11 @@ export default function HistorialComunicaciones() {
   const sociosSinEmail = useMemo(() => {
     return socios.filter((s) => {
       const isActivo = !s.estado_administrativo_nombre || s.estado_administrativo_nombre === 'Activo'
-      return isActivo && !(s.email && s.email.includes('@'))
+      if (!isActivo) return false
+      if (mailContacts) return !mailContacts.get(String(s.socio_id || s.id))
+      return !(s.email && s.email.includes('@'))
     })
-  }, [socios])
+  }, [socios, mailContacts])
 
   const computedKpis = useMemo(() => {
     if (kpis) return kpis

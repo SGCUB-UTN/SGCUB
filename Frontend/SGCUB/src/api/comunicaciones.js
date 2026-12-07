@@ -34,3 +34,13 @@ export const getCupoMails = async () => {
   const response = await api.get(`${comunicacionesEndpoint}cupo/`)
   return response.data
 }
+
+export const getContactosMail = async () => {
+  const response = await api.get(`${comunicacionesEndpoint}contactos-mail/`)
+  return response.data
+}
+
+export const postVistaPreviaMail = async ({ asunto, contenido }) => {
+  const response = await api.post(`${comunicacionesEndpoint}vista-previa/`, { asunto, contenido })
+  return response.data
+}

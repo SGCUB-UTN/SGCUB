@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { getCategorias } from '../api/categorias'
-import { getComunicacionesKPIs, postEnviarNotificacion } from '../api/comunicaciones'
+import { getComunicacionesKPIs, getContactosMail, postEnviarNotificacion } from '../api/comunicaciones'
 import { getJugadores } from '../api/jugadores'
 import { getSocios } from '../api/socios'
 import CanalesSelector from '../components/comunicaciones/CanalesSelector'
@@ -19,6 +19,11 @@ import PageHeader from '../components/shared/PageHeader'
 import { PANEL_BODY_CLASS, PANEL_CLASS } from '../components/shared/panel'
 import SectionHeading from '../components/shared/SectionHeading'
 import { HeadingSkeleton, LineSkeletons, SkeletonStatus } from '../components/shared/Skeleton'
+
+const hasMailContact = (socio, mailContacts) =>
+  mailContacts
+    ? Boolean(mailContacts.get(String(socio.socio_id || socio.id)))
+    : Boolean(socio.email && socio.email.includes('@'))
 
 function NuevoEnvioSkeleton() {
   return (
@@ -49,6 +54,7 @@ export default function Comunicaciones() {
   const [remitente, setRemitente] = useState(null)
   const [categorias, setCategorias] = useState([])
   const [socios, setSocios] = useState([])
+  const [mailContacts, setMailContacts] = useState(null)
   const [jugadores, setJugadores] = useState([])
 
   const [scope, setScope] = useState(() =>
@@ -76,11 +82,12 @@ export default function Comunicaciones() {
     const fetchAllData = async () => {
       setIsLoading(true)
       try {
-        const [kpisRes, catRes, socRes, jugRes] = await Promise.allSettled([
+        const [kpisRes, catRes, socRes, jugRes, contactsRes] = await Promise.allSettled([
           getComunicacionesKPIs(),
           getCategorias(),
           getSocios(),
           getJugadores(),
+          getContactosMail(),
         ])
 
         if (kpisRes.status === 'fulfilled' && kpisRes.value?.remitente) {
@@ -94,6 +101,9 @@ export default function Comunicaciones() {
         }
         if (jugRes.status === 'fulfilled' && Array.isArray(jugRes.value)) {
           setJugadores(jugRes.value)
+        }
+        if (contactsRes.status === 'fulfilled' && Array.isArray(contactsRes.value)) {
+          setMailContacts(new Map(contactsRes.value.map((contact) => [String(contact.socio_id), contact.email])))
         }
       } finally {
         setIsLoading(false)
@@ -217,7 +227,7 @@ export default function Comunicaciones() {
     const excluded = []
 
     targetSocios.forEach((s) => {
-      const hasEmail = Boolean(s.email && s.email.includes('@'))
+      const hasEmail = hasMailContact(s, mailContacts)
       const hasPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
       if (hasEmail) emailReachable += 1
       if (hasPhone) whatsappReachable += 1
@@ -241,7 +251,7 @@ export default function Comunicaciones() {
       reachableSocios: reachable,
       excludedSocios: excluded,
     }
-  }, [targetSocios, canales])
+  }, [targetSocios, canales, mailContacts])
 
   const handleToggleCategory = (catId) => {
     setValidationError('')
@@ -333,7 +343,7 @@ export default function Comunicaciones() {
       coverage.reachableSocios.forEach((s) => {
         const socioId = s.socio_id || s.id
         if (!socioId) return
-        const hasEmail = Boolean(s.email && s.email.includes('@'))
+        const hasEmail = hasMailContact(s, mailContacts)
         const hasPhone = Boolean(s.telefono && String(s.telefono).trim().length > 0)
         if (canales.email && hasEmail) {
           enviosList.push({ socio: socioId, canal: 'MAIL', estado: 'PROGRAMADA' })
