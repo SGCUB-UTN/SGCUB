@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('comunicaciones', '0008_merge_20261104_1944'),
-        ('finanzas', '0056_eliminar_registros_anteriores'),
+        ('finanzas', '0001_initial'),
         ('padron', '0047_categoria_tipo_infantil'),
     ]
 
