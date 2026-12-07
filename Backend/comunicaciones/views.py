@@ -137,11 +137,16 @@ def cupo_mails(request):
 @extend_schema(
     tags=["Comunicaciones / Resumen"],
     summary="Contactos de mail del padrón activo",
-    description="Devuelve, por socio activo, la dirección a la que se le envían los mails. A los menores se les escribe al responsable legal o a un familiar con email, igual que en el envío real.",
+    description="Devuelve, por socio, la dirección a la que se le envían los mails. A los menores se les escribe al responsable legal o a un familiar con email, igual que en el envío real. Sin el parámetro socios (ids separados por coma) devuelve el padrón activo.",
 )
 @api_view(["GET"])
 def contactos_mail(request):
-    socios = Socio.objects.filter(estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_ACTIVO)
+    ids = [value for value in request.query_params.get("socios", "").split(",") if value.strip().isdigit()]
+    socios = (
+        Socio.objects.filter(pk__in=ids)
+        if ids
+        else Socio.objects.filter(estado_administrativo__nombre=ESTADO_ADMINISTRATIVO_ACTIVO)
+    )
     return Response([{"socio_id": socio_id, **contacto} for socio_id, contacto in mail_contacts(socios).items()])
 
 

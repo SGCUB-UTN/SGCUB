@@ -199,6 +199,22 @@ class MailInstitucionalTest(TestCase):
         self.assertIn("Hola", vista["html"])
 
 
+class ContactosMailTest(TestCase):
+    def test_resuelve_solo_los_socios_pedidos(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        ana = Socio.objects.create(persona=Persona.objects.create(nombre="Ana", apellido="Pérez", dni="87654321", email="ana@example.com"))
+        Socio.objects.create(persona=Persona.objects.create(nombre="Beto", apellido="Gómez", dni="87654322"))
+        client = APIClient()
+        client.force_authenticate(get_user_model().objects.create_user(username="contactos"))
+
+        contactos = client.get(reverse("comunicaciones-contactos-mail"), {"socios": f"{ana.pk},x"}).data
+
+        self.assertEqual([(contacto["socio_id"], contacto["email"]) for contacto in contactos], [(ana.pk, "ana@example.com")])
+
+
 class ObtenerContactoSocioTest(TestCase):
     def test_socio_menor_prioriza_contacto_responsable(self):
         from datetime import date
