@@ -10,6 +10,7 @@ class SeccionConfiguracionChoices(models.TextChoices):
     PERSONAS = "Personas", "Personas"
     DOCUMENTACION = "Documentacion", "Documentación"
     COMUNICACIONES = "Comunicaciones", "Comunicaciones"
+    BACKUP = "Backup", "Backup"
 
 
 class ConfiguracionGeneral(models.Model):
@@ -53,6 +54,8 @@ class ConfiguracionGeneral(models.Model):
     dias_recordatorio_vencimiento = models.PositiveSmallIntegerField(default=3)
     email_nombre_remitente = models.CharField(max_length=80, default="Club Universitario de Berisso")
     email_firma = models.TextField(max_length=500, default="Club Social y Deportivo - SGCUB")
+
+    ruta_backup = models.CharField(max_length=260, blank=True)
 
     class Meta:
         db_table = "configuracion_general"

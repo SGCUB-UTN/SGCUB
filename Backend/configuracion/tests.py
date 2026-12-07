@@ -1,11 +1,15 @@
 import json
+import tempfile
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -348,3 +352,70 @@ class AplicacionDeLaConfiguracionTests(APITestCase):
         self.assertIn('href="https://wa.me/5492216755822"', html_body)
         self.assertIn("WhatsApp:", html_body)
         self.assertNotIn("Tel.", html_body)
+
+
+class RutaBackupTests(APITestCase):
+    def setUp(self):
+        self.client.force_authenticate(user=get_user_model().objects.create_user(username="admin"))
+        ConfiguracionGeneral.objects.all().delete()
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.root = Path(temp_dir.name)
+        self.media = self.root / "documentacion"
+        self.media.mkdir()
+        self.backup_dir = self.root / "backups"
+        self.backup_dir.mkdir()
+        media_override = override_settings(MEDIA_ROOT=str(self.media))
+        media_override.enable()
+        self.addCleanup(media_override.disable)
+
+    def guardar_ruta(self, ruta):
+        return self.client.post(
+            reverse("configuracion-guardar"),
+            {"responsable": authorizer_id("Marta Ruiz"), "general": {"ruta_backup": ruta}},
+            format="json",
+        )
+
+    def ruta_error(self, ruta):
+        response = self.guardar_ruta(ruta)
+        self.assertEqual(response.status_code, 400)
+        return str(response.data["general"]["ruta_backup"][0])
+
+    def test_guarda_una_carpeta_valida_y_la_registra_en_el_historial(self):
+        response = self.guardar_ruta(f"  {self.backup_dir}  ")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(ConfiguracionGeneral.load().ruta_backup, str(self.backup_dir))
+        cambio = config_changes()[-1]
+        self.assertEqual((cambio["seccion"], cambio["campo"]), ("Backup", "Carpeta de backup"))
+        self.assertEqual(cambio["valor_nuevo"], str(self.backup_dir))
+
+    def test_permite_vaciar_la_ruta(self):
+        configuracion = ConfiguracionGeneral.load()
+        configuracion.ruta_backup = str(self.backup_dir)
+        configuracion.save()
+
+        response = self.guardar_ruta("")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(ConfiguracionGeneral.load().ruta_backup, "")
+
+    def test_rechaza_rutas_relativas(self):
+        self.assertIn("ruta completa", self.ruta_error("backups"))
+
+    def test_rechaza_carpetas_inexistentes(self):
+        self.assertIn("no existe", self.ruta_error(str(self.root / "no-existe")))
+
+    def test_rechaza_carpetas_dentro_o_por_encima_de_la_documentacion(self):
+        dentro = self.media / "backups"
+        dentro.mkdir()
+
+        self.assertIn("documentación", self.ruta_error(str(dentro)))
+        self.assertIn("documentación", self.ruta_error(str(self.root)))
+
+    def test_rechaza_carpetas_dentro_del_sistema(self):
+        self.assertIn("sistema", self.ruta_error(str(settings.BASE_DIR)))
+
+    def test_rechaza_carpetas_sin_permiso_de_escritura(self):
+        with mock.patch("configuracion.backup.can_write", return_value=False):
+            self.assertIn("permiso", self.ruta_error(str(self.backup_dir)))
