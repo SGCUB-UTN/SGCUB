@@ -293,6 +293,52 @@ class ObtenerContactoSocioTest(TestCase):
         self.assertEqual(mail.outbox[0].to, ["laura_tutor@example.com"])
 
 
+class RemitenteNotificacionesTest(TestCase):
+    def setUp(self):
+        from datetime import date
+        from padron.models import Categoria, Jugador
+
+        menor = Persona.objects.create(nombre="Tomás", apellido="Pérez", dni="50999111", fecha_nacimiento=date(2015, 3, 2))
+        self.socio = Socio.objects.create(persona=menor)
+        categoria = Categoria.objects.create(nombre="Infantiles", anio_vigente=2026, genero="M")
+        self.jugador = Jugador.objects.create(socio=self.socio, categoria=categoria)
+
+    def familiar(self, nombre, dni, email, **flags):
+        from padron.models import VinculoFamiliar
+
+        persona = Persona.objects.create(nombre=nombre, apellido="Pérez", dni=dni, email=email)
+        return VinculoFamiliar.objects.create(jugador=self.jugador, persona=persona, relacion="Familiar", **flags)
+
+    def test_prioriza_al_remitente_sobre_el_responsable_legal(self):
+        from .services import mail_contacts, resolve_mail_contact
+
+        self.familiar("Laura", "28000001", "laura@example.com", responsable_legal=True)
+        self.familiar("Abuela", "18000002", "abuela@example.com", remitente_notificaciones=True)
+
+        contacto = resolve_mail_contact(self.socio)
+
+        self.assertEqual((contacto.email, contacto.nombre), ("abuela@example.com", "Abuela"))
+        self.assertEqual(contacto.destinatario, "Abuela Pérez (Contacto de Tomás Pérez)")
+        self.assertEqual(mail_contacts(Socio.objects.filter(pk=self.socio.pk))[self.socio.pk]["email"], "abuela@example.com")
+
+    def test_sin_remitente_usa_al_responsable_legal_y_luego_a_cualquiera(self):
+        from .services import resolve_mail_contact
+
+        self.familiar("Tío", "28000003", "tio@example.com")
+        self.assertEqual(resolve_mail_contact(self.socio).email, "tio@example.com")
+
+        self.familiar("Laura", "28000004", "laura@example.com", responsable_legal=True)
+        self.assertEqual(resolve_mail_contact(self.socio).email, "laura@example.com")
+
+    def test_remitente_sin_email_pasa_al_siguiente(self):
+        from .services import resolve_mail_contact
+
+        self.familiar("Abuela", "18000005", "", remitente_notificaciones=True)
+        self.familiar("Laura", "28000006", "laura@example.com", responsable_legal=True)
+
+        self.assertEqual(resolve_mail_contact(self.socio).email, "laura@example.com")
+
+
 class FakeSmtpConnection:
     def __init__(self, errors=None):
         self.errors = list(errors or [])

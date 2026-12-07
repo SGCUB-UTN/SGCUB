@@ -658,11 +658,17 @@ class VinculoFamiliar(models.Model):
     )
 
     responsable_legal = models.BooleanField(default=False)
+    remitente_notificaciones = models.BooleanField(default=False)
     relacion = models.CharField(max_length=50)
 
     class Meta:
         db_table = "vinculo_familiar"
         constraints = [
+            models.UniqueConstraint(
+                fields=["jugador"],
+                condition=models.Q(jugador__isnull=False, remitente_notificaciones=True),
+                name="jugador_un_remitente_notificaciones",
+            ),
             models.UniqueConstraint(
                 fields=["persona", "jugador"],
                 condition=models.Q(jugador__isnull=False),

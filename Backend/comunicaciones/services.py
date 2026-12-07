@@ -2,6 +2,7 @@ import base64
 import io
 import os
 import re
+from dataclasses import dataclass
 from email.mime.image import MIMEImage
 from email.utils import formataddr, parseaddr
 from functools import lru_cache
@@ -124,36 +125,68 @@ def valid_email(value):
     return value if "@" in value else ""
 
 
-def obtener_contacto_socio(socio):
+FAMILY_CONTACT_ORDER = ("-remitente_notificaciones", "-responsable_legal", "pk")
+
+
+@dataclass(frozen=True)
+class MailContact:
+    email: str | None
+    nombre: str
+    destinatario: str
+    motivo: str | None = None
+
+
+def full_name(persona):
+    return f"{persona.nombre} {persona.apellido}".strip()
+
+
+def family_mail_contact(jugador):
+    if "vinculos_familiares" in getattr(jugador, "_prefetched_objects_cache", {}):
+        vinculos = sorted(
+            jugador.vinculos_familiares.all(),
+            key=lambda vinculo: (not vinculo.remitente_notificaciones, not vinculo.responsable_legal, vinculo.pk),
+        )
+    else:
+        vinculos = (
+            jugador.vinculos_familiares.select_related("persona")
+            .exclude(persona__email__isnull=True)
+            .exclude(persona__email="")
+            .order_by(*FAMILY_CONTACT_ORDER)
+        )
+    return next((vinculo for vinculo in vinculos if valid_email(vinculo.persona.email)), None)
+
+
+def resolve_mail_contact(socio):
     persona = getattr(socio, "persona", None)
     if not persona:
-        return None, "", "El socio no posee persona asociada"
+        return MailContact(None, "", "", "El socio no posee persona asociada")
 
-    nombre_socio = f"{persona.nombre} {persona.apellido}".strip()
+    nombre_socio = full_name(persona)
     propio = valid_email(persona.email)
     edad = persona.edad
 
     if edad is not None and edad < 18:
         jugador = getattr(socio, "jugador", None)
-        if jugador:
-            vinculos = sorted(jugador.vinculos_familiares.all(), key=lambda vinculo: vinculo.pk)
-            con_email = [vinculo for vinculo in vinculos if valid_email(vinculo.persona.email)]
-            tutor = next((vinculo for vinculo in con_email if vinculo.responsable_legal), None)
-            if tutor:
-                nombre_tutor = f"{tutor.persona.nombre} {tutor.persona.apellido}".strip()
-                return valid_email(tutor.persona.email), f"{nombre_tutor} (Responsable de {nombre_socio})", None
-            if con_email:
-                familiar = con_email[0]
-                nombre_familiar = f"{familiar.persona.nombre} {familiar.persona.apellido}".strip()
-                return valid_email(familiar.persona.email), f"{nombre_familiar} (Contacto de {nombre_socio})", None
-
+        familiar = family_mail_contact(jugador) if jugador else None
+        if familiar:
+            rol = "Responsable" if familiar.responsable_legal else "Contacto"
+            return MailContact(
+                valid_email(familiar.persona.email),
+                familiar.persona.nombre.strip(),
+                f"{full_name(familiar.persona)} ({rol} de {nombre_socio})",
+            )
         if propio:
-            return propio, nombre_socio, None
-        return None, nombre_socio, "Socio menor de edad sin correo de contacto responsable registrado"
+            return MailContact(propio, persona.nombre.strip(), nombre_socio)
+        return MailContact(None, persona.nombre.strip(), nombre_socio, "Socio menor de edad sin correo de contacto responsable registrado")
 
     if propio:
-        return propio, nombre_socio, None
-    return None, nombre_socio, "El socio no tiene una dirección de correo electrónico válida"
+        return MailContact(propio, persona.nombre.strip(), nombre_socio)
+    return MailContact(None, persona.nombre.strip(), nombre_socio, "El socio no tiene una dirección de correo electrónico válida")
+
+
+def obtener_contacto_socio(socio):
+    contact = resolve_mail_contact(socio)
+    return contact.email, contact.destinatario, contact.motivo
 
 
 def mail_contacts(socios):

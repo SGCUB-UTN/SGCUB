@@ -771,10 +771,11 @@ class VinculoFamiliarSerializer(serializers.ModelSerializer):
     jugador = serializers.PrimaryKeyRelatedField(queryset=Jugador.objects.all(), required=False, allow_null=True)
     docente = serializers.PrimaryKeyRelatedField(queryset=Docente.objects.all(), required=False, allow_null=True)
     responsable_legal = serializers.BooleanField(required=False, default=False)
+    remitente_notificaciones = serializers.BooleanField(required=False, default=False)
 
     class Meta:
         model = VinculoFamiliar
-        fields = ['vinculo_familiar_id', 'persona', 'jugador', 'docente', 'responsable_legal', 'relacion']
+        fields = ['vinculo_familiar_id', 'persona', 'jugador', 'docente', 'responsable_legal', 'remitente_notificaciones', 'relacion']
         validators = []
 
     def validate(self, attrs):
@@ -801,17 +802,33 @@ class VinculoFamiliarSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError({"responsable_legal": [error]})
         return attrs
 
+    @staticmethod
+    def release_notification_recipient(validated_data, instance=None):
+        if validated_data.get("docente") is not None or (instance is not None and instance.docente_id):
+            validated_data["remitente_notificaciones"] = False
+        if not validated_data.get("remitente_notificaciones"):
+            return
+        player = validated_data.get("jugador", getattr(instance, "jugador", None))
+        if player is None:
+            return
+        others = VinculoFamiliar.objects.filter(jugador=player, remitente_notificaciones=True)
+        if instance is not None:
+            others = others.exclude(pk=instance.pk)
+        others.update(remitente_notificaciones=False)
+
     @transaction.atomic
     def create(self, validated_data):
         person_data = validated_data.pop("persona")
         person = save_contact_person(person_data)
         validated_data.pop("vinculo_familiar_id", None)
+        self.release_notification_recipient(validated_data)
         return VinculoFamiliar.objects.create(persona=person, **validated_data)
 
     @transaction.atomic
     def update(self, instance, validated_data):
         person_data = validated_data.pop("persona", None)
         validated_data.pop("vinculo_familiar_id", None)
+        self.release_notification_recipient(validated_data, instance)
         if person_data:
             instance.persona = save_contact_person(person_data, current_person=instance.persona)
             instance.save()
@@ -945,6 +962,9 @@ class JugadorSerializer(serializers.ModelSerializer):
             contacts_error = player_contacts_error(birth_date, flags)
             if contacts_error:
                 errors["vinculos_familiares"] = [contacts_error]
+        recipients = [contact for contact in attrs.get("vinculos_familiares", []) if contact.get("remitente_notificaciones")]
+        if len(recipients) > 1 and "vinculos_familiares" not in errors:
+            errors["vinculos_familiares"] = ["Solo un familiar puede ser remitente de notificaciones."]
 
         if errors:
             raise serializers.ValidationError(errors)
