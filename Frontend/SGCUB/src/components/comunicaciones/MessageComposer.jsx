@@ -10,14 +10,6 @@ const PLANTILLAS_CLUB = [
       'Estimados jugadores y familias:\n\nLes informamos los horarios y detalles correspondientes a la próxima jornada deportiva.\n\n• Día y horario: \n• Lugar: Predio deportivo\n• Indumentaria: concurrir con ropa oficial e hidratación.\n\nAnte cualquier eventualidad, dar aviso al cuerpo técnico.',
   },
   {
-    id: 'cuota',
-    label: 'Recordatorio de cuota',
-    icon: 'receipt_long',
-    asunto: 'Aviso de vencimiento de cuota social',
-    cuerpo:
-      'Estimado/a socio/a:\n\nLe recordamos que se encuentra al cobro la cuota social correspondiente al período en curso.\n\nPuede acercarse a la secretaría en los horarios habituales de atención para regularizar su estado de cuenta o realizar consultas.',
-  },
-  {
     id: 'documentacion',
     label: 'Documentación pendiente',
     icon: 'assignment_ind',
@@ -107,16 +99,13 @@ export default function MessageComposer({
         </div>
 
         <div className="rounded-lg border border-outline-variant/60 bg-surface-container-lowest overflow-hidden focus-within:border-primary transition-colors">
-          <div className="px-4 py-2.5 bg-slate-900 text-slate-100 flex items-center gap-3">
+          <div className="px-4 py-2.5 border-t-4 border-t-primary border-b border-b-outline-variant/30 flex items-center gap-3">
             <img
               src="/escudo-sin-fondo.png"
-              alt="Escudo C.U.B."
+              alt=""
               className="w-7 h-7 object-contain shrink-0"
             />
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight truncate">{nombreRemitente}</p>
-              <p className="text-xs text-slate-400 leading-tight">Comunicado institucional</p>
-            </div>
+            <p className="min-w-0 text-base font-bold text-primary leading-tight truncate">{nombreRemitente}</p>
           </div>
 
           <textarea

@@ -189,8 +189,15 @@ export default function HistorialComunicacionesTable({ notificaciones = [], onVi
             <tr
               key={notif.id}
               onClick={() => onViewDetail?.(notif)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  onViewDetail?.(notif)
+                }
+              }}
+              tabIndex={0}
               title="Hacé clic para ver el detalle del comunicado"
-              className="hover:bg-surface-container-low/70 transition-colors cursor-pointer group"
+              className="hover:bg-surface-container-low/70 transition-colors cursor-pointer group focus-visible:outline-none focus-visible:bg-surface-container-low focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60"
             >
               <td className="py-3 px-3 w-28 whitespace-nowrap text-sm tabular-nums leading-tight">
                 <span className="block font-medium text-on-surface">{fecha}</span>

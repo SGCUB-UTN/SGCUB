@@ -1,5 +1,6 @@
 import { formatDni, formatPhone } from '../personas/format'
 import { SecondaryButton } from '../personas/tabs/parts'
+import useDialogFocus from '../shared/useDialogFocus'
 
 export default function ExcludedListModal({
   isOpen,
@@ -8,6 +9,8 @@ export default function ExcludedListModal({
   title = 'Personas sin datos de contacto',
   description = 'Socios que no poseen correo electrónico o teléfono válido para el envío.',
 }) {
+  const dialogRef = useDialogFocus(isOpen, onClose)
+
   if (!isOpen) return null
 
   return (
@@ -17,7 +20,7 @@ export default function ExcludedListModal({
       aria-modal="true"
       aria-labelledby="excluded-modal-title"
     >
-      <div className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div ref={dialogRef} className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-outline-variant/40 bg-surface-container-low flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <span className="material-symbols-outlined text-[20px] text-amber-700" aria-hidden="true">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { getCategorias } from '../api/categorias'
 import { getComunicacionesKPIs, getContactosMail, postEnviarNotificacion } from '../api/comunicaciones'
 import { getJugadores } from '../api/jugadores'
@@ -9,7 +9,6 @@ import ConfirmSendModal from '../components/comunicaciones/ConfirmSendModal'
 import CoverageAlerts from '../components/comunicaciones/CoverageAlerts'
 import ExcludedListModal from '../components/comunicaciones/ExcludedListModal'
 import IndividualPlayerSelector from '../components/comunicaciones/IndividualPlayerSelector'
-import ListRecipientsSummary from '../components/comunicaciones/ListRecipientsSummary'
 import MessageComposer from '../components/comunicaciones/MessageComposer'
 import PreviewModal from '../components/comunicaciones/PreviewModal'
 import ScopeSelector from '../components/comunicaciones/ScopeSelector'
@@ -45,10 +44,7 @@ function NuevoEnvioSkeleton() {
 }
 
 export default function Comunicaciones() {
-  const location = useLocation()
   const navigate = useNavigate()
-  const debtNotice = location.state?.debtNotice
-  const initialRecipients = debtNotice?.recipients
 
   const [isLoading, setIsLoading] = useState(true)
   const [remitente, setRemitente] = useState(null)
@@ -57,20 +53,13 @@ export default function Comunicaciones() {
   const [mailContacts, setMailContacts] = useState(null)
   const [jugadores, setJugadores] = useState([])
 
-  const [scope, setScope] = useState(() =>
-    initialRecipients?.length === 1
-      ? 'individual'
-      : initialRecipients?.length > 1
-        ? 'lista'
-        : 'segmentada'
-  )
+  const [scope, setScope] = useState('segmentada')
   const [canales, setCanales] = useState({ email: true, whatsapp: false })
   const [selectedCategoryIds, setSelectedCategoryIds] = useState([])
   const [selectedSocio, setSelectedSocio] = useState(null)
-  const [listSelection, setListSelection] = useState(() => initialRecipients ?? [])
 
-  const [asunto, setAsunto] = useState(() => debtNotice?.subject ?? '')
-  const [cuerpo, setCuerpo] = useState(() => debtNotice?.body ?? '')
+  const [asunto, setAsunto] = useState('')
+  const [cuerpo, setCuerpo] = useState('')
   const [validationError, setValidationError] = useState('')
 
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
@@ -156,50 +145,10 @@ export default function Comunicaciones() {
     return { categorySociosMap: map, categoryCounts: counts }
   }, [jugadores, activeSocios])
 
-  // Resolución cuando viene un destinatario individual desde otro módulo
-  useEffect(() => {
-    if (initialRecipients?.length !== 1 || selectedSocio || socios.length === 0) return
-    const target = initialRecipients[0]
-    const matched = socios.find(
-      (s) =>
-        (target.socio_id && String(s.socio_id || s.id) === String(target.socio_id)) ||
-        (target.dni && String(s.dni) === String(target.dni))
-    )
-    if (!matched) return
-    setSelectedSocio(matched)
-    setCanales({
-      email: Boolean(matched.email && matched.email.includes('@')),
-      whatsapp: false,
-    })
-  }, [initialRecipients, selectedSocio, socios])
-
-  const listSocios = useMemo(() => {
-    if (listSelection.length === 0) return []
-    const seen = new Set()
-    return listSelection.reduce((acc, target) => {
-      const matched = socios.find(
-        (s) =>
-          (target.socio_id && String(s.socio_id || s.id) === String(target.socio_id)) ||
-          (target.dni && String(s.dni) === String(target.dni))
-      )
-      const id = matched?.socio_id || matched?.id
-      if (matched && id && !seen.has(id)) {
-        seen.add(id)
-        acc.push(matched)
-      }
-      return acc
-    }, [])
-  }, [listSelection, socios])
-
-  const missingSocioCount = Math.max(0, listSelection.length - listSocios.length)
-
   // Destinatarios objetivo según el alcance seleccionado
   const targetSocios = useMemo(() => {
     if (scope === 'individual') {
       return selectedSocio ? [selectedSocio] : []
-    }
-    if (scope === 'lista') {
-      return listSocios
     }
     if (scope === 'padron') {
       return activeSocios
@@ -217,7 +166,7 @@ export default function Comunicaciones() {
       return Array.from(uniqueMap.values())
     }
     return []
-  }, [scope, selectedSocio, listSocios, activeSocios, selectedCategoryIds, categorySociosMap])
+  }, [scope, selectedSocio, activeSocios, selectedCategoryIds, categorySociosMap])
 
   // Cobertura y exclusiones según los canales elegidos
   const coverage = useMemo(() => {
@@ -275,11 +224,6 @@ export default function Comunicaciones() {
       return selectedSocio
         ? `${selectedSocio.nombre} ${selectedSocio.apellido}`
         : 'Socio individual'
-    }
-    if (scope === 'lista') {
-      return debtNotice?.scopeLabel
-        ? `Listado (${debtNotice.scopeLabel})`
-        : `Selección de listado (${listSocios.length})`
     }
     if (scope === 'padron') {
       return `Todo el padrón activo (${activeSocios.length} socios)`
@@ -411,20 +355,7 @@ export default function Comunicaciones() {
                   setValidationError('')
                   setScope(newScope)
                 }}
-                hasListSelection={listSelection.length > 0}
               />
-
-              {scope === 'lista' && (
-                <ListRecipientsSummary
-                  recipients={listSocios}
-                  scopeLabel={debtNotice?.scopeLabel}
-                  missingSocioCount={missingSocioCount}
-                  onClearList={() => {
-                    setListSelection([])
-                    setScope('segmentada')
-                  }}
-                />
-              )}
 
               {scope === 'individual' && (
                 <IndividualPlayerSelector
@@ -436,6 +367,11 @@ export default function Comunicaciones() {
                   }}
                   canales={canales}
                   setCanales={setCanales}
+                  mailContact={
+                    selectedSocio && mailContacts
+                      ? mailContacts.get(String(selectedSocio.socio_id || selectedSocio.id)) || ''
+                      : undefined
+                  }
                 />
               )}
 

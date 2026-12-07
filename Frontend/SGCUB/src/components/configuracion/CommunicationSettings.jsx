@@ -8,9 +8,7 @@ const MENSAJE_CUMPLEANOS_DEFAULT = `¡Hola {nombre}!
 
 Desde el {club} te enviamos nuestros saludos en este día tan especial. Esperamos que disfrutes de un muy feliz cumpleaños rodeado de tus seres queridos.
 
-¡Muchas gracias por ser parte de nuestra familia!
-
-Comisión Directiva`
+¡Muchas gracias por ser parte de nuestra familia!`
 
 const NOTIFICATIONS = [
   {

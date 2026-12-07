@@ -1,5 +1,6 @@
 import { PrimaryButton, SecondaryButton } from '../personas/tabs/parts'
 import MailDispatchNotice from './MailDispatchNotice'
+import useDialogFocus from '../shared/useDialogFocus'
 
 export default function ConfirmSendModal({
   isOpen,
@@ -13,6 +14,8 @@ export default function ConfirmSendModal({
   scopeText,
   remitente,
 }) {
+  const dialogRef = useDialogFocus(isOpen, isSending ? undefined : onClose)
+
   if (!isOpen) return null
 
   const activeChannels = [
@@ -31,7 +34,7 @@ export default function ConfirmSendModal({
       aria-modal="true"
       aria-labelledby="confirm-send-modal-title"
     >
-      <div className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div ref={dialogRef} className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-md overflow-hidden">
         <div className="px-6 py-4 border-b border-outline-variant/40 bg-surface-container-low flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">

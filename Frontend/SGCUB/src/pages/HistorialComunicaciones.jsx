@@ -75,7 +75,6 @@ function flashSummary(notificacion) {
 export default function HistorialComunicaciones() {
   const navigate = useNavigate()
   const location = useLocation()
-  const debtNotice = location.state?.debtNotice
   const initialFlash = location.state?.flashResult || null
 
   const [isLoading, setIsLoading] = useState(true)
@@ -86,12 +85,6 @@ export default function HistorialComunicaciones() {
   const [mailContacts, setMailContacts] = useState(null)
   const [isExcludedOpen, setIsExcludedOpen] = useState(false)
   const [flashResult, setFlashResult] = useState(initialFlash)
-
-  useEffect(() => {
-    if (debtNotice) {
-      navigate('/comunicaciones/nuevo', { state: { debtNotice }, replace: true })
-    }
-  }, [debtNotice, navigate])
 
   const fetchDashboardData = useCallback(async () => {
     setIsLoading(true)
@@ -127,10 +120,8 @@ export default function HistorialComunicaciones() {
   }, [])
 
   useEffect(() => {
-    if (!debtNotice) {
-      fetchDashboardData()
-    }
-  }, [debtNotice, fetchDashboardData])
+    fetchDashboardData()
+  }, [fetchDashboardData])
 
   const sociosSinEmail = useMemo(() => {
     return socios.filter((s) => {
@@ -155,8 +146,6 @@ export default function HistorialComunicaciones() {
       cobertura: { sin_email: sociosSinEmail.length },
     }
   }, [kpis, notificaciones, sociosSinEmail])
-
-  if (debtNotice) return null
 
   const flash = flashResult ? flashSummary(flashResult) : null
 

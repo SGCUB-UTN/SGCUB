@@ -8,6 +8,7 @@ export default function IndividualPlayerSelector({
   onSelectSocio,
   canales,
   setCanales,
+  mailContact,
 }) {
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -24,7 +25,8 @@ export default function IndividualPlayerSelector({
       .slice(0, 8)
   }, [socios, searchQuery])
 
-  const hasEmail = Boolean(selectedSocio?.email && selectedSocio.email.includes('@'))
+  const contactEmail = mailContact === undefined ? (selectedSocio?.email?.includes('@') ? selectedSocio.email : '') : mailContact
+  const hasEmail = Boolean(contactEmail)
   const hasWhatsapp = Boolean(selectedSocio?.telefono && String(selectedSocio.telefono).trim().length > 0)
 
   const handleSelect = (socio) => {
@@ -125,9 +127,11 @@ export default function IndividualPlayerSelector({
             <button
               type="button"
               onClick={() => onSelectSocio(null)}
-              className="text-sm font-medium text-on-surface-variant hover:text-error flex items-center gap-1 cursor-pointer"
+              aria-label={`Quitar a ${selectedSocio.nombre} ${selectedSocio.apellido} como destinatario`}
+              title="Quitar destinatario"
+              className="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-error transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
             </button>
           </div>
 
@@ -152,7 +156,7 @@ export default function IndividualPlayerSelector({
                 <div className="min-w-0">
                   <p className="text-base font-semibold text-on-surface">Correo electrónico</p>
                   <p className="text-sm text-on-surface-variant truncate">
-                    {hasEmail ? selectedSocio.email : 'Sin correo registrado'}
+                    {hasEmail ? contactEmail : 'Sin correo registrado'}
                   </p>
                 </div>
               </div>

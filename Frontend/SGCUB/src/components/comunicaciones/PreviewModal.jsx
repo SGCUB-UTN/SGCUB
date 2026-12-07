@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SecondaryButton } from '../personas/tabs/parts'
 import EmailPreview from './EmailPreview'
+import useDialogFocus from '../shared/useDialogFocus'
 
 export default function PreviewModal({
   isOpen,
@@ -11,6 +12,8 @@ export default function PreviewModal({
   remitente,
 }) {
   const [activeTab, setActiveTab] = useState(canales?.email ? 'email' : 'whatsapp')
+
+  const dialogRef = useDialogFocus(isOpen, onClose)
 
   if (!isOpen) return null
 
@@ -32,7 +35,7 @@ export default function PreviewModal({
       aria-modal="true"
       aria-labelledby="preview-modal-title"
     >
-      <div className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div ref={dialogRef} className="bg-surface-container-lowest border border-outline-variant/50 rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-outline-variant/40 bg-surface-container-low flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <span className="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">
@@ -87,25 +90,25 @@ export default function PreviewModal({
           {currentTab === 'email' ? (
             <EmailPreview asunto={asunto} cuerpo={cuerpo} />
           ) : (
-            <div className="max-w-md mx-auto rounded-xl border border-outline-variant/50 bg-[#efeae2] overflow-hidden shadow-xs">
-              <div className="bg-slate-900 px-4 py-3 text-white flex items-center gap-3">
+            <div className="max-w-md mx-auto rounded-xl border border-outline-variant/50 bg-surface-container overflow-hidden">
+              <div className="bg-surface-container-high px-4 py-3 flex items-center gap-3 border-b border-outline-variant/40">
                 <img
                   src="/escudo-sin-fondo.png"
-                  alt="Escudo C.U.B."
+                  alt=""
                   className="w-8 h-8 object-contain shrink-0"
                 />
                 <div>
-                  <p className="text-sm font-semibold leading-tight">{nombreRemitente}</p>
-                  <p className="text-xs text-slate-300">Secretaría</p>
+                  <p className="text-base font-semibold text-on-surface leading-tight">{nombreRemitente}</p>
+                  <p className="text-xs text-on-surface-variant">Secretaría</p>
                 </div>
               </div>
               <div className="p-4">
-                <div className="bg-white rounded-lg p-3.5 shadow-2xs text-sm text-slate-800 space-y-2">
-                  {asunto && <p className="font-bold text-slate-900">*{asunto}*</p>}
+                <div className="bg-surface-container-lowest rounded-lg p-3.5 border border-outline-variant/30 text-sm text-on-surface space-y-2">
+                  {asunto && <p className="font-bold">*{asunto}*</p>}
                   <p className="whitespace-pre-wrap leading-relaxed">
                     {cuerpo || '(El cuerpo del mensaje está vacío)'}
                   </p>
-                  <p className="pt-1.5 border-t border-slate-100 text-xs text-slate-500 whitespace-pre-wrap">
+                  <p className="pt-1.5 border-t border-outline-variant/30 text-xs text-on-surface-variant whitespace-pre-wrap">
                     — {firma}
                   </p>
                 </div>
