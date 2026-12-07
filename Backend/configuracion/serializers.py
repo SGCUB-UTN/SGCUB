@@ -8,6 +8,7 @@ from .models import ConfiguracionGeneral, SeccionConfiguracionChoices
 from .services import change_fields, merged_address
 
 MAX_LOGO_SIZE = 2 * 1024 * 1024
+GMAIL_DAILY_LIMIT = 500
 REQUIRED_ADDRESS_FIELDS = {"calle": "domicilio_calle", "numero": "domicilio_numero", "localidad": "domicilio_localidad"}
 
 
@@ -31,6 +32,8 @@ class ConfiguracionGeneralSerializer(serializers.ModelSerializer):
             "cuotas_vencidas_morosidad": {"min_value": 1, "max_value": 24},
             "dias_alerta_documentos": {"min_value": 1, "max_value": 365},
             "dias_recordatorio_vencimiento": {"min_value": 1, "max_value": 30},
+            "email_limite_diario": {"min_value": 1, "max_value": GMAIL_DAILY_LIMIT},
+            "email_reserva_critica": {"min_value": 0, "max_value": GMAIL_DAILY_LIMIT},
         }
 
     def validate_club_nombre(self, value):
@@ -59,6 +62,12 @@ class ConfiguracionGeneralSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        limit = attrs.get("email_limite_diario", getattr(self.instance, "email_limite_diario", None))
+        reserve = attrs.get("email_reserva_critica", getattr(self.instance, "email_reserva_critica", None))
+        if limit is not None and reserve is not None and reserve >= limit:
+            raise serializers.ValidationError(
+                {"email_reserva_critica": ["La reserva para comprobantes tiene que ser menor que el límite de 24 horas."]}
+            )
         address = attrs.get("club_domicilio")
         if address:
             current = getattr(self.instance, "club_domicilio", None)

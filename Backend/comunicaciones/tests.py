@@ -15,7 +15,7 @@ class NotificacionEnumTest(TestCase):
     def test_estados_esperados(self):
         self.assertEqual(
             EstadoNotificacion.values,
-            ["ENVIADA", "PROGRAMADA", "FALLIDA"],
+            ["ENVIADA", "PROGRAMADA", "FALLIDA", "CANCELADA"],
         )
 
 
