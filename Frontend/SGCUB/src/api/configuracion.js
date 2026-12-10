@@ -46,6 +46,22 @@ export const ejecutarBackup = async () => {
   return response.data
 }
 
+export const restaurarBackup = async ({ archivo, archivoNombre, restaurarDocumentacion = false }) => {
+  if (archivo) {
+    const formData = new FormData()
+    formData.append('archivo', archivo)
+    const response = await api.post(`${generalEndpoint}backup/restaurar/`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return response.data
+  }
+  const response = await api.post(`${generalEndpoint}backup/restaurar/`, {
+    archivo_nombre: archivoNombre,
+    restaurar_documentacion: restaurarDocumentacion,
+  })
+  return response.data
+}
+
 export const getDocumentAlertDays = async () => {
   const configuracion = await getConfiguracionGeneral()
   return configuracion.dias_alerta_documentos ?? DEFAULT_DOCUMENT_ALERT_DAYS
