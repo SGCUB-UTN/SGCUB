@@ -14,7 +14,7 @@ from finanzas.services import create_configuration_version
 from padron.models import Categoria
 from usuarios.serializers import AuthorizerField
 
-from .backup import BACKUP_TASK, BackupInProgress, backup_overview, start_backup
+from .backup import BACKUP_TASK, BackupError, BackupInProgress, backup_overview, restore_backup, start_backup
 from .models import ConfiguracionGeneral
 from .serializers import ConfiguracionGeneralSerializer, HistorialConfiguracionSerializer
 from .services import configuration_events, update_exempt_categories, update_general_configuration
@@ -157,3 +157,37 @@ def backup_run(request):
         return Response({"detail": "Ya hay un backup en curso."}, status=status.HTTP_409_CONFLICT)
     transaction.on_commit(lambda: async_task(BACKUP_TASK, execution.pk))
     return Response(backup_overview(), status=status.HTTP_202_ACCEPTED)
+
+
+def _as_bool(value):
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "t", "si", "yes"}
+
+
+@extend_schema(tags=["Configuracion"], summary="Restaurar un backup")
+@api_view(["POST"])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def backup_restore(request):
+    uploaded_file = request.FILES.get("archivo")
+    filename = str(request.data.get("archivo_nombre") or "").strip()
+    restore_documents = _as_bool(request.data.get("restaurar_documentacion", False))
+
+    if uploaded_file is None and not filename:
+        return Response(
+            {"detail": "Subí un archivo .dump o elegí un backup de la carpeta configurada."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        result = restore_backup(
+            uploaded_file=uploaded_file,
+            filename=filename,
+            restore_documents=restore_documents,
+        )
+    except BackupInProgress:
+        return Response({"detail": "Hay un backup en curso. Esperá a que termine."}, status=status.HTTP_409_CONFLICT)
+    except BackupError as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response({**result, "status": backup_overview()}, status=status.HTTP_200_OK)
