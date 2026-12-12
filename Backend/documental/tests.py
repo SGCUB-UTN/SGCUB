@@ -482,6 +482,9 @@ class PadronDocumentalTests(APITestCase):
         self.assertIn(b"Vencido", response.content)
         self.assertNotIn(b"71000062", response.content)
 
+    def test_report_includes_club_logo(self):
+        self.assertIn(b"/Subtype /Image", self.reporte().content)
+
     def test_el_nombre_del_reporte_refleja_la_situacion(self):
         self.assertIn("reporte-documental-inhabilitados-", self.reporte(situacion="inhabilitada")["Content-Disposition"])
         self.assertIn("reporte-documental-por-vencer-", self.reporte(situacion="por_vencer")["Content-Disposition"])

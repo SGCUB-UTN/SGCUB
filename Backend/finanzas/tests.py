@@ -6238,3 +6238,37 @@ class ReporteBecadosExportTests(APITestCase):
 				response = self.client.get(reverse(name), {"estado": "x"})
 
 				self.assertEqual(response.status_code, 400)
+
+
+class ClubLogoPdfTests(TestCase):
+	def setUp(self):
+		import tempfile
+		from configuracion.models import ConfiguracionGeneral
+		media = tempfile.TemporaryDirectory()
+		self.addCleanup(media.cleanup)
+		media_override = override_settings(MEDIA_ROOT=media.name)
+		media_override.enable()
+		self.addCleanup(media_override.disable)
+		self.config = ConfiguracionGeneral.load()
+
+	def upload_logo(self, name, content):
+		from django.core.files.base import ContentFile
+		self.config.club_logo.save(name, ContentFile(content), save=True)
+
+	def test_uses_uploaded_webp_logo(self):
+		from io import BytesIO
+		from PIL import Image as PilImage
+		from finanzas.receipts import club_logo_path, get_club_logo_flowable
+		image = BytesIO()
+		PilImage.new("RGB", (40, 20), color="red").save(image, format="WEBP")
+		self.upload_logo("logo.webp", image.getvalue())
+
+		self.assertEqual(club_logo_path(), self.config.club_logo.path)
+		self.assertIsNotNone(get_club_logo_flowable())
+
+	def test_falls_back_to_default_logo_when_uploaded_one_is_svg(self):
+		from finanzas.receipts import club_logo_path, get_club_logo_flowable
+		self.upload_logo("logo.svg", b'<svg xmlns="http://www.w3.org/2000/svg"/>')
+
+		self.assertTrue(club_logo_path().endswith("escudo-sin-fondo.png"))
+		self.assertIsNotNone(get_club_logo_flowable())

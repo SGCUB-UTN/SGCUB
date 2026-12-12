@@ -1,13 +1,13 @@
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from configuracion.services import club_name
+from finanzas.pdf_header import report_header
 from finanzas.pdf_utils import table
 
 from .services import (
@@ -136,14 +136,14 @@ def report_rows(personas, styles):
 def render_padron_pdf(personas, filters, generated_at):
     rows = filter_personas(personas, **filters)
     styles = getSampleStyleSheet()
-    title = ParagraphStyle("Titulo", parent=styles["Title"], alignment=0, spaceAfter=2)
-    subtitle = ParagraphStyle("Subtitulo", parent=styles["Normal"], textColor=colors.HexColor("#5f6368"))
     width = PAGE_SIZE[0] - 2 * MARGIN
 
     story = [
-        Paragraph(escape(club_name()), subtitle),
-        Paragraph("Reporte de control documental", title),
-        Paragraph(escape(f"Generado el {generated_at:%d/%m/%Y %H:%M} · {filter_text(filters, personas)}"), subtitle),
+        *report_header(
+            "Reporte de control documental",
+            [f"Generado el {generated_at:%d/%m/%Y %H:%M} · {filter_text(filters, personas)}"],
+            width,
+        ),
         Spacer(1, 2 * mm),
         *[Paragraph(escape(line), styles["Normal"]) for line in summary_lines(padron_summary(personas))],
         Spacer(1, 6 * mm),
