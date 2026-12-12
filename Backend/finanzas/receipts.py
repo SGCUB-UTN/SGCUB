@@ -142,35 +142,39 @@ def amount_row(label, amount, label_style="text", amount_style="strong_right"):
     return grid([[paragraph(label, label_style), paragraph(format_amount(amount), amount_style)]], AMOUNT_COLUMNS)
 
 
+PDF_LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def is_drawable_logo(path):
+    return bool(path) and os.path.splitext(path)[1].lower() in PDF_LOGO_EXTENSIONS and os.path.exists(path)
+
+
+def club_logo_path():
+    config = ConfiguracionGeneral.load()
+    if config.club_logo:
+        try:
+            path = config.club_logo.path
+        except Exception:
+            path = None
+        if is_drawable_logo(path):
+            return path
+    default_path = os.path.join(settings.BASE_DIR, "configuracion", "fixtures", "escudo-sin-fondo.png")
+    return default_path if is_drawable_logo(default_path) else None
+
+
 def get_club_logo_flowable(max_width=26 * mm, max_height=14 * mm):
     try:
-        config = ConfiguracionGeneral.load()
-        logo_path = None
-        if config.club_logo:
-            try:
-                if hasattr(config.club_logo, "path") and os.path.exists(config.club_logo.path):
-                    logo_path = config.club_logo.path
-            except Exception:
-                pass
-
-        if not logo_path or not os.path.exists(logo_path):
-            fixture_path = os.path.join(settings.BASE_DIR, "configuracion", "fixtures", "escudo-sin-fondo.png")
-            if os.path.exists(fixture_path):
-                logo_path = fixture_path
-
-        if logo_path and os.path.exists(logo_path):
-            ext = os.path.splitext(logo_path)[1].lower()
-            if ext in [".png", ".jpg", ".jpeg"]:
-                img = Image(logo_path)
-                aspect = img.imageHeight / float(img.imageWidth)
-                w = min(max_width, max_height / aspect)
-                h = w * aspect
-                img.drawWidth = w
-                img.drawHeight = h
-                return img
+        logo_path = club_logo_path()
+        if logo_path is None:
+            return None
+        img = Image(logo_path)
+        aspect = img.imageHeight / float(img.imageWidth)
+        w = min(max_width, max_height / aspect)
+        img.drawWidth = w
+        img.drawHeight = w * aspect
+        return img
     except Exception:
-        pass
-    return None
+        return None
 
 
 def labeled(label, value):
