@@ -1,7 +1,6 @@
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
@@ -9,6 +8,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from rest_framework import serializers
 
 from configuracion.services import club_name
+from finanzas.pdf_header import report_header
 from finanzas.pdf_utils import table
 
 PAGE_SIZE = landscape(A4)
@@ -44,21 +44,19 @@ def list_filename(name, generated_at, include_date=True):
 
 def render_list_pdf(data, generated_at):
     styles = getSampleStyleSheet()
-    title = ParagraphStyle("Titulo", parent=styles["Title"], alignment=0, spaceAfter=2)
-    subtitle = ParagraphStyle("Subtitulo", parent=styles["Normal"], textColor=colors.HexColor("#5f6368"))
     cell = ParagraphStyle("Celda", parent=styles["Normal"], fontSize=9, leading=11)
     header = ParagraphStyle("Encabezado", parent=cell, fontName="Helvetica-Bold")
     width = PAGE_SIZE[0] - 2 * MARGIN
     columns = data["columnas"]
 
     story = [
-        Paragraph(escape(club_name()), subtitle),
-        Paragraph(escape(data["titulo"]), title),
-        Paragraph(escape(f"Generado el {generated_at:%d/%m/%Y %H:%M} · {len(data['filas'])} registros"), subtitle),
+        *report_header(
+            data["titulo"],
+            [f"Generado el {generated_at:%d/%m/%Y %H:%M} · {len(data['filas'])} registros", data["descripcion"]],
+            width,
+        ),
+        Spacer(1, 4 * mm),
     ]
-    if data["descripcion"]:
-        story.append(Paragraph(escape(data["descripcion"]), subtitle))
-    story.append(Spacer(1, 4 * mm))
 
     if data["filas"]:
         rows = [[Paragraph(escape(name), header) for name in columns]]

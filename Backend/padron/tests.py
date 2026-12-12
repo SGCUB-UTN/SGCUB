@@ -2848,6 +2848,11 @@ class PadronListPdfTests(APITestCase):
         self.assertTrue(response.content.startswith(b"%PDF"))
         self.assertIn('filename="socios-', response["Content-Disposition"])
 
+    def test_includes_club_logo(self):
+        response = self.client.post(self.URL, self.payload(), format="json")
+
+        self.assertIn(b"/Subtype /Image", response.content)
+
     def test_genera_el_pdf_sin_filas(self):
         response = self.client.post(self.URL, self.payload(filas=[]), format="json")
 
