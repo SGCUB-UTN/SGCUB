@@ -485,6 +485,19 @@ class PadronDocumentalTests(APITestCase):
     def test_report_includes_club_logo(self):
         self.assertIn(b"/Subtype /Image", self.reporte().content)
 
+    def test_pending_documentation_column_is_left_aligned(self):
+        import pypdfium2
+        from documental.padron_pdf import COLUMN_SHARES, MARGIN, PAGE_SIZE
+        self.jugador("71000131")
+
+        pdf = pypdfium2.PdfDocument(self.reporte().content)
+        self.addCleanup(pdf.close)
+        text = pdf[0].get_textpage()
+        index, _ = text.search("Documentación pendiente").get_next()
+        column_start = MARGIN + (PAGE_SIZE[0] - 2 * MARGIN) * sum(COLUMN_SHARES[:-1])
+
+        self.assertLess(text.get_charbox(index)[0] - column_start, 20)
+
     def test_el_nombre_del_reporte_refleja_la_situacion(self):
         self.assertIn("reporte-documental-inhabilitados-", self.reporte(situacion="inhabilitada")["Content-Disposition"])
         self.assertIn("reporte-documental-por-vencer-", self.reporte(situacion="por_vencer")["Content-Disposition"])

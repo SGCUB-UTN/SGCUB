@@ -4,7 +4,7 @@ from xml.sax.saxutils import escape
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from configuracion.services import club_name
 from finanzas.pdf_header import report_header
@@ -150,7 +150,9 @@ def render_padron_pdf(personas, filters, generated_at):
     ]
 
     if rows:
-        story.append(table([HEADERS] + report_rows(rows, styles), [width * share for share in COLUMN_SHARES]))
+        content = table([HEADERS] + report_rows(rows, styles), [width * share for share in COLUMN_SHARES])
+        content.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "LEFT")]))
+        story.append(content)
     else:
         story.append(Paragraph("No hay personas para los filtros seleccionados.", styles["Normal"]))
 
