@@ -38,7 +38,8 @@ from finanzas.services import CUOTA_WINDOW_MONTHS, create_or_update_player_curre
 from usuarios.testing import authorizer_id
 from padron.models import Categoria, Jugador, Localidad, Persona, Socio
 
-from .backup import BACKUP_SUBFOLDER, BACKUP_TASK, BackupError, pg_dump_command
+from django.core.files.uploadedfile import SimpleUploadedFile
+from .backup import BACKUP_SUBFOLDER, BACKUP_TASK, BackupError, pg_dump_command, pg_restore_command, psql_command
 from .models import ConfiguracionGeneral, EjecucionBackup
 from .services import change_fields, configuration_events
 from .tasks import run_backup_task
@@ -631,3 +632,92 @@ class BackupEndpointTests(BackupTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFalse(EjecucionBackup.objects.exists())
+
+
+class RestoreBackupTests(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="30111222", password="secret", is_staff=True)
+        self.client.force_authenticate(self.user)
+
+    def test_arma_el_comando_pg_restore_con_pg_bin(self):
+        with override_settings(PG_BIN="C:/PostgreSQL/15/bin"):
+            restore_cmd = pg_restore_command(BackupPgDumpTests.DATABASE, Path("respaldo.dump"))
+            psql_cmd, env = psql_command(BackupPgDumpTests.DATABASE)
+
+        self.assertEqual(restore_cmd[0], str(Path("C:/PostgreSQL/15/bin") / "pg_restore"))
+        for flag in ("--clean", "--if-exists", "--no-owner", "--no-acl", "-f", "-"):
+            self.assertIn(flag, restore_cmd)
+        self.assertIn("respaldo.dump", restore_cmd)
+        self.assertEqual(psql_cmd[0], str(Path("C:/PostgreSQL/15/bin") / "psql"))
+        self.assertIn("ON_ERROR_STOP=1", psql_cmd)
+        self.assertEqual(env["PGPASSWORD"], "clave")
+
+    def test_rechaza_archivo_subido_sin_cabecera_pgdmp(self):
+        bad_file = SimpleUploadedFile("trucho.dump", b"not-a-dump")
+        response = self.client.post(reverse("configuracion-backup-restaurar"), {"archivo": bad_file}, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("válido", response.data["detail"])
+
+    def test_restaura_archivo_subido_valido(self):
+        good_file = SimpleUploadedFile("club.dump", b"PGDMP\x01\x0e")
+        with mock.patch("configuracion.backup.restore_database") as restore_mock, mock.patch(
+            "configuracion.backup.call_command"
+        ) as migrate_mock:
+            response = self.client.post(
+                reverse("configuracion-backup-restaurar"),
+                {"archivo": good_file},
+                format="multipart",
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        restore_mock.assert_called_once()
+        migrate_mock.assert_called_once_with("migrate", interactive=False, verbosity=0)
+
+    def test_restaura_desde_carpeta_con_documentacion(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_dir = root / BACKUP_SUBFOLDER / "db"
+            docs_dir = root / BACKUP_SUBFOLDER / "documentacion"
+            media_dir = root / "media_target"
+            db_dir.mkdir(parents=True)
+            docs_dir.mkdir(parents=True)
+            media_dir.mkdir(parents=True)
+            (db_dir / "sgcub_2026-12-10_01-00-00.dump").write_bytes(b"PGDMPdata")
+            (docs_dir / "apto.pdf").write_bytes(b"%PDF")
+
+            ConfiguracionGeneral.objects.update(ruta_backup=str(root))
+            with override_settings(MEDIA_ROOT=str(media_dir)), mock.patch(
+                "configuracion.backup.restore_database"
+            ) as restore_mock, mock.patch("configuracion.backup.call_command"):
+                overview = self.client.get(reverse("configuracion-backup")).data
+                self.assertEqual(len(overview["available_dumps"]), 1)
+                self.assertTrue(overview["has_documentation_backup"])
+
+                response = self.client.post(
+                    reverse("configuracion-backup-restaurar"),
+                    {"archivo_nombre": "sgcub_2026-12-10_01-00-00.dump", "restaurar_documentacion": True},
+                    format="json",
+                )
+
+            self.assertEqual(response.status_code, 200, response.data)
+            restore_mock.assert_called_once()
+            self.assertEqual(response.data["documents_copied"], 1)
+            self.assertTrue((media_dir / "apto.pdf").is_file())
+
+    def test_rechaza_path_traversal_y_conflicto_si_hay_backup_en_curso(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ConfiguracionGeneral.objects.update(ruta_backup=tmpdir)
+            res_bad = self.client.post(
+                reverse("configuracion-backup-restaurar"),
+                {"archivo_nombre": "../secreto.dump"},
+                format="json",
+            )
+            self.assertEqual(res_bad.status_code, 400)
+
+        EjecucionBackup.objects.create()
+        res_busy = self.client.post(
+            reverse("configuracion-backup-restaurar"),
+            {"archivo_nombre": "sgcub_1.dump"},
+            format="json",
+        )
+        self.assertEqual(res_busy.status_code, 409)

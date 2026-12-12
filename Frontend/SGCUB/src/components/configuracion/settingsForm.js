@@ -12,6 +12,7 @@ export const BUTTON_CLASSES = {
 export const SMALL_BUTTON_CLASSES = {
   secondary: 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-low dark:hover:bg-surface-container-low cursor-pointer disabled:cursor-not-allowed disabled:opacity-60',
   primary: 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-on-primary transition-colors hover:bg-primary/90 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60',
+  danger: 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-red-700 px-3 text-sm font-medium text-white transition-colors hover:bg-red-800 dark:bg-[#e03131] dark:hover:bg-[#c92a2a] cursor-pointer disabled:cursor-not-allowed disabled:opacity-60',
   link: 'inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:text-primary/80 cursor-pointer',
 }
 
